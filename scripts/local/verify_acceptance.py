@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Final acceptance checks for local-build artifacts (fail closed).
+
+Expected layout under --out-dir:
+  windows/   FluxDown-<program_version>-windows-x64-portable.zip + SHA256SUMS.txt + reports
+  docker/amd64/ image.tar, compose.yaml, README.md, image-info.json + reports
+  docker/arm64/ image.tar, compose.yaml, README.md, image-info.json + reports
+  extension/ FluxDown-<program_version>-{chrome,firefox}.zip + SHA256SUMS.txt + reports
+  source/    FluxDown-<program_version>-source.zip + SHA256SUMS.txt + reports
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import struct
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+VER_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
+NUMERIC_RE = re.compile(r"^[0-9]+(?:\.[0-9]+){1,3}$")
+SHA_LINE = re.compile(r"^([0-9a-f]{64})  (.+)$")
+MAIN_EXES = [
+    "fluxdown-desktop.exe",
+    "fluxdown-agent.exe",
+    "fluxdownd.exe",
+    "fluxdown_nmh.exe",
+]
+WINDOWS_REQUIRED = [
+    *MAIN_EXES,
+    "flux_down.exe",
+    "msvcp140.dll",
+    "vcruntime140.dll",
+    "portable",
+    "WINDOWS-FILES.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+]
+EVIDENCE = ["SHA256SUMS.txt", "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"]
+FORBIDDEN_ARCHIVE_SUFFIXES = {".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
+SOURCE_REQUIRED = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "LICENSE",
+    "localization/UPSTREAM.json",
+    "localization/WINDOWS-FILES.md",
+    "docker/server.Dockerfile",
+    "web/package.json",
+    "fluxDown/package.json",
+    "scripts/local/version.py",
+    "scripts/local/platform/build_windows_portable.py",
+    "scripts/local/platform/build_docker.py",
+    "scripts/local/platform/build_extension.py",
+    "scripts/local/platform/make_source_bundle.py",
+]
+
+
+class Report:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.failed = False
+
+    def ok(self, message: str) -> None:
+        self.lines.append(f"PASS {message}")
+        print(f"PASS {message}")
+
+    def bad(self, message: str) -> None:
+        self.lines.append(f"FAIL {message}")
+        self.failed = True
+        print(f"FAIL {message}", file=sys.stderr)
+
+
+def restore_events(report: Report) -> bool:
+    """Return True when no failure has occurred yet."""
+    return not report.failed
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_checksums(directory: Path, required: list[str], report: Report) -> None:
+    sums = directory / "SHA256SUMS.txt"
+    if not sums.is_file():
+        report.bad(f"{directory.name}: SHA256SUMS.txt is missing")
+        return
+    listed: dict[str, str] = {}
+    for line in sums.read_text(encoding="utf-8").splitlines():
+        match = SHA_LINE.match(line.strip())
+        if not match:
+            report.bad(f"{directory.name}: malformed SHA256SUMS line: {line!r}")
+            continue
+        listed[match.group(2)] = match.group(1)
+    for name in required:
+        if name not in listed:
+            report.bad(f"{directory.name}: SHA256SUMS.txt is missing {name}")
+    for name, expected in listed.items():
+        path = directory / name
+        if not path.is_file():
+            report.bad(f"{directory.name}: SHA256SUMS.txt references missing {name}")
+        elif sha256_file(path) != expected:
+            report.bad(f"{directory.name}: sha256 mismatch for {name}")
+    actual = {
+        p.relative_to(directory).as_posix()
+        for p in directory.rglob("*")
+        if p.is_file() and p.name != "SHA256SUMS.txt"
+    }
+    if set(listed) != actual:
+        report.bad(
+            f"{directory.name}: SHA256SUMS coverage mismatch extra={sorted(actual - set(listed))} "
+            f"missing={sorted(set(listed) - actual)}"
+        )
+
+
+def check_report(path: Path, report: Report, required: list[str], label: str) -> None:
+    if not path.is_file():
+        report.bad(f"{label}: {path.name} is missing")
+        return
+    text = path.read_text(encoding="utf-8", errors="replace")
+    for token in required:
+        if token not in text:
+            report.bad(f"{label}: {path.name} missing {token!r}")
+
+
+def pe_machine(path: Path) -> int | None:
+    data = path.read_bytes()
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return None
+    offset = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[offset : offset + 4] != b"PE\0\0":
+        return None
+    return struct.unpack_from("<H", data, offset + 4)[0]
+
+
+def check_windows(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
+    directory = out / "windows"
+    if not directory.is_dir():
+        report.bad("windows artifact directory is missing")
+        return
+    before = report.failed
+    expected = f"FluxDown-{program_version}-windows-x64-portable.zip"
+    files = sorted(p for p in directory.iterdir() if p.is_file())
+    zips = [p for p in files if p.suffix.lower() == ".zip"]
+    if [p.name for p in zips] != [expected]:
+        report.bad(f"windows: expected only {expected}, got {[p.name for p in zips]}")
+    for path in files:
+        name = path.name.lower()
+        if path.suffix.lower() == ".exe":
+            report.bad(f"windows: installer executable artifact is not allowed: {path.name}")
+        if path.suffix.lower() in FORBIDDEN_ARCHIVE_SUFFIXES:
+            report.bad(f"windows: forbidden installer/package artifact {path.name}")
+        if any(word in name for word in ("setup", "unins", "uninstall")):
+            report.bad(f"windows: forbidden installer-like artifact name {path.name}")
+        if path.suffix.lower() not in {".zip", ".json", ".txt", ".md", ".sha256", ".log"}:
+            report.bad(f"windows: unexpected artifact {path.name}")
+    for evidence in EVIDENCE:
+        if not (directory / evidence).is_file():
+            report.bad(f"windows: missing evidence file {evidence}")
+    if zips:
+        archive = zips[0]
+        if archive.is_file():
+            try:
+                with zipfile.ZipFile(archive) as zf:
+                    infos = {info.filename.lstrip("./"): info for info in zf.infolist() if not info.is_dir()}
+                    names = set(infos)
+                    for name in WINDOWS_REQUIRED:
+                        if name not in names:
+                            report.bad(f"windows: ZIP is missing {name}")
+                    if not any(n.startswith("msvcp140") and n.endswith(".dll") for n in names):
+                        report.bad("windows: no msvcp140*.dll in ZIP")
+                    if not any(n.startswith("vcruntime140") and n.endswith(".dll") for n in names):
+                        report.bad("windows: no vcruntime140*.dll in ZIP")
+                    if "portable" in infos and infos["portable"].file_size != 0:
+                        report.bad("windows: portable marker must be zero-byte")
+                    for required_doc in ["WINDOWS-FILES.md", "LICENSE", "THIRD-PARTY-NOTICES.md"]:
+                        if required_doc in infos and infos[required_doc].file_size == 0:
+                            report.bad(f"windows: {required_doc} must not be empty")
+                    for name in names:
+                        lowered = name.lower()
+                        base = lowered.rsplit("/", 1)[-1]
+                        if lowered.startswith("portable_data/"):
+                            report.bad(f"windows: ZIP must not bundle user data: {name}")
+                        if any(word in base for word in ("setup", "unins", "uninstall")):
+                            report.bad(f"windows: ZIP contains installer/uninstaller: {name}")
+                        if base.endswith(tuple(FORBIDDEN_ARCHIVE_SUFFIXES)):
+                            report.bad(f"windows: ZIP contains forbidden package: {name}")
+                        if base in {"flux_down.db", "agent-state.json"} or base.endswith(".db"):
+                            report.bad(f"windows: ZIP contains user data: {name}")
+                    for exe in [*MAIN_EXES, "flux_down.exe"]:
+                        if exe not in names:
+                            continue
+                        data = zf.read(exe)
+                        if pe_machine_from_bytes(data) != 0x8664:
+                            report.bad(f"windows: {exe} is not x86_64 PE")
+                        if exe in MAIN_EXES and program_version.encode("utf-16le") not in data:
+                            report.bad(f"windows: {exe} version resource lacks {program_version}")
+            except zipfile.BadZipFile as error:
+                report.bad(f"windows: invalid ZIP: {error}")
+        verify_checksums(directory, [expected, "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"], report)
+        check_report(
+            directory / "BUILD-REPORT.md",
+            report,
+            [upstream["tag"], upstream["commit"], program_version, mode, "未签名"],
+            "windows/BUILD-REPORT.md",
+        )
+        if mode == "baseline":
+            check_report(directory / "BUILD-REPORT.md", report, ["原版对照"], "windows/BUILD-REPORT.md")
+    if report.failed == before:
+        report.ok("windows portable ZIP accepted: files, PE, version resources, checksums, reports")
+
+
+def pe_machine_from_bytes(data: bytes) -> int | None:
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return None
+    offset = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[offset : offset + 4] != b"PE\0\0":
+        return None
+    return struct.unpack_from("<H", data, offset + 4)[0]
+
+
+def check_extension(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
+    directory = out / "extension"
+    if not directory.is_dir():
+        report.bad("extension artifact directory is missing")
+        return
+    before = report.failed
+    official = program_version[:-6] if program_version.endswith("-local") else program_version
+    expected = [
+        f"FluxDown-{program_version}-chrome.zip",
+        f"FluxDown-{program_version}-firefox.zip",
+    ]
+    files = sorted(p for p in directory.iterdir() if p.is_file())
+    zips = [p for p in files if p.suffix.lower() == ".zip"]
+    if sorted(p.name for p in zips) != sorted(expected):
+        report.bad(f"extension: expected zips {expected}, got {[p.name for p in zips]}")
+    for path in files:
+        if path.suffix.lower() not in {".zip", ".json", ".txt", ".md", ".sha256", ".log"}:
+            report.bad(f"extension: unexpected artifact {path.name}")
+    for name in expected:
+        path = directory / name
+        if not path.is_file():
+            continue
+        try:
+            with zipfile.ZipFile(path) as zf:
+                manifests = [n for n in zf.namelist() if n.rsplit("/", 1)[-1] == "manifest.json"]
+                if len(manifests) != 1:
+                    report.bad(f"extension: {name} must contain exactly one manifest.json")
+                    continue
+                manifest = json.loads(zf.read(manifests[0]).decode("utf-8"))
+        except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as error:
+            report.bad(f"extension: cannot read {name}: {error}")
+            continue
+        version = str(manifest.get("version", ""))
+        if "-local" in version or not NUMERIC_RE.match(version):
+            report.bad(f"extension: {name} manifest version must stay numeric, got {version!r}")
+        elif NUMERIC_RE.match(official) and not (version == official or version.startswith(official + ".")):
+            report.bad(f"extension: {name} manifest version {version!r} does not keep official {official!r}")
+    for evidence in EVIDENCE:
+        if not (directory / evidence).is_file():
+            report.bad(f"extension: missing evidence file {evidence}")
+    verify_checksums(directory, [*expected, "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"], report)
+    check_report(
+        directory / "BUILD-REPORT.md",
+        report,
+        [upstream["tag"], upstream["commit"], program_version, mode, "未签名"],
+        "extension/BUILD-REPORT.md",
+    )
+    if report.failed == before:
+        report.ok("extension chrome/firefox packages accepted (numeric manifest, checksums, reports)")
+
+
+def check_docker(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
+    before = report.failed
+    image_ref = f"fluxdown-server:{program_version}"
+    tars: dict[str, str] = {}
+    for arch in ["amd64", "arm64"]:
+        directory = out / "docker" / arch
+        if not directory.is_dir():
+            report.bad(f"docker/{arch}: directory is missing")
+            continue
+        for name in [
+            "image.tar",
+            "compose.yaml",
+            "README.md",
+            "image-info.json",
+            *EVIDENCE,
+        ]:
+            if not (directory / name).is_file():
+                report.bad(f"docker/{arch}: missing {name}")
+        info_path = directory / "image-info.json"
+        if info_path.is_file():
+            try:
+                info = json.loads(info_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as error:
+                report.bad(f"docker/{arch}: invalid image-info.json: {error}")
+                info = {}
+            if info.get("arch") != arch or info.get("architecture") != arch:
+                report.bad(f"docker/{arch}: image arch mismatch {info.get('arch')}/{info.get('architecture')}")
+            if info.get("os") != "linux":
+                report.bad(f"docker/{arch}: os must be linux")
+            if info.get("image_ref") != image_ref:
+                report.bad(f"docker/{arch}: image_ref must be {image_ref}")
+            if info.get("program_version") != program_version:
+                report.bad(f"docker/{arch}: program_version mismatch")
+            if info.get("loaded") is not True or info.get("saved") is not True or info.get("verified_agent_and_daemon") is not True:
+                report.bad(f"docker/{arch}: loaded/saved/verified flags must be true")
+            if info.get("pushed") is not False:
+                report.bad(f"docker/{arch}: pushed must be false")
+            if info.get("emulated") is True:
+                check_report(directory / "BUILD-REPORT.md", report, ["模拟"], f"docker/{arch}/BUILD-REPORT.md")
+        compose_path = directory / "compose.yaml"
+        if compose_path.is_file():
+            compose = compose_path.read_text(encoding="utf-8")
+            if f"image: {image_ref}" not in compose:
+                report.bad(f"docker/{arch}: compose.yaml must reference image: {image_ref}")
+            if re.search(r"^\s*build\s*:", compose, re.M):
+                report.bad(f"docker/{arch}: compose.yaml must not contain build:")
+            if "latest" in compose:
+                report.bad(f"docker/{arch}: compose.yaml must not use latest")
+        readme = directory / "README.md"
+        if readme.is_file() and "docker load -i image.tar" not in readme.read_text(encoding="utf-8"):
+            report.bad(f"docker/{arch}: README.md must document docker load")
+        tar = directory / "image.tar"
+        if tar.is_file():
+            if tar.stat().st_size == 0:
+                report.bad(f"docker/{arch}: image.tar is empty")
+            tars[arch] = sha256_file(tar)
+        verify_checksums(
+            directory,
+            ["image.tar", "compose.yaml", "README.md", "image-info.json", "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"],
+            report,
+        )
+        check_report(
+            directory / "BUILD-REPORT.md",
+            report,
+            [upstream["tag"], upstream["commit"], program_version, mode, "未签名"],
+            f"docker/{arch}/BUILD-REPORT.md",
+        )
+        if mode == "baseline":
+            check_report(directory / "BUILD-REPORT.md", report, ["原版对照"], f"docker/{arch}/BUILD-REPORT.md")
+    if len(tars) == 2 and tars["amd64"] == tars["arm64"]:
+        report.bad("docker: amd64 and arm64 image.tar are identical (cannot rename the same binary)")
+    if report.failed == before:
+        report.ok("docker amd64+arm64 artifacts accepted (image metadata, compose, checksums, reports)")
+
+
+def check_source(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
+    directory = out / "source"
+    before = report.failed
+    if not directory.is_dir():
+        report.bad("source artifact directory is missing")
+        return
+    expected = f"FluxDown-{program_version}-source.zip"
+    for name in [expected, *EVIDENCE]:
+        if not (directory / name).is_file():
+            report.bad(f"source: missing {name}")
+    zip_path = directory / expected
+    if zip_path.is_file():
+        try:
+            with zipfile.ZipFile(zip_path) as zf:
+                names = zf.namelist()
+        except zipfile.BadZipFile as error:
+            report.bad(f"source: invalid zip: {error}")
+            names = []
+        norm = [n.split("/", 1)[1] if "/" in n else n for n in names]
+        for rel in SOURCE_REQUIRED:
+            if rel not in norm and not any(n.startswith(rel + "/") for n in norm):
+                report.bad(f"source: archive missing {rel}")
+        if not any(n.startswith("website-v2/src/lib/gpui-theme/") for n in norm):
+            report.bad("source: archive missing website-v2/src/lib/gpui-theme")
+        for name in norm:
+            if name.startswith(("target/", "node_modules/", "portable_data/", ".git/")):
+                report.bad(f"source: forbidden path in archive: {name}")
+    verify_checksums(directory, [expected, "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"], report)
+    check_report(
+        directory / "BUILD-REPORT.md",
+        report,
+        [upstream["tag"], upstream["commit"], program_version, mode, "Submodules: none", "Git LFS: none"],
+        "source/BUILD-REPORT.md",
+    )
+    if report.failed == before:
+        report.ok("source bundle accepted (tracked HEAD, required inputs, checksums)")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["full", "baseline"], required=True)
+    parser.add_argument("--program-version", required=True)
+    parser.add_argument("--release-tag", required=True)
+    parser.add_argument("--out-dir", required=True)
+    args = parser.parse_args()
+    if not VER_RE.match(args.program_version) or not VER_RE.match(args.release_tag):
+        print("ERROR: invalid version/tag", file=sys.stderr)
+        return 1
+    upstream = json.loads((ROOT / "localization" / "UPSTREAM.json").read_text(encoding="utf-8"))
+    out = Path(args.out_dir)
+    report = Report()
+    report.ok(f"mode={args.mode} program_version={args.program_version} release_tag={args.release_tag}")
+    if args.mode == "baseline":
+        report.ok("原版对照（UPSTREAM BASELINE）：手动 baseline 构建，不是本地化成品，不作发布/PR 门槛")
+    check_windows(out, args.program_version, args.mode, upstream, report)
+    check_extension(out, args.program_version, args.mode, upstream, report)
+    check_docker(out, args.program_version, args.mode, upstream, report)
+    check_source(out, args.program_version, args.mode, upstream, report)
+    report_path = out / "acceptance-report.txt"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text("\n".join(report.lines) + "\n", encoding="utf-8")
+    if report.failed:
+        print("acceptance FAILED", file=sys.stderr)
+        return 1
+    print("acceptance passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

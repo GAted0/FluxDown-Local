@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Build the Windows x64 portable ZIP from source (full or baseline).
+
+Only x64 non-installer portable ZIP is produced: no Inno Setup, no MSI/MSIX,
+no setup/uninstaller. The ZIP root contains the four runtime executables,
+the legacy compatibility launcher flux_down.exe, MSVC CRT DLLs, the zero-byte
+`portable` marker, WINDOWS-FILES.md, LICENSE and THIRD-PARTY-NOTICES.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _common as common  # noqa: E402
+
+ROOT = common.ROOT
+TARGET = "x86_64-pc-windows-msvc"
+MAIN_EXES = [
+    "fluxdown-desktop.exe",
+    "fluxdown-agent.exe",
+    "fluxdownd.exe",
+    "fluxdown_nmh.exe",
+]
+LEGACY_LAUNCHER = "flux_down.exe"
+
+
+def fail(message: str) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def build_env(program_version: str) -> dict[str, str]:
+    env = dict(os.environ)
+    for forbidden in [
+        "FLUXCLOUD_BASE_URL",
+        "FLUXCLOUD_BASE_URL_SECRET",
+        "FLUXDOWN_ANALYTICS_APP_KEY",
+        "ANALYTICS_APP_KEY",
+    ]:
+        env.pop(forbidden, None)
+    env["FLUXDOWN_APP_VERSION"] = program_version
+    env["CARGO_HTTP_MULTIPLEXING"] = "false"
+    env["CARGO_NET_RETRY"] = "10"
+    perl_prefixes = [
+        str(path) for path in [Path(r"C:\Strawberry\perl\bin"), Path(r"C:\Strawberry\c\bin")] if path.is_dir()
+    ]
+    if perl_prefixes:
+        env["PATH"] = os.pathsep.join(perl_prefixes) + os.pathsep + env.get("PATH", "")
+        print("prepended PATH for openssl-src perl:", perl_prefixes)
+    return env
+
+
+def locate_vswhere() -> Path:
+    pf86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    path = Path(pf86) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    if not path.is_file():
+        alt = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe")
+        if alt.is_file():
+            return alt
+        fail(f"vswhere.exe not found at {path}")
+    return path
+
+
+def stage_crt(stage: Path) -> Path:
+    vswhere = locate_vswhere()
+    result = common.run(
+        [str(vswhere), "-latest", "-products", "*", "-property", "installationPath"],
+        capture=True,
+    )
+    roots = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not roots:
+        fail("Visual Studio installation not found via vswhere")
+    vs_root = Path(roots[0])
+    crt_dirs = sorted(vs_root.glob("VC/Redist/MSVC/*/x64/Microsoft.VC1*.CRT"))
+    if not crt_dirs:
+        fail(f"MSVC x64 CRT redist not found under {vs_root}")
+    crt_dir = crt_dirs[-1]
+    copied: list[str] = []
+    for pattern in ["msvcp140*.dll", "vcruntime140*.dll"]:
+        matches = sorted(crt_dir.glob(pattern))
+        if not matches:
+            fail(f"no MSVC CRT file matching {pattern} in {crt_dir}")
+        for path in matches:
+            shutil.copy2(path, stage / path.name)
+            copied.append(path.name)
+    for required in ["msvcp140.dll", "vcruntime140.dll"]:
+        if not (stage / required).is_file():
+            fail(f"{required} missing after CRT copy")
+    print("MSVC CRT copied from", crt_dir, ":", sorted(set(copied)))
+    return crt_dir
+
+
+def pe_machine(path: Path) -> int:
+    data = path.read_bytes()
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        fail(f"{path.name} is not a PE file (missing MZ)")
+    offset = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[offset : offset + 4] != b"PE\0\0":
+        fail(f"{path.name} is not a PE file (missing PE signature)")
+    return struct.unpack_from("<H", data, offset + 4)[0]
+
+
+def verify_extracted(zip_path: Path, verify_root: Path, program_version: str, env: dict[str, str]) -> list[str]:
+    if verify_root.exists():
+        shutil.rmtree(verify_root)
+    with zipfile.ZipFile(zip_path) as archive:
+        archive.extractall(verify_root)
+    names = sorted(p.name for p in verify_root.iterdir() if p.is_file())
+    for required in [
+        *MAIN_EXES,
+        LEGACY_LAUNCHER,
+        "msvcp140.dll",
+        "vcruntime140.dll",
+        "portable",
+        "WINDOWS-FILES.md",
+        "LICENSE",
+        "THIRD-PARTY-NOTICES.md",
+    ]:
+        if required not in names:
+            fail(f"extracted copy is missing {required}")
+    if (verify_root / "portable").stat().st_size != 0:
+        fail("portable marker must be a zero-byte file")
+    if (verify_root / "WINDOWS-FILES.md").read_bytes() != (ROOT / "localization" / "WINDOWS-FILES.md").read_bytes():
+        fail("packaged WINDOWS-FILES.md does not match localization/WINDOWS-FILES.md")
+    for bad in names:
+        lowered = bad.lower()
+        if any(word in lowered for word in ("setup", "unins", "uninstall")):
+            fail(f"installer/uninstaller artifact must not be packaged: {bad}")
+        if lowered.endswith((".msi", ".msix", ".msixbundle", ".appx")) or lowered == "portable_data":
+            fail(f"forbidden file packaged: {bad}")
+    for exe in [*MAIN_EXES, LEGACY_LAUNCHER]:
+        machine = pe_machine(verify_root / exe)
+        if machine != 0x8664:
+            fail(f"{exe} is not x86_64 PE (machine=0x{machine:04x})")
+    for exe in MAIN_EXES:
+        data = (verify_root / exe).read_bytes()
+        for marker in ["FileVersion", "ProductVersion"]:
+            if marker.encode("utf-16le") not in data:
+                fail(f"{exe} lacks version resource marker {marker}")
+        if program_version.encode("utf-16le") not in data:
+            fail(f"{exe} version resource does not contain {program_version}")
+    result = subprocess.run(
+        [str(verify_root / "fluxdown_nmh.exe"), "--version"],
+        cwd=str(verify_root),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if result.returncode != 0 or program_version not in (result.stdout or ""):
+        fail(
+            f"fluxdown_nmh --version smoke failed: rc={result.returncode} "
+            f"stdout={result.stdout!r} stderr={result.stderr!r}"
+        )
+    print("extracted-copy verification passed; fluxdown_nmh:", (result.stdout or "").strip())
+    return names
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["baseline", "full"], required=True)
+    parser.add_argument("--program-version", required=True)
+    parser.add_argument("--release-tag", required=True)
+    parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--arch", default="x64")
+    args = parser.parse_args()
+    if args.arch != "x64":
+        fail("Windows build only supports x64 portable ZIP")
+    if os.name != "nt":
+        fail("Windows build script must run on a Windows runner")
+    program_version = args.program_version
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    env = build_env(program_version)
+
+    common.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "--target",
+            TARGET,
+            "-p",
+            "fluxdown_ui_app",
+            "-p",
+            "fluxdown_agent",
+            "-p",
+            "fluxdown_daemon",
+            "-p",
+            "fluxdown_nmh",
+            "--features",
+            "fluxdown_agent/desktop",
+            "--bins",
+        ],
+        env=env,
+    )
+
+    build_root = ROOT / "build" / "local-windows"
+    if build_root.exists():
+        shutil.rmtree(build_root)
+    stage = build_root / "stage"
+    stage.mkdir(parents=True)
+    release_dir = ROOT / "target" / TARGET / "release"
+    for name in [*MAIN_EXES, LEGACY_LAUNCHER]:
+        source = release_dir / name
+        if not source.is_file():
+            fail(f"built executable missing: {source}")
+        shutil.copy2(source, stage / name)
+    stage_crt(stage)
+    (stage / "portable").write_bytes(b"")
+    shutil.copy2(ROOT / "localization" / "WINDOWS-FILES.md", stage / "WINDOWS-FILES.md")
+    shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
+    common.write_third_party_notices(stage / "THIRD-PARTY-NOTICES.md")
+
+    zip_name = f"FluxDown-{program_version}-windows-x64-portable.zip"
+    zip_path = out_dir / zip_name
+    if zip_path.exists():
+        zip_path.unlink()
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in sorted(p for p in stage.rglob("*") if p.is_file()):
+            arcname = path.relative_to(stage).as_posix()
+            info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, path.read_bytes())
+    names = verify_extracted(zip_path, build_root / "extracted", program_version, env)
+
+    extra_lines = [
+        f"- Artifact: `{zip_path.name}`",
+        f"- Package files: {', '.join(f'`{name}`' for name in names)}",
+        "- Build command: `cargo build --locked --release --target x86_64-pc-windows-msvc -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh --features fluxdown_agent/desktop --bins`",
+        "- Env: `FLUXDOWN_APP_VERSION` set to program version; official cloud/analytics variables removed from the build environment.",
+        "- Installer/Inno Setup/MSI/MSIX: not built, not packaged.",
+        "- Verification: extracted copy file list, zero-byte `portable`, PE x64 machine for 5 EXEs, version resource strings for 4 main EXEs, `fluxdown_nmh --version` (no network).",
+        "- Offline runtime note: MSVC CRT DLLs are bundled; GUI apps are not launched in CI; runtime network behaviors are not exercised.",
+    ]
+    common.write_build_report(
+        out_dir / "BUILD-REPORT.md",
+        platform="windows",
+        arch="x64",
+        mode=args.mode,
+        program_version=program_version,
+        release_tag=args.release_tag,
+        extra_lines=extra_lines,
+    )
+    common.write_test_summary(out_dir / "TEST-SUMMARY.txt", args.mode)
+    common.write_third_party_notices(out_dir / "THIRD-PARTY-NOTICES.md")
+    common.write_checksums(out_dir)
+    print("Windows portable package ready:", zip_path)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
