@@ -48,7 +48,7 @@
 |---|---|---|---|
 | `static` | ubuntu-latest | 20m | `check_workflows.py`、`check_build_scripts.py`、`check_locks.py`、`check_local_rules.py`、`version.py --mode full`、`cargo fmt --all --check` |
 | `rust-core` | ubuntu-latest | 45m | `cargo metadata --locked --no-deps`；核心 crates 编译检查；engine feature 组合；`fluxdown_mobile --lib` |
-| `rust-tests` | ubuntu-latest | 90m | `cargo test --locked --lib`：api、protocol、logfile、link、engine、daemon、agent |
+| `rust-tests` | ubuntu-latest | 90m | `cargo nextest run --locked --no-tests=pass --lib`（`taiki-e/install-action@nextest`，与上游 `rust-test` 同款；每个测试独立进程）：api、protocol、logfile、link、engine、daemon、agent |
 | `gpui-check` | ubuntu-22.04 | 60m | 安装 GPUI Linux 依赖后：`cargo check --locked -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh --features fluxdown_agent/desktop --bins` |
 | `web` | ubuntu-latest | 25m | `web/`：`bun install --frozen-lockfile && bun run lint && bun run test && bun run build`；lockfile 未改动 |
 | `extension` | ubuntu-latest | 30m | `fluxDown/`：`npm ci`、`bun test`、`npm run typecheck`、`npm run build`、`npm run build:firefox`；`bun test scripts/sniff-rules`；lockfile 未改动 |
@@ -97,7 +97,9 @@
   Node 22（`actions/setup-node@v4`）、Bun（`oven-sh/setup-bun@v2` 默认最新版）、PyYAML 6.0.2（pip 固定版本）。
 - Actions 版本：官方可核实 release tag（`actions/checkout@v4`、`setup-python@v5`、`setup-node@v4`、
   `upload-artifact@v4`、`download-artifact@v4`、`dtolnay/rust-toolchain@stable`、`Swatinem/rust-cache@v2`、
-  `oven-sh/setup-bun@v2`）；未伪造 SHA；后续可换钉完整提交 SHA。
+  `oven-sh/setup-bun@v2`、`taiki-e/install-action@nextest`（上游同款，仅安装 cargo-nextest）；未伪造 SHA；
+  后续可换钉完整提交 SHA。`rust-tests` 用 nextest 隔离每个测试进程，避免 engine 的全局状态单测在
+  `cargo test` 的共享进程并行执行下互相污染（上游 engine 单测同样只用 nextest）。
 - 缓存：仅 `local-check` 的 `rust-core`/`rust-tests`/`gpui-check` 与 `local-maint` 使用 `Swatinem/rust-cache@v2`
   （key 按 workflow/job/mode 隔离）；`local-build` 不写缓存；fork PR 被 `resolve` 跳过，不产生不可信缓存。
 - 并发：`local-check`、`local-build` 取消旧运行；`local-maint` 串行（不取消）。

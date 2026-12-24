@@ -34,6 +34,7 @@ ALLOWED_USES = {
     "dtolnay/rust-toolchain@stable",
     "Swatinem/rust-cache@v2",
     "oven-sh/setup-bun@v2",
+    "taiki-e/install-action@nextest",
 }
 ALLOWED_LOCAL_WORKFLOW_USE = "./.github/workflows/local-check.yml"
 FORBIDDEN_TEXT = [

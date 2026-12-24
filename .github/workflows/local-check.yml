@@ -100,27 +100,29 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: local-check-rust-tests
+      - name: Install cargo-nextest (same as upstream rust-test job)
+        uses: taiki-e/install-action@nextest
       - name: API tests
         shell: bash
-        run: cargo test --locked -p fluxdown_api --lib
+        run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_api
       - name: Protocol tests
         shell: bash
-        run: cargo test --locked -p fluxdown_protocol --lib
+        run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_protocol
       - name: Logfile tests
         shell: bash
-        run: cargo test --locked -p fluxdown_logfile --lib
+        run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_logfile
       - name: Link tests
         shell: bash
-        run: cargo test --locked -p fluxdown_link --lib
+        run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_link
       - name: Engine tests
         shell: bash
-        run: cargo test --locked -p fluxdown_engine --lib
+        run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_engine
       - name: Daemon tests
         shell: bash
-        run: cargo test --locked -p fluxdown_daemon --lib
+        run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_daemon
       - name: Agent tests
         shell: bash
-        run: cargo test --locked -p fluxdown_agent --lib
+        run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_agent
 
   gpui-check:
     name: GPUI desktop + agent/daemon/nmh compile combination
