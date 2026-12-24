@@ -2,7 +2,7 @@
 
 - **当前分支**：`local`（HEAD 请以 `git rev-parse HEAD` 为准；本文件不记录会随提交变化的 SHA）。
 - **基线**：见 `UPSTREAM.json`（`tag: v0.6.14`，`commit: 66fb030eeb7bc819a00c0f6ac1a049365d6f1e86`）。
-- **最近可核验的 Actions 证据**：提交 `3987015e9` 的 `Local Build` → `Resolve version and refs` job 失败（exit code 2）。**已确认**该提交的树中不包含 `scripts/local/**`（`git ls-tree -r --name-only HEAD` 无匹配），因此首个 `python3 scripts/local/record_refs.py` 无法打开文件（python 退出码 2）。修复：把工作树中的 `scripts/local/**` 补入提交后重跑；修复后的 P03 验证仍**待 CI 验证**，未通过前不得标为成功。
+- **最近可核验的 Actions 证据**：提交 `3987015e9` 的 `Local Build` → `Resolve version and refs` job 失败（exit code 2）。**已确认**该提交的树中不包含 `scripts/local/**`（`git ls-tree -r --name-only HEAD` 无匹配），因此首个 `python3 scripts/local/record_refs.py` 无法打开文件（python 退出码 2）；已用补提交 `d1c4666ad` 补齐脚本。提交 `d1c4666ad` 的 `Local Check` → `static` 在 `check_build_scripts.py` 失败：旧正则把 `docker/server.Dockerfile` 末尾的本地 `HEALTHCHECK ... curl http://127.0.0.1:.../ping` 误判为 URL 下载；已改为仅拒绝非回环主机的 curl/wget URL，回环健康检查允许。修复后的 P03 验证仍**待 CI 验证**，未通过前不得标为成功。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md`。
 
 ## 阶段表（P00–P11）

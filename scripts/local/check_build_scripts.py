@@ -69,6 +69,8 @@ SCRIPT_DENY = re.compile(
     r"\b(curl|wget|powershell|pwsh|nc|netcat|eval)\b|https?://|;\s*rm\b",
     re.IGNORECASE,
 )
+DOCKER_FETCH_RE = re.compile(r"\b(?:curl|wget)\b[^\n]*?https?://([^\s\"'`)]+)", re.IGNORECASE)
+DOCKER_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
 DOCKER_REQUIRED_WHITELIST = [
     "!Cargo.toml",
     "!Cargo.lock",
@@ -204,8 +206,14 @@ def check_docker_context() -> None:
     ]:
         if token not in text:
             fail(f"docker/server.Dockerfile is missing {token!r}")
-    if re.search(r"(curl|wget)\s+[^\n]*https?://", text):
-        fail("docker/server.Dockerfile downloads a URL with curl/wget")
+    for match in DOCKER_FETCH_RE.finditer(text):
+        authority = match.group(1).split("/", 1)[0].rsplit("@", 1)[-1]
+        if authority.startswith("["):
+            host = authority.split("]", 1)[0] + "]"
+        else:
+            host = authority.split(":", 1)[0]
+        if host.lower() not in DOCKER_LOCAL_HOSTS:
+            fail(f"docker/server.Dockerfile downloads a URL with curl/wget: {host}")
     if "FLUXDOWN_ANALYTICS_APP_KEY" in text or "FLUXCLOUD_BASE_URL" in text:
         print("WARN docker/server.Dockerfile still has analytics/cloud build args (remove in later phase)")
     merged: list[str] = []
