@@ -450,14 +450,13 @@ export interface GatewayRevealTokenResult {
 }
 
 /**
- * `agent.gateway.patch` 参数（原子）。`apiEnabled` / `mcpEnabled` 由关转开且 token 仍为空时
- * 服务端自动生成 token；显式清空 token（且本次未开启上述开关）时服务端同时关闭二者。
+ * `agent.gateway.patch` 参数（原子）。`apiEnabled` 由关转开且 token 仍为空时
+ * 服务端自动生成 token；显式清空 token（且本次未开启该开关）时服务端同时关闭它。
  */
 export interface GatewayPatchParams {
   takeoverEnabled?: boolean;
   jsonrpcEnabled?: boolean;
   apiEnabled?: boolean;
-  mcpEnabled?: boolean;
   corsEnabled?: boolean;
   lanEnabled?: boolean;
   /** 1024..=65535；验证新 API/RPC 服务可用后立即切换，固定监听模式拒绝修改。 */

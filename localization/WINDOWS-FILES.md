@@ -105,7 +105,7 @@
 
 - **不含** Windows 凭据管理器 / DPAPI / keyring 存储（**未发现**；本地版沿用这一事实）。
 - 本地令牌：`<DATA>\daemon.token`（agent↔daemon）、`<AGENT>\agent.token`（本机 UI/RPC）。安装模式下会尝试仅授权当前用户、SYSTEM 与 Administrators；**便携模式不收紧 ACL**，继承文件夹权限，并写 `.acl-inherited` 标记（`daemon/src/private_fs.rs`、`agent/src/state.rs`）。便携场景请自行保护所在文件夹。
-- 数据库 `config` 表：`proxy_password`、`site_auth_credentials` 为明文；`local_server_token` 为本机 API 密钥；`agent-state.json` 也可能含登录/同步信息（本地版应不再产生云凭据字段）。
+- 数据库 `config` 表：`proxy_password`、`site_auth_credentials` 为明文；旧版 `local_server_token` 为本机 API 密钥（迁移到 agent 后见 `agent-state.json` 的 `gatewayUserToken`）。Windows 本地版首次桌面运行默认启用受认证管理 RPC（只绑回环），自动生成并原子保存 64 位十六进制 `gatewayUserToken`；可在「设置 → API 服务」查看/自定义/重新生成。`agent-state.json` 也可能含登录/同步信息（本地版应不再产生云凭据字段）。
 - 日志（`agent.log`、`desktop.log`、`fluxdown_*.log`、`fluxdown_nmh.log`）经过脱敏，但仍建议按敏感对待，分享前先检查。
 - 浏览器扩展自身的数据（规则、设置等）保存在浏览器扩展存储中，不在此目录。
 

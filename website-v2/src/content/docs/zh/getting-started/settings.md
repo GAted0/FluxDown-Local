@@ -232,7 +232,7 @@ sourceHash: "cef743ba4f54"
 
 ## API 服务
 
-供浏览器油猴脚本、aria2 客户端、管理 API 和 MCP 使用的本地 HTTP 服务。路由与鉴权见 [API 概览](/docs/zh/api/overview/)。
+供浏览器油猴脚本、aria2 客户端和管理 API 使用的本地 HTTP 服务。路由与鉴权见 [API 概览](/docs/zh/api/overview/)。
 
 | 设置项 | 作用 | 默认 |
 |---|---|---|
@@ -249,7 +249,6 @@ sourceHash: "cef743ba4f54"
 | **油猴脚本** | 复制包含当前端口和令牌的现成脚本。请勿分享;端口或令牌变更后需重新复制。 | - |
 | **aria2 RPC 兼容** | `/jsonrpc` 上的 aria2 JSON-RPC。 | 开 |
 | **管理 API** | `/api/v1` 上供自动化调用的 HTTP API,强制鉴权。 | 关 |
-| **MCP 端点** | `/mcp` 上的 Model Context Protocol 端点,供 AI 客户端接入,与管理 API 共用令牌。 | 关 |
 | **允许任意网页跨域访问(CORS)** | 允许任意网页调用服务。无特殊需要请保持关闭。 | 关 |
 
 ## 通知

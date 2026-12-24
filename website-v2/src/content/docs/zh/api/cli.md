@@ -208,4 +208,4 @@ CLI 展示尺寸时一律使用 1024 进制单位（`KiB`、`MiB`、`GiB`）。�
 
 ## 与 aria2 及 API 的关系
 
-CLI 有两种角色：远程模式驱动同一套管理 API，独立模式（`add --local`）内嵌引擎脱机下载。若你已有面向 aria2 的工具链，[aria2 兼容 RPC 端点](/docs/zh/api/overview/#curl-示例)可能更合适；面向 AI 客户端则用 [MCP](/docs/zh/api/overview/#mcpmodel-context-protocol)。远程模式与这些入口操作的是同一批任务与队列。Metalink、XML-RPC、以及 aria2 的会话保存/恢复刻意未实现 —— FluxDown 的 SQLite 存储已在重启间持久化了一切。
+CLI 有两种角色：远程模式驱动同一套管理 API，独立模式（`add --local`）内嵌引擎脱机下载。若你已有面向 aria2 的工具链，[aria2 兼容 RPC 端点](/docs/zh/api/overview/#curl-示例)可能更合适远程模式与这些入口操作的是同一批任务与队列。Metalink、XML-RPC、以及 aria2 的会话保存/恢复刻意未实现 —— FluxDown 的 SQLite 存储已在重启间持久化了一切。

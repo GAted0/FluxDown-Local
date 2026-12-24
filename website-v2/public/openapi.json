@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FluxDown API",
-    "description": "FluxDown HTTP API，用于提交下载、管理任务和连接自动化客户端。本机默认地址为 `http://127.0.0.1:17800`，端口可在「设置 → API 服务」中修改。\n\n## 接入方式\n\n- **脚本接管（takeover）**：接收浏览器脚本提交的下载请求，进入下载确认流程；需提供 `X-FluxDown-Client` 请求头。\n- **aria2**：提供兼容的 JSON-RPC 接口，可连接 AriaNg 等 aria2 客户端。\n- **MCP**：供 AI 客户端查询和调用下载工具。\n- **管理 API（management）**：直接创建和管理下载任务，无需界面确认；支持队列查询与站点凭据管理。\n- **任务组、插件与 RSS**：管理多文件下载、插件和自动订阅下载。\n- **BT 防吸血（bt）**：查看防吸血状态与事件日志，管理封禁、限速与白名单条目。\n- **设备互联（link）**：发现、配对设备，并向已配对设备发送下载任务。\n\n## 访问认证\n\n管理 API、MCP、任务组、插件和 RSS 接口必须提供访问令牌：使用 `Authorization: Bearer <token>` 或 `X-FluxDown-Token: <token>` 请求头。设备互联的配对和设备通信接口使用独立认证机制，具体要求见各接口说明。",
+    "description": "FluxDown HTTP API，用于提交下载、管理任务和连接自动化客户端。本机默认地址为 `http://127.0.0.1:17800`，端口可在「设置 → API 服务」中修改。\n\n## 接入方式\n\n- **脚本接管（takeover）**：接收浏览器脚本提交的下载请求，进入下载确认流程；需提供 `X-FluxDown-Client` 请求头。\n- **aria2**：提供兼容的 JSON-RPC 接口，可连接 AriaNg 等 aria2 客户端。\n- **管理 API（management）**：直接创建和管理下载任务，无需界面确认；支持队列查询与站点凭据管理。\n- **任务组、插件与 RSS**：管理多文件下载、插件和自动订阅下载。\n- **BT 防吸血（bt）**：查看防吸血状态与事件日志，管理封禁、限速与白名单条目。\n- **设备互联（link）**：发现、配对设备，并向已配对设备发送下载任务。\n\n## 访问认证\n\n管理 API、任务组、插件和 RSS 接口必须提供访问令牌：使用 `Authorization: Bearer <token>` 或 `X-FluxDown-Token: <token>` 请求头。设备互联的配对和设备通信接口使用独立认证机制，具体要求见各接口说明。",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -3691,52 +3691,6 @@
         ]
       }
     },
-    "/mcp": {
-      "post": {
-        "tags": [
-          "mcp"
-        ],
-        "summary": "调用 MCP 接口",
-        "description": "通过 MCP（Model Context Protocol）供 AI 客户端查询和调用下载工具。\n\n**鉴权**：必须提供访问令牌，使用 `Authorization: Bearer <token>`\n或 `X-FluxDown-Token` 请求头，与管理 API 使用相同的鉴权规则。\n\n**响应**：带 `id` 的请求返回 HTTP 200 与 JSON-RPC 响应\n（`Content-Type: application/json`）；不带 `id` 的通知返回 HTTP 202，无响应体。",
-        "operationId": "mcp",
-        "responses": {
-          "200": {
-            "description": "JSON-RPC 响应（initialize / tools/list / tools/call / ping）"
-          },
-          "202": {
-            "description": "通知已接受（无响应体）"
-          },
-          "401": {
-            "description": "token 无效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultMessage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "服务端未配置 token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultMessage"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "tokenHeader": []
-          }
-        ]
-      }
-    },
     "/ping": {
       "get": {
         "tags": [
@@ -7051,10 +7005,6 @@
     {
       "name": "aria2",
       "description": "aria2 兼容接口"
-    },
-    {
-      "name": "mcp",
-      "description": "MCP 工具调用"
     },
     {
       "name": "management",

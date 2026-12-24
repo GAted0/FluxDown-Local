@@ -359,7 +359,6 @@ async fn run_agent(
             migrated && state.gateway.takeover_enabled,
             migrated && state.gateway.jsonrpc_enabled,
             migrated && state.gateway.api_enabled,
-            migrated && state.gateway.mcp_enabled,
             state.gateway.cors_enabled,
         ));
         let mut config = compatibility_api_config(&state).with_runtime_switches(switches.clone());
@@ -820,8 +819,17 @@ async fn await_daemon_ready(readiness: DaemonReadiness) -> AgentResult {
             }
         } else {
             // 迁移可能带入局域网监听与接管 / aria2 开关：局域网暴露面必须有 token。
+            // 本地 Windows 桌面首次运行且没有 token：默认开启受认证管理 RPC，
+            // 生成并保存高强度访问密钥；只绑回环，LAN 保持手动开启。
+            // 保存失败会从这里返回错误并取消启动（管理面保持关闭，拒绝控制）。
             let mut state = state.lock().await;
-            if crate::gateway::ensure_exposed_auth_token(&mut state) {
+            let local_management_default = fresh && cfg!(target_os = "windows");
+            let mut changed = crate::gateway::apply_local_management_default(
+                &mut state,
+                local_management_default,
+            );
+            changed |= crate::gateway::ensure_exposed_auth_token(&mut state);
+            if changed {
                 store.save(&state).await?;
                 events.publish(fluxdown_protocol::AgentEvent::GatewayChanged(
                     state.gateway.clone(),
@@ -834,7 +842,6 @@ async fn await_daemon_ready(readiness: DaemonReadiness) -> AgentResult {
                 state.gateway.takeover_enabled,
                 state.gateway.jsonrpc_enabled,
                 state.gateway.api_enabled,
-                state.gateway.mcp_enabled,
                 state.gateway.cors_enabled,
             );
             api_token.set(state.gateway_user_token.clone());
@@ -1128,10 +1135,6 @@ fn compatibility_api_config(state: &AgentState) -> fluxdown_api::server::ApiServ
         (
             "local_server_api_enabled".to_owned(),
             state.gateway.api_enabled.to_string(),
-        ),
-        (
-            "local_server_mcp_enabled".to_owned(),
-            state.gateway.mcp_enabled.to_string(),
         ),
         (
             "local_server_lan_enabled".to_owned(),

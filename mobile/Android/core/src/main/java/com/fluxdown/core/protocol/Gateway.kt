@@ -13,7 +13,6 @@ data class GatewayStatusDto(
     val takeoverEnabled: Boolean = false,
     val jsonrpcEnabled: Boolean = false,
     val apiEnabled: Boolean = false,
-    val mcpEnabled: Boolean = false,
     val corsEnabled: Boolean = false,
     val userTokenConfigured: Boolean = false,
     /** 当前已验证可用的实际监听端口；修改失败时保持原值。 */
@@ -37,7 +36,6 @@ data class GatewayStatusDto(
             takeoverEnabled = v.bool("takeoverEnabled"),
             jsonrpcEnabled = v.bool("jsonrpcEnabled"),
             apiEnabled = v.bool("apiEnabled"),
-            mcpEnabled = v.bool("mcpEnabled"),
             corsEnabled = v.bool("corsEnabled"),
             userTokenConfigured = v.bool("userTokenConfigured"),
             port = v.int("port", DEFAULT_PORT),
@@ -51,14 +49,13 @@ data class GatewayStatusDto(
 /**
  * `agent.gateway.patch` 参数（原子）。`null` 字段省略 = 保持不变。
  *
- * `apiEnabled` / `mcpEnabled` 由关转开且 token 仍为空时主机自动生成 token；显式清空 token（且本次未
- * 开启上述开关）时主机同时关闭二者。
+ * `apiEnabled` 由关转开且 token 仍为空时主机自动生成 token；显式清空 token（且本次未
+ * 开启该开关）时主机同时关闭它。
  */
 data class GatewayPatchParams(
     val takeoverEnabled: Boolean? = null,
     val jsonrpcEnabled: Boolean? = null,
     val apiEnabled: Boolean? = null,
-    val mcpEnabled: Boolean? = null,
     val corsEnabled: Boolean? = null,
     val lanEnabled: Boolean? = null,
     /** 1024…65535；验证新服务可用后立即切换，固定监听模式拒绝修改。 */
@@ -72,7 +69,6 @@ data class GatewayPatchParams(
         "takeoverEnabled" to takeoverEnabled,
         "jsonrpcEnabled" to jsonrpcEnabled,
         "apiEnabled" to apiEnabled,
-        "mcpEnabled" to mcpEnabled,
         "corsEnabled" to corsEnabled,
         "lanEnabled" to lanEnabled,
         "port" to port,
@@ -90,14 +86,13 @@ data class GatewayRevealTokenResult(val userToken: String = "") {
 
 /** 网关功能开关（API 服务页「功能开关」分组；顺序同 GPUI / Web）。 */
 enum class GatewayFeature {
-    Takeover, Jsonrpc, Api, Mcp, Cors,
+    Takeover, Jsonrpc, Api, Cors,
     ;
 
     fun isOn(status: GatewayStatusDto): Boolean = when (this) {
         Takeover -> status.takeoverEnabled
         Jsonrpc -> status.jsonrpcEnabled
         Api -> status.apiEnabled
-        Mcp -> status.mcpEnabled
         Cors -> status.corsEnabled
     }
 
@@ -106,7 +101,6 @@ enum class GatewayFeature {
         Takeover -> GatewayPatchParams(takeoverEnabled = on)
         Jsonrpc -> GatewayPatchParams(jsonrpcEnabled = on)
         Api -> GatewayPatchParams(apiEnabled = on)
-        Mcp -> GatewayPatchParams(mcpEnabled = on)
         Cors -> GatewayPatchParams(corsEnabled = on)
     }
 }

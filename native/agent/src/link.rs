@@ -111,7 +111,6 @@ async fn migrate_gateway(
         state.gateway.takeover_enabled = export.takeover_enabled;
         state.gateway.jsonrpc_enabled = export.jsonrpc_enabled;
         state.gateway.api_enabled = export.api_enabled;
-        state.gateway.mcp_enabled = export.mcp_enabled;
         state.gateway.cors_enabled = export.cors_enabled;
         state.gateway.user_token_configured = export.user_token_configured;
         state.gateway_user_token.clone_from(&export.user_token);

@@ -340,8 +340,8 @@ class WebhooksTest {
         // 空串 = 清除令牌，必须保留（不是省略）。
         assertEquals("""{"userToken":""}""", GatewayPatchParams(userToken = "").toJson().toJson())
         assertEquals("""{"regenerateUserToken":true}""", GatewayPatchParams(regenerateUserToken = true).toJson().toJson())
-        val status = GatewayStatusDto.fromJson(Json.parse("""{"mcpEnabled":true}"""))
-        assertTrue(GatewayFeature.Mcp.isOn(status) && !GatewayFeature.Api.isOn(status))
+        val status = GatewayStatusDto.fromJson(Json.parse("""{"corsEnabled":true}"""))
+        assertTrue(GatewayFeature.Cors.isOn(status) && !GatewayFeature.Api.isOn(status))
         assertEquals(GatewayStatusDto.DEFAULT_PORT, status.port)
         assertTrue(status.portEditable)
     }

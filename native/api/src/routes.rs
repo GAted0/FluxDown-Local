@@ -1,4 +1,4 @@
-//! 路由路径常量 —— server 与 Rust 客户端（如未来 MCP server）共用同一份，
+//! 路由路径常量 —— server 与 Rust 客户端共用同一份，
 //! 保证请求地址永不漂移。
 //!
 //! 参数占位符使用 axum 0.8 语法 `{id}`；客户端侧用
@@ -21,9 +21,6 @@ pub const DOWNLOAD: &str = "/download";
 pub const DOWNLOAD_BATCH: &str = "/download/batch";
 /// aria2 JSON-RPC 兼容端点。
 pub const JSONRPC: &str = "/jsonrpc";
-/// MCP（Model Context Protocol）兼容端点。
-pub const MCP: &str = "/mcp";
-
 /// 管理 API 版本前缀。
 pub const API_PREFIX: &str = "/api/v1";
 /// 应用信息。

@@ -349,7 +349,7 @@ export interface AiExport {
   content: string;
 }
 
-export type AiToolKind = "client" | "server" | "mcp";
+export type AiToolKind = "client" | "server";
 
 /** 异常结束的原因：轮数用尽 / 无回答 / 超时 / 取消 / 其它失败。旧版 FluxCloud 不带。 */
 export type AiFailReason =

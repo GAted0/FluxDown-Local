@@ -91,7 +91,7 @@ FLUXDOWN_DATA_DIR=/srv/fluxdown/data \
 
 ## First run: set the access key in the Web UI
 
-Fresh installations enable the compatibility API groups (takeover, aria2, management, MCP), with CORS off by default; only `FLUXDOWN_BIND` determines the listener. While no access key is set, `/download`, `/download/batch`, and `/jsonrpc` (POST/WS upgrade) return HTTP 403 (`setup required: set the access key first`); management and MCP also reject an empty key. aria2 and script takeover are therefore unavailable before first setup. The Web page and `GET /api/v1/setup/status` remain reachable (503 until startup is ready). Headless does not apply desktop LAN/CORS automatic token generation.
+Fresh installations enable the compatibility API groups (takeover, aria2, management), with CORS off by default; only `FLUXDOWN_BIND` determines the listener. While no access key is set, `/download`, `/download/batch`, and `/jsonrpc` (POST/WS upgrade) return HTTP 403 (`setup required: set the access key first`); management also rejects an empty key. aria2 and script takeover are therefore unavailable before first setup. The Web page and `GET /api/v1/setup/status` remain reachable (503 until startup is ready). Headless does not apply desktop LAN/CORS automatic token generation.
 
 Open `http://<server-ip>:17800/`. The login page becomes an **Initialize FluxDown Server** wizard (not a normal sign-in form). Paste the one-time setup code from the agent data directory (see below), enter an access key, confirm it, optionally click the button to random-generate one, optionally check “Remember this device”, then save. You are signed into the main UI immediately — no server restart.
 
@@ -209,7 +209,7 @@ Earlier releases shipped a single `fluxdown-server` binary. Server releases (the
 
 - **Same data, same settings**: keep the same data volume / `FLUXDOWN_DATA_DIR`; `FLUXDOWN_BIND`, `FLUXDOWN_DATA_DIR`, `FLUXDOWN_SAVE_DIR`, `FLUXDOWN_DATABASE_URL`, `FLUXDOWN_TOKEN`, `FLUXDOWN_TOKEN_FORCE`, `FLUXDOWN_WEBROOT`, `FLUXDOWN_LANG`, `FLUXDOWN_DEMO*` keep their names and meaning. Your existing access key carries over.
 - **Change the start command**: `fluxdown-server` → `fluxdown-agent --server` (both binaries in one directory). The Docker image, Synology / QNAP / OpenWrt packages already do this for you — just upgrade in place.
-- **Removed extension REST endpoints** (they only existed on the old server): `/api/v1/config`, queue create/update/delete and start/stop/schedule/order, `/api/v1/stats`, `/api/v1/fs/list`, components, webhooks, logs, and `/api/v1/token/regenerate`. Manage these from the built-in Web UI (which now talks JSON-RPC over `/rpc`) or call the JSON-RPC protocol directly. The core API — `/ping`, `/download`, `/jsonrpc` (aria2), `/mcp`, `/api/v1/info`, tasks, queue listing — is kept.
+- **Removed extension REST endpoints** (they only existed on the old server): `/api/v1/config`, queue create/update/delete and start/stop/schedule/order, `/api/v1/stats`, `/api/v1/fs/list`, components, webhooks, logs, and `/api/v1/token/regenerate`. Manage these from the built-in Web UI (which now talks JSON-RPC over `/rpc`) or call the JSON-RPC protocol directly. The core API — `/ping`, `/download`, `/jsonrpc` (aria2), `/api/v1/info`, tasks, queue listing — is kept.
 - `FLUXDOWN_SERVER_VERSION` is gone; the reported version is the agent's crate version.
 
 ## Next steps

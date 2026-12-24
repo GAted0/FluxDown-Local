@@ -9,10 +9,10 @@ P05 之后确认原有下载协议、RPC、本地管理面没有倒退。所有�
 | 夹具/脚本 | 作用 |
 |---|---|
 | `scripts/local/contracts/aria2_contract.json` | aria2 兼容层的稳定快照：`ARIA2_VERSION=1.37.0`、`enabledFeatures`、36 个方法（按 `METHOD_NAMES` 顺序）及实现/降级/拒绝分类、6 个通知、token 规则、Unsupported 文案。 |
-| `scripts/local/contracts/rpc_surface_contract.json` | `/jsonrpc` HTTP+WS、Agent `/rpc`、Daemon `/rpc`、REST/OpenAPI、`/mcp` 原版注册位置（供 P05 删除与负向测试）、协议方法保留/允许删除分类规则。 |
+| `scripts/local/contracts/rpc_surface_contract.json` | `/jsonrpc` HTTP+WS、Agent `/rpc`、Daemon `/rpc`、REST/OpenAPI、P05 MCP 删除负向断言（路由/源码/OpenAPI/测试）、协议方法保留/允许删除分类规则。 |
 | `scripts/local/contracts/test_evidence.json` | 逐项列出每个要求对应的真实测试文件/函数及级别（单元 / 集成 / `e2e_local`），防止测试被静默删掉。 |
 | `scripts/local/contracts/outbound_baseline.json` | 原有非必要外联的源码锚点（删除/拆分目标，**不是永久例外**）；模块被移除时必须在同一审阅变更中更新此夹具。 |
-| `scripts/local/contracts/verify_contracts.py` | 只读静态核对：源码常量 vs 夹具、路由/OpenAPI/MCP 注册、协议方法分类、必需测试存在、外联锚点存在；`--self-test` 验证受控损坏样本可被抓到。 |
+| `scripts/local/contracts/verify_contracts.py` | 只读静态核对：源码常量 vs 夹具、路由/OpenAPI、P05 MCP 已删除（产品源码无 `mcp`、OpenAPI 无 `/mcp`）、协议方法分类、必需测试存在、外联锚点存在；`--self-test` 验证受控损坏样本可被抓到。 |
 | `scripts/local/contracts/outbound_guard.py` | Linux `strace` 观测辅助：解析 `connect`/`sendto`/`sendmsg`/`sendmmsg` 与 `execve`，只允许回环/未指定地址，拒绝外网目标与 `curl`/`wget`/`powershell`/`pwsh` 等辅助进程；`--self-test` 验证受控失败样本可被抓到。 |
 | `native/api/src/tests.rs::localization_aria2_http_ws_fixture_contract` | 读取 `aria2_contract.json`，真实 TCP HTTP 与真实 WS `/jsonrpc` 双路径断言稳定字段；不包含随机 ID/时间/端口。 |
 
@@ -64,7 +64,7 @@ engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目�
 | REST `/api/v1/*` 与 OpenAPI | `native/api/src/routes.rs`、`server.rs`、`openapi.rs`；`website-v2/public/openapi.json` | `management_api_*`、`openapi_spec_*`、`jsonrpc_*`（`tests.rs`）；`verify_contracts.py` 校验 11 个保留路径同时出现在 OpenAPI 文件与 `routes.rs`、OpenAPI route 常量存在 | 集成 + 静态合同 |
 | Native Messaging（NMH） | `native/nmh/src/main.rs`、`native/nmh/tests/relay/main.rs`、`native/agent/src/nmh.rs`（`EXTENSION_PROTOCOL_VERSION=2`） | 新 `contract-tests` job 运行 `cargo nextest ... -p fluxdown_nmh`；4 个 relay 集成测试（idle/stays/extension closes/quiet minute） | 集成（Unix socket/真实中继） |
 | `/rpc` 与 `/jsonrpc` 不互换 | `routes.rs::JSONRPC="/jsonrpc"`、Agent `gateway.rs` `/rpc`、Daemon `http.rs` `/rpc` | `rpc_surface_contract.json` 断言三处注册 needle；API 测试与 gateway 测试分别使用各自路径 | 静态合同 + 集成 |
-| 原版 `/mcp` 注册（P05 再删） | `routes.rs::MCP="/mcp"`；`server.rs` `use crate::mcp::handle_mcp`、`RouteGroup::Mcp`、`router.route(routes::MCP, post(mcp))`、`local_server_mcp_enabled`；`mcp.rs::handle_mcp` | 只记录并由 `verify_contracts.py` 断言仍存在；**P05 负向测试尚未实现（P04 不做删除）** | 静态合同；负向测试=缺口 |
+| MCP 已删除（P05） | `native/api/src/mcp.rs` 已删除；`routes.rs` 无 `MCP` 常量；`server.rs` 无 `/mcp` 路由/`RouteGroup::Mcp`/`mcp_enabled`；设置/UI/移动端/OpenAPI 同步移除；旧 `local_server_mcp_enabled` 不再被读取 | `verify_contracts.py::check_mcp_removed` 扫描产品源码与 OpenAPI；`native/api/src/tests.rs` 的 `removed_mcp_routes_are_404_with_valid_credentials_and_other_rpcs_still_work` 与 `legacy_mcp_config_key_cannot_enable_any_mcp_route` 用有效凭据断言 `/mcp` 及别名 POST/GET 为 404（非 401/405/200） | 静态合同 + 集成负向测试 |
 
 ## 4. 真实下载/解析测试地图（P04 沿用既有可执行测试；级别已标注）
 
@@ -111,7 +111,7 @@ engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目�
 
 ## 6. 已知缺口（均待后续阶段/CI 验证）
 
-1. `/mcp` 的**负向测试**尚未实现：P04 只记录注册位置并断言仍在；P05 删除后需改为“路由 404/方法不可达”的负向测试。
+1. ~~`/mcp` 的负向测试尚未实现~~：P05 已删除 MCP 并加入有效凭据负向测试（`check_mcp_removed` + 两个 `tests.rs` 测试）；MCP 相关旧文案/翻译清理的剩余项见 `PROGRESS.md` P05 缺口。
 2. 未新增编译后 `fluxdown-agent --server` / `fluxdownd` 两个独立进程的黑盒测试；当前是真实 HTTP/WS
    路由 + `MockHost` 的进程内集成，以及各 crate 的本地路由/引擎测试。真实进程级认证/启动补齐属后续加强项。
 3. 公网 P2P（真实 BT swarm、eD2K/Kad 公网节点）、真实账号、遥测/云中转、真实 HLS/DASH 公网源与真实

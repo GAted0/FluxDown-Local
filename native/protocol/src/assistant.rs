@@ -148,14 +148,14 @@ pub enum AssistantConfirmationState {
     Expired,
 }
 
-/// 一次工具调用。服务端 / MCP 工具只有名称、状态与耗时；客户端工具另带本机执行信息。
+/// 一次工具调用。服务端工具只有名称、状态与耗时；客户端工具另带本机执行信息。
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AssistantToolCallDto {
     pub call_id: String,
     pub name: String,
-    /// `client` / `server` / `mcp`。
+    /// `client` / `server`。
     pub kind: String,
     pub status: AssistantToolStatus,
     #[serde(default)]

@@ -2431,7 +2431,6 @@ async fn gateway_migration_export(
         takeover_enabled: enabled("local_server_takeover_enabled"),
         jsonrpc_enabled: enabled("local_server_jsonrpc_enabled"),
         api_enabled: enabled("local_server_api_enabled"),
-        mcp_enabled: enabled("local_server_mcp_enabled"),
         cors_enabled: enabled("local_server_cors_allow_all"),
         user_token_configured: config
             .get("local_server_token")

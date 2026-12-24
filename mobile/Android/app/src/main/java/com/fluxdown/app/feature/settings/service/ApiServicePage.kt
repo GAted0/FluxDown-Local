@@ -112,7 +112,6 @@ private fun GatewayFeature.titleRes(): Int = when (this) {
     GatewayFeature.Takeover -> R.string.apiServiceTakeover
     GatewayFeature.Jsonrpc -> R.string.apiServiceJsonrpc
     GatewayFeature.Api -> R.string.apiServiceApi
-    GatewayFeature.Mcp -> R.string.apiServiceMcp
     GatewayFeature.Cors -> R.string.apiServiceCorsAllowAll
 }
 
@@ -120,7 +119,6 @@ private fun GatewayFeature.detailRes(): Int = when (this) {
     GatewayFeature.Takeover -> R.string.apiServiceTakeoverDesc
     GatewayFeature.Jsonrpc -> R.string.apiServiceJsonrpcDesc
     GatewayFeature.Api -> R.string.apiServiceApiDesc
-    GatewayFeature.Mcp -> R.string.apiServiceMcpDesc
     GatewayFeature.Cors -> R.string.apiServiceCorsAllowAllDesc
 }
 
@@ -531,7 +529,6 @@ private fun AddressSection(controller: ApiServiceController, status: GatewayStat
         if (base != null) {
             row { addressRow(str(R.string.apiServiceAddress), base) }
             row { addressRow(str(R.string.apiServiceJsonrpc), "$base/jsonrpc") }
-            row { addressRow(str(R.string.apiServiceMcp), "$base/mcp") }
             row { addressRow(str(R.string.apiServiceApi), "$base/api/v1") }
         }
     }

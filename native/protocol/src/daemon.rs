@@ -1799,7 +1799,6 @@ pub struct GatewayMigrationExport {
     pub takeover_enabled: bool,
     pub jsonrpc_enabled: bool,
     pub api_enabled: bool,
-    pub mcp_enabled: bool,
     pub cors_enabled: bool,
     pub user_token_configured: bool,
     /// 仅在鉴权迁移 RPC 中出现；不进入任何 snapshot/event。

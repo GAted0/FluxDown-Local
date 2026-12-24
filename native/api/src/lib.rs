@@ -50,7 +50,6 @@ mod aria2;
 pub mod auth;
 mod jsonrpc;
 mod jsonrpc_ws;
-mod mcp;
 pub mod openapi;
 pub mod routes;
 pub mod server;

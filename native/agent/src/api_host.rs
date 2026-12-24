@@ -1,6 +1,6 @@
 //! engine-neutral `ApiHost`：读取 agent 投影，并把下载相关操作转发给 daemon JSON-RPC。
 //!
-//! 兼容 API（`/api/v1/*`、`/jsonrpc`、`/mcp`）与官方客户端共用同一个 daemon：这里不持有
+//! 兼容 API（`/api/v1/*`、`/jsonrpc`）与官方客户端共用同一个 daemon：这里不持有
 //! 任何下载事实，只做 wire 适配（错误码映射、DTO 组装、aria2 通知事件源）。设备互联
 //! （配对 / 发现 / 下发 / 数据面路由）委托给 [`LinkService`]，不在这里持有状态。
 

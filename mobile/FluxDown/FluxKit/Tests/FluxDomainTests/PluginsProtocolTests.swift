@@ -120,11 +120,11 @@ struct PluginsProtocolTests {
 
     @Test func gatewayStatusDefaultsAndPatchOmitsNil() throws {
         let status = try decode(GatewayStatusDto.self, """
-        {"takeoverEnabled":true,"jsonrpcEnabled":false,"apiEnabled":true,"mcpEnabled":false,"corsEnabled":false,"userTokenConfigured":true}
+        {"takeoverEnabled":true,"jsonrpcEnabled":false,"apiEnabled":true,"corsEnabled":false,"userTokenConfigured":true}
         """)
         #expect(status.port == 17800 && status.portEditable && !status.lanEnabled)
-        let patch = try ProtocolJSON.encode(GatewayFeature.mcp.patch(true), what: "t")
-        #expect(String(decoding: patch, as: UTF8.self) == #"{"mcpEnabled":true}"#)
+        let patch = try ProtocolJSON.encode(GatewayFeature.cors.patch(true), what: "t")
+        #expect(String(decoding: patch, as: UTF8.self) == #"{"corsEnabled":true}"#)
         let clear = try ProtocolJSON.encode(GatewayPatchParams(userToken: ""), what: "t")
         #expect(String(decoding: clear, as: UTF8.self) == #"{"userToken":""}"#)
     }

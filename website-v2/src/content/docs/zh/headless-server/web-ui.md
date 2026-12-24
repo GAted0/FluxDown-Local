@@ -200,9 +200,9 @@ BitTorrent 任务另有**文件**、**做种中**、**Tracker**和**连接**标�
 
 ### API 服务
 
-![API 服务页:监听端口、aria2 RPC、MCP 与管理 API 地址、访问令牌和功能开关](/docs/web-ui/settings-api.zh.webp)
+![API 服务页:监听端口、aria2 RPC 与管理 API 地址、访问令牌和功能开关](/docs/web-ui/settings-api.zh.webp)
 
-服务器模式下,监听地址与端口由环境变量 `FLUXDOWN_BIND` 决定,页面只读显示。页面列出可复制的地址:**aria2 RPC 兼容**(`/jsonrpc`)、**MCP 端点**(`/mcp`)和**管理 API**(`/api/v1`)。**访问令牌**一行可查看、复制、修改或重新生成访问密钥(规则与初始化相同)。**功能开关**控制**浏览器脚本接管**、**aria2 RPC 兼容**、**管理 API**、**MCP 端点**,以及跨域访问(CORS)。
+服务器模式下,监听地址与端口由环境变量 `FLUXDOWN_BIND` 决定,页面只读显示。页面列出可复制的地址:**aria2 RPC 兼容**(`/jsonrpc`)和**管理 API**(`/api/v1`)。**访问令牌**一行可查看、复制、修改或重新生成访问密钥(规则与初始化相同)。**功能开关**控制**浏览器脚本接管**、**aria2 RPC 兼容**、**管理 API**,以及跨域访问(CORS)。
 
 ### 语言
 

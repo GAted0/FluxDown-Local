@@ -15,7 +15,6 @@
 [![Rust](https://img.shields.io/badge/engine-Rust-f74c00?style=flat-square&logo=rust)](native/engine)
 [![GPUI](https://img.shields.io/badge/desktop-GPUI-f74c00?style=flat-square&logo=rust)](crates/app)
 [![Android](https://img.shields.io/badge/mobile-Kotlin%20%2B%20Swift-02569B?style=flat-square)](mobile)
-[![MCP Server](https://glama.ai/mcp/servers/zerx-lab/FluxDown/badges/score.svg)](https://glama.ai/mcp/servers/zerx-lab/FluxDown)
 
 [![Awesome Rust](https://img.shields.io/badge/Awesome-Rust-orange?logo=rust&style=flat-square)](https://github.com/rust-unofficial/awesome-rust#utilities)
 [![Awesome Windows](https://img.shields.io/badge/Awesome-Windows-0078D4?style=flat-square)](https://github.com/thechampagne/awesome-windows#utilities)
@@ -40,7 +39,6 @@
 - **マルチプロトコル** — HTTP/HTTPS、FTP、BitTorrent、eD2K、HLS と DASH のストリーミング
 - **1 つのエンジンで複数のクライアント** — ネイティブの GPUI デスクトップ、Kotlin の Android アプリと SwiftUI の iOS アプリ、React の Web UI と CLI
 - **ブラウザとの統合** — 3 層の横取りエンジンを備えた Chrome / Edge / Firefox の拡張機能と、ユーザースクリプト
-- **AI エージェントに対応** — MCP（Model Context Protocol）サーバーを内蔵：Claude、Cursor などの AI クライアントにダウンロードを管理させられます
 - **自動化とリモート管理** — RSS の購読、スケジュールされたキュー、Webhook、プラグイン、オプションの FluxCloud によるデバイス間の連携
 - **ローカルファースト** — 無料でオープンソース、広告なし、ローカルのダウンロードにアカウントは不要です。再開用の状態はデフォルトでローカルに保存されます
 
@@ -58,7 +56,7 @@
 | **デスクトップと Web の UI** | GPUI のデスクトップと React の Web の管理画面、ライト/ダークのテーマ、カスタムテーマ、タスクの詳細とセグメントの可視化。デスクトップのトレイによって、UI を閉じたあともサービスを利用できます |
 | **RSS と自動化** | フィードのフィルター、無人のダウンロード、JavaScript のプラグイン、管理された FFmpeg/yt-dlp のコンポーネント、タスクのイベントの Webhook |
 | **リモートのデバイス** | オプションの FluxCloud のアカウント、設定の同期とリモートでのタスク管理、LAN でのデバイスのペアリングと直接の接続 |
-| **API と CLI** | REST/OpenAPI、aria2 互換の JSON-RPC、12 のツールを備えた MCP、スクリプトや単独のダウンロードのための CLI |
+| **API と CLI** | REST/OpenAPI、aria2 互換の JSON-RPC、スクリプトや単独のダウンロードのための CLI |
 
 **プライバシー：** ローカルのダウンロードに FluxCloud のアカウントは必要ありません。クラウドの機能はオプションです。匿名のインストール数と日次アクティブの統計は `analytics_enabled` で制御され、無効にできます。ダウンロードやタスクの情報は収集しません。テレメトリーがまったくないアプリケーションではありません。
 
@@ -140,48 +138,9 @@ fluxdown add --local "https://example.com/file.zip"
 | REST の管理 API | `/api/v1/*` | タスク、キュー、RSS などの管理操作 |
 | OpenAPI | `/api/v1/openapi.json` | 機械可読な API のスキーマ |
 | aria2 互換の JSON-RPC | `/jsonrpc`（HTTP / WebSocket） | aria2 互換のクライアントとの統合 |
-| MCP | `/mcp` | AI エージェントのためのツール |
 | 公式の UI のプロトコル | `/rpc`（WebSocket） | GPUI/Web のゲートウェイ。aria2 の API とは別のものです |
 
-デスクトップのデフォルトは `127.0.0.1:17800` で、管理 API と MCP は有効にするまで無効になっています。サーバーモードではどちらもデフォルトで有効で、アクセスキーが必要です。REST の契約については [OpenAPI の仕様](website-v2/public/openapi.json)をご覧ください。
-
-## MCP サーバー（Model Context Protocol）
-
-FluxDown は **MCP サーバー** を内蔵しているので、AI エージェント（Claude Desktop、Cursor、Cline など）が [Model Context Protocol](https://modelcontextprotocol.io) を通じてダウンロードを管理できます。同じ API のポート上で、ステートレスな **Streamable HTTP** のサブセット（`POST /mcp` 上の JSON-RPC 2.0）を実装しており、別の MCP のプロセスは必要ありません。
-
-- **エンドポイント**：デフォルトのデスクトップの設定では `http://127.0.0.1:17800/mcp`。ヘッドレスのデプロイでは、サーバーのアドレスを使います
-- **認証**：Bearer トークン（`Authorization: Bearer <token>` または `X-FluxDown-Token`）。管理 API と共通です
-- **有効化**：Settings → API Service → *MCP endpoint* をオンにします（トークンは自動で生成されます）。ヘッドレスのサーバーではデフォルトで有効です
-
-### ツール（12）
-
-| ツール | 説明 |
-|---|---|
-| `download_add` | ダウンロードのタスクを作成します（HTTP/HTTPS、FTP、マグネット、BitTorrent） |
-| `download_list` | 進捗/速度/状態とともにタスクを一覧表示します。状態での絞り込みも可能です |
-| `download_get` | ID で 1 つのタスクを取得します |
-| `download_pause` / `download_resume` | 1 つのタスクを一時停止 / 再開します |
-| `download_pause_all` / `download_resume_all` | すべてのタスクを一時停止 / 再開します |
-| `download_remove` | タスクを削除します。ダウンロードしたファイルを削除することもできます |
-| `queue_list` | 名前付きのキューとその設定を一覧表示します |
-| `rss_list` | RSS の購読を、その設定と実行時の状態とともに一覧表示します |
-| `rss_add` | RSS フィードを購読し、スケジュールに従ってポーリングを開始します |
-| `rss_remove` | RSS の購読と、それが集めた項目を削除します |
-
-### クライアントの設定
-
-```json
-{
-  "mcpServers": {
-    "fluxdown": {
-      "url": "http://127.0.0.1:17800/mcp",
-      "headers": { "Authorization": "Bearer <your-token>" }
-    }
-  }
-}
-```
-
-MCP のレイヤーは、REST の管理 API と aria2 互換の JSON-RPC を支えているのと同じ `ApiHost` トレイトの上に、[`native/api/src/mcp.rs`](native/api/src/mcp.rs) で実装されています。
+デスクトップのデフォルトは `127.0.0.1:17800` で、管理 API は有効にするまで無効になっています（ローカル Windows 版では認証付きでデフォルト有効）。サーバーモードではデフォルトで有効で、アクセスキーが必要です。REST の契約については [OpenAPI の仕様](website-v2/public/openapi.json)をご覧ください。
 
 ## アーキテクチャ
 
@@ -205,14 +164,14 @@ flowchart TD
 
 - **ダウンロードはデーモンが担当：** エンジン、ダウンロードのデータベース、キュー、RSS、プラグイン、Webhook。
 - **統合はエージェントが担当：** UI のゲートウェイ、FluxCloud のアカウント/同期、デバイス間の連携、ブラウザからの取得、デスクトップのトレイ/ライフサイクル。
-- **共通の契約：** `native/protocol` は、トランスポートに依存しない DTO、メソッド、イベントを定義します。`native/api` は、エンジンに依存せずに、`ApiHost` を通じて REST、aria2、MCP を公開します。
+- **共通の契約：** `native/protocol` は、トランスポートに依存しない DTO、メソッド、イベントを定義します。`native/api` は、エンジンに依存せずに、`ApiHost` を通じて REST と aria2 を公開します。
 - **エンジンの独立性：** `EventSink` と `HostSelection` がエンジンとホストをつなぎます。1 つのデータディレクトリに書き込めるエンジンは、一度に 1 つだけです。図は代替となるホストを示しており、同時に書き込むものではありません。
 
 | レイヤー | 技術 | パス |
 |---|---|---|
 | デスクトップの UI | Rust + GPUI。アプリの構成と機能ごとのクレート | [`crates/`](crates), [`crates/app/`](crates/app) |
 | エージェント / デーモン | UI のゲートウェイとヘッドレスのホスト / ダウンロードのコア | [`native/agent/`](native/agent), [`native/daemon/`](native/daemon) |
-| 共通のプロトコル / HTTP API | JSON-RPC の DTO / REST、aria2、MCP のアダプター | [`native/protocol/`](native/protocol), [`native/api/`](native/api) |
+| 共通のプロトコル / HTTP API | JSON-RPC の DTO / REST、aria2 のアダプター | [`native/protocol/`](native/protocol), [`native/api/`](native/api) |
 | ダウンロードのエンジン | Rust + Tokio。UI や FFI への依存なし | [`native/engine/`](native/engine) |
 | モバイルの UI / ブリッジ | Kotlin + Jetpack Compose / SwiftUI + UniFFI | [`mobile/Android/`](mobile/Android), [`mobile/FluxDown/`](mobile/FluxDown), [`native/mobile/`](native/mobile) |
 | Web の管理画面 | React + TypeScript + Vite | [`web/`](web) |
@@ -285,7 +244,7 @@ mobile/FluxDown/scripts/build-core.sh
 
 ```shell
 cargo test -p fluxdown_engine        # Engine tests
-cargo test -p fluxdown_api           # HTTP / aria2 / MCP contracts
+cargo test -p fluxdown_api           # HTTP / aria2 contracts
 cargo test -p fluxdown_agent         # Gateway / server
 cargo test -p fluxdown_cli           # CLI
 cd web && bun test && cd ..          # Web UI

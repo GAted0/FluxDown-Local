@@ -172,6 +172,19 @@
       ]
     },
     {
+      "id": "mcp-removed-negative",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/api/src/tests.rs",
+          "functions": [
+            "removed_mcp_routes_are_404_with_valid_credentials_and_other_rpcs_still_work",
+            "legacy_mcp_config_key_cannot_enable_any_mcp_route"
+          ]
+        }
+      ]
+    },
+    {
       "id": "native-messaging",
       "level": "integration",
       "targets": [

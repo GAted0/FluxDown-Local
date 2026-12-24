@@ -8,7 +8,7 @@ sourceHash: "7ca8ba422052"
 
 FluxDown 的 HTTP API 供扩展、用户脚本、aria2 客户端与自动化工具使用；不要把 aria2 的 `/jsonrpc` 与官方客户端的 `/rpc` 混为一谈。
 
-- **桌面客户端**默认监听 `127.0.0.1:17800`。GPUI 的本地服务设置可开启局域网访问（`local_server_lan_enabled`），改为 `0.0.0.0`，下次启动生效；并非永远只监听回环。管理 API 与 MCP 默认关闭，脚本接管与 aria2 默认开启。
+- **桌面客户端**默认监听 `127.0.0.1:17800`。GPUI 的本地服务设置可开启局域网访问（`local_server_lan_enabled`），改为 `0.0.0.0`，下次启动生效；并非永远只监听回环。管理 API 默认关闭（本地 Windows 版首次运行默认启用并强制鉴权），脚本接管与 aria2 默认开启。
 - **[headless 服务器](/docs/zh/headless-server/setup/)**由同目录的 `fluxdown-agent --server` 与 `fluxdownd` 提供，监听地址只由 `FLUXDOWN_BIND` 决定（默认 `[::]:17800`，IPv4 + IPv6）。全新安装默认开启兼容分组，但**未设置访问密钥不等于匿名开放**；Web 界面经 agent 的 `/rpc` 管理下载。
 
 ## 五组路由
@@ -19,9 +19,8 @@ FluxDown 的 HTTP API 供扩展、用户脚本、aria2 客户端与自动化工�
 | 脚本接管 | `POST /download`、`POST /download/batch` | `local_server_takeover_enabled`（默认开） | 非空 `X-FluxDown-Client` 头；已配置 token 时必须携带 |
 | aria2 兼容 RPC | `POST /jsonrpc`、`GET /jsonrpc`（WebSocket） | `local_server_jsonrpc_enabled`（默认开） | 已配置 token 时逐调用校验（名单方法除外） |
 | 管理 API | `/api/v1/*`（任务、队列等） | `local_server_api_enabled`（桌面默认关，全新 headless 默认开） | **强制** token |
-| MCP | `POST /mcp` | `local_server_mcp_enabled`（桌面默认关，全新 headless 默认开） | **强制** token（与管理 API 共用） |
 
-headless 首次设置完成前，`/download`、`/download/batch` 与 `/jsonrpc`（POST 和 WS 升级）返回 **HTTP 403**，消息为 `setup required: set the access key first`，名单方法也不能绕过；管理 API 与 MCP 同样拒绝空密钥。Web 页面、探活与首次设置接口仍可访问（启动就绪前 setup 接口可能返回 503）。完成初始化或用合规的 `FLUXDOWN_TOKEN` 预置密钥后，兼容入口才按各自开关工作。
+headless 首次设置完成前，`/download`、`/download/batch` 与 `/jsonrpc`（POST 和 WS 升级）返回 **HTTP 403**，消息为 `setup required: set the access key first`，名单方法也不能绕过；管理 API 同样拒绝空密钥。Web 页面、探活与首次设置接口仍可访问（启动就绪前 setup 接口可能返回 503）。完成初始化或用合规的 `FLUXDOWN_TOKEN` 预置密钥后，兼容入口才按各自开关工作。
 
 管理分组开启时可取 `GET /api/v1/openapi.json`（免鉴权的纯接口描述）。旧 `fluxdown-server` 的扩展 REST（`/api/v1/config`、队列增删改、stats、fs/list、components、webhooks、logs、`/api/v1/ws`、`/api/v1/token/regenerate`）已不在新宿主提供；请使用 Web 界面或 `/rpc`。`GET /api/v1/setup/status` 免鉴权，且不回传初始化口令。`POST /api/v1/setup` 只在密钥尚未设置时接受，并且必须带上 `<数据目录>/agent/setup-bootstrap` 里的一次性口令。
 
@@ -35,7 +34,7 @@ BT 防吸血路由位于同一管理分组的 `/api/v1/bt/guard/{state,entries,e
 |---|---|
 | 脚本接管 | `X-FluxDown-Token`；始终还需非空 `X-FluxDown-Client`。仅未对外暴露且未配置 token 的桌面场景可匿名使用，headless 空密钥一律拒绝。 |
 | aria2 兼容 RPC | POST 可用 `X-FluxDown-Token` 或 `params[0]="token:xxx"`；WS 每个调用只能在 params 中携带 token。`system.listMethods` / `system.listNotifications` 免逐调用 token 校验，但仍受来源与首次设置门禁。 |
-| 管理 API / MCP | `Authorization: Bearer <token>` 或 `X-FluxDown-Token`；空密钥返回 403。 |
+| 管理 API | `Authorization: Bearer <token>` 或 `X-FluxDown-Token`；空密钥返回 403。 |
 | agent `/rpc`（WebSocket） | Bearer；浏览器用 `Sec-WebSocket-Protocol: fluxdown.rpc.v1, fluxdown.token.<base64url(token)>`（无 padding）。带 Origin 的浏览器连接必须与服务同源。 |
 | headless `/api/web/files/tasks/{id}`、`/api/web/exports/{id}` | Bearer 或 `?token=<token>`，用于不能自定义请求头的浏览器文件下载。 |
 
@@ -109,56 +108,6 @@ curl -X POST http://<host>:17800/jsonrpc \
 ```
 
 `CreateTaskRequest` 接受必填的 `url`,以及可选的 `fileName`、`saveDir`、`segments`、`cookies`、`referrer`、`proxyUrl`、`userAgent`、`queueId`、`checksum`(`algo=hexhash`)与 `headers`——JSON body 全部为 camelCase。传入的 `fileName` 会被清洗(剥除路径分隔符与 `..`),确保下载始终落在其保存目录内。完整字段定义见下方的 OpenAPI 文档。
-
-## MCP(Model Context Protocol)
-
-FluxDown 支持通过 HTTP 提供 [MCP](https://modelcontextprotocol.io) 服务,让 AI 客户端(Claude Desktop、Cursor、Cline 及任何支持 MCP 的智能体)用自然语言驱动下载。它是单个端点 `POST /mcp`,由与管理 API 相同的 token 保护。
-
-MCP 是"JSON-RPC 2.0 over 单 HTTP 端点"(不是 REST)——每个操作都是一次 POST 到 `/mcp`,靠请求体里的 `method` 区分,采用 Streamable HTTP 传输的无状态子集:请求返回 `application/json`,通知返回 `202 Accepted`,不跟踪会话 id。用 `Authorization: Bearer <token>`(或 `X-FluxDown-Token`)鉴权;规范允许内部部署用静态 bearer token 代替 OAuth 2.1。
-
-### 工具列表
-
-客户端先调 `tools/list` 在运行时发现这些工具(每个都自带完整的参数 JSON Schema),再用 `tools/call` 调用其中之一:
-
-| 工具 | 作用 | 参数 |
-|---|---|---|
-| `download_add` | 新建下载任务(HTTP/HTTPS/FTP/磁力/BitTorrent)。返回新任务 id。 | `url`(必填);可选 `fileName`、`saveDir`、`segments`、`proxyUrl`、`cookies`、`referrer`、`userAgent`、`queueId`、`checksum` |
-| `download_list` | 列出任务,可按状态过滤。 | `status`(可选:`all`/`pending`/`downloading`/`paused`/`completed`/`error`/`preparing`) |
-| `download_get` | 按 id 查询单个任务的完整详情。 | `taskId`(必填) |
-| `download_pause` | 暂停指定任务。 | `taskId`(必填) |
-| `download_resume` | 恢复指定的已暂停任务。 | `taskId`(必填) |
-| `download_pause_all` | 暂停全部活跃任务(pending / downloading / preparing)。 | 无 |
-| `download_resume_all` | 恢复全部已暂停任务。 | 无 |
-| `download_remove` | 删除任务,可选同时删除磁盘文件。 | `taskId`(必填);可选 `deleteFiles`(布尔) |
-| `queue_list` | 列出全部命名队列及其配置。 | 无 |
-
-这九个工具全部直接映射到管理 API 的宿主能力,所以 MCP 客户端与 REST 客户端看到的是完全相同的任务与队列。
-
-### 接入客户端
-
-把 MCP 客户端指向该端点并带上 bearer token,例如在 `mcp.json` 里:
-
-```json
-{
-  "mcpServers": {
-    "fluxdown": {
-      "url": "http://<host>:17800/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
-
-或直接用 curl 试调用——先 initialize,再调一个工具:
-
-```bash
-curl -X POST http://<host>:17800/mcp \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
-       "params":{"name":"download_add",
-                 "arguments":{"url":"https://example.com/file.zip","segments":8}}}'
-```
 
 ## fluxdown:// URL 协议
 

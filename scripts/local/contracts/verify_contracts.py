@@ -121,15 +121,6 @@ def check_rpc_surface() -> int:
         if endpoint["needle"] not in source:
             fail(f"endpoint registration drift for {endpoint['name']}: {endpoint['source']}")
         checked += 1
-    mcp = fixture["mcp"]
-    if mcp["route_const_line"] not in read(mcp["route_const_file"]):
-        fail("MCP route constant drift")
-    if mcp["registration_needle"] not in read(mcp["server_file"]):
-        fail("MCP registration drift (recorded for P05 removal)")
-    if mcp["handler_symbol"] not in read(mcp["handler_file"]):
-        fail("MCP handler drift")
-    if mcp["enabled_key"] not in read(mcp["server_file"]):
-        fail("MCP enabled key drift")
     openapi = fixture["openapi"]
     if openapi["route_const_needle"] not in read(openapi["route_const_file"]):
         fail("OpenAPI route constant drift")
@@ -185,6 +176,36 @@ def check_rpc_surface() -> int:
     return checked + len(all_methods)
 
 
+def check_mcp_removed() -> int:
+    fixture = load_fixture("rpc_surface_contract.json")["mcp_removed"]
+    if (ROOT / "native/api/src/mcp.rs").exists():
+        fail("native/api/src/mcp.rs must be deleted")
+    allowed = fixture["allowed_negative_test_file"]
+    suffixes = tuple(fixture["forbidden_source_suffixes"])
+    scanned = 0
+    for base in ["native", "crates/settings/src", "web/src", "mobile"]:
+        for path in (ROOT / base).rglob("*"):
+            if not path.is_file() or path.suffix not in suffixes:
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            if rel == allowed:
+                continue
+            if "mcp" in path.read_text(encoding="utf-8", errors="ignore").lower():
+                fail(f"MCP reference remains in product source: {rel}")
+            scanned += 1
+    spec = json.loads(read("website-v2/public/openapi.json"))
+    if "/mcp" in (spec.get("paths") or {}):
+        fail("website-v2/public/openapi.json still documents /mcp")
+    if any(str(tag.get("name", "")).lower() == "mcp" for tag in spec.get("tags", [])):
+        fail("website-v2/public/openapi.json still has an mcp tag")
+    tests = read(allowed)
+    for function in fixture["negative_tests"]:
+        if not re.search(rf"\bfn\s+{re.escape(function)}\s*\(", tests):
+            fail(f"missing P05 MCP negative test: {function}")
+    print(f"OK  MCP removed: product_files_scanned={scanned} negative_tests={len(fixture['negative_tests'])}")
+    return scanned
+
+
 def check_test_evidence() -> int:
     fixture = load_fixture("test_evidence.json")
     total_functions = 0
@@ -236,9 +257,10 @@ def main() -> int:
         return 0
     check_aria2()
     check_rpc_surface()
+    check_mcp_removed()
     check_test_evidence()
     check_outbound_baseline()
-    print("P04 contract fixtures/static checks passed")
+    print("contract fixtures/static checks passed (P04 + P05 MCP removal)")
     return 0
 
 

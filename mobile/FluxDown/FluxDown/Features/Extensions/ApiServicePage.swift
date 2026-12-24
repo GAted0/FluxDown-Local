@@ -249,7 +249,6 @@ private struct ApiServiceContent: View {
             if let base {
                 AddressRow(title: L("apiServiceAddress"), url: base)
                 AddressRow(title: L("apiServiceJsonrpc"), url: base + "/jsonrpc")
-                AddressRow(title: L("apiServiceMcp"), url: base + "/mcp")
                 AddressRow(title: L("apiServiceApi"), url: base + "/api/v1")
             }
         } header: {

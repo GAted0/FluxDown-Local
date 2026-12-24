@@ -126,11 +126,6 @@ fn features_section(ctx: &SectionContext) -> SettingsSection {
             gateway_switch(ctx, GatewayFlag::Api),
         ))
         .row(ctx.item(
-            "apiServiceMcp",
-            Some("apiServiceMcpDesc"),
-            gateway_switch(ctx, GatewayFlag::Mcp),
-        ))
-        .row(ctx.item(
             "apiServiceCorsAllowAll",
             Some("apiServiceCorsAllowAllDesc"),
             gateway_switch(ctx, GatewayFlag::Cors),
@@ -267,7 +262,6 @@ enum GatewayFlag {
     Takeover,
     Jsonrpc,
     Api,
-    Mcp,
     Cors,
     Lan,
 }
@@ -282,7 +276,6 @@ fn gateway_switch(ctx: &SectionContext, flag: GatewayFlag) -> Control {
                 GatewayFlag::Takeover => gateway.takeover_enabled,
                 GatewayFlag::Jsonrpc => gateway.jsonrpc_enabled,
                 GatewayFlag::Api => gateway.api_enabled,
-                GatewayFlag::Mcp => gateway.mcp_enabled,
                 GatewayFlag::Cors => gateway.cors_enabled,
                 GatewayFlag::Lan => gateway.lan_enabled,
             }
@@ -293,7 +286,6 @@ fn gateway_switch(ctx: &SectionContext, flag: GatewayFlag) -> Control {
                 GatewayFlag::Takeover => patch.takeover_enabled = Some(value),
                 GatewayFlag::Jsonrpc => patch.jsonrpc_enabled = Some(value),
                 GatewayFlag::Api => patch.api_enabled = Some(value),
-                GatewayFlag::Mcp => patch.mcp_enabled = Some(value),
                 GatewayFlag::Cors => patch.cors_enabled = Some(value),
                 GatewayFlag::Lan => patch.lan_enabled = Some(value),
             }

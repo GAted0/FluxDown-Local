@@ -19,13 +19,12 @@ use utoipa::{Modify, OpenApi};
 ## 接入方式\n\n\
 - **脚本接管（takeover）**：接收浏览器脚本提交的下载请求，进入下载确认流程；需提供 `X-FluxDown-Client` 请求头。\n\
 - **aria2**：提供兼容的 JSON-RPC 接口，可连接 AriaNg 等 aria2 客户端。\n\
-- **MCP**：供 AI 客户端查询和调用下载工具。\n\
 - **管理 API（management）**：直接创建和管理下载任务，无需界面确认；支持队列查询与站点凭据管理。\n\
 - **任务组、插件与 RSS**：管理多文件下载、插件和自动订阅下载。\n\
 - **BT 防吸血（bt）**：查看防吸血状态与事件日志，管理封禁、限速与白名单条目。\n\
 - **设备互联（link）**：发现、配对设备，并向已配对设备发送下载任务。\n\n\
 ## 访问认证\n\n\
-管理 API、MCP、任务组、插件和 RSS 接口必须提供访问令牌：\
+管理 API、任务组、插件和 RSS 接口必须提供访问令牌：\
 使用 `Authorization: Bearer <token>` 或 `X-FluxDown-Token: <token>` 请求头。\
 设备互联的配对和设备通信接口使用独立认证机制，具体要求见各接口说明。",
         license(name = "MIT", identifier = "MIT")
@@ -36,7 +35,6 @@ use utoipa::{Modify, OpenApi};
         crate::server::takeover_download,
         crate::server::takeover_download_batch,
         crate::server::jsonrpc,
-        crate::server::mcp,
         crate::server::api_info,
         crate::server::api_list_tasks,
         crate::server::api_create_task,
@@ -104,7 +102,6 @@ use utoipa::{Modify, OpenApi};
         (name = "system", description = "服务状态"),
         (name = "takeover", description = "浏览器脚本下载接管"),
         (name = "aria2", description = "aria2 兼容接口"),
-        (name = "mcp", description = "MCP 工具调用"),
         (name = "management", description = "下载任务与站点凭据管理"),
         (name = "groups", description = "任务组与文件预览"),
         (name = "plugins", description = "插件安装与管理"),
@@ -168,7 +165,6 @@ mod tests {
             routes::DOWNLOAD,
             routes::DOWNLOAD_BATCH,
             routes::JSONRPC,
-            routes::MCP,
             routes::API_INFO,
             routes::API_TASKS,
             routes::API_TASK,

@@ -655,7 +655,6 @@ pub struct GatewayStatusDto {
     pub takeover_enabled: bool,
     pub jsonrpc_enabled: bool,
     pub api_enabled: bool,
-    pub mcp_enabled: bool,
     pub cors_enabled: bool,
     pub user_token_configured: bool,
     /// 当前已验证可用的实际监听端口；修改失败时保持原值。
@@ -679,7 +678,6 @@ impl Default for GatewayStatusDto {
             takeover_enabled: false,
             jsonrpc_enabled: false,
             api_enabled: false,
-            mcp_enabled: false,
             cors_enabled: false,
             user_token_configured: false,
             port: default_gateway_port(),
@@ -696,9 +694,9 @@ fn default_gateway_port() -> u16 {
 
 /// 原子修改 agent 托管的兼容网关开关与用户 token。
 ///
-/// 管理 API / MCP 端点强制鉴权：`api_enabled` 或 `mcp_enabled` 由关转开且（应用本次
-/// `user_token` 后）用户 token 仍为空时，agent 自动生成随机 token；反之显式把 token
-/// 清空（且本次未开启上述开关）时，agent 同时关闭 `api_enabled` 与 `mcp_enabled`。
+/// 管理 API 强制鉴权：`api_enabled` 由关转开且（应用本次 `user_token` 后）用户 token
+/// 仍为空时，agent 自动生成随机 token；反之显式把 token 清空时，agent 同时关闭
+/// `api_enabled`。
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -706,7 +704,6 @@ pub struct GatewayPatchParams {
     pub takeover_enabled: Option<bool>,
     pub jsonrpc_enabled: Option<bool>,
     pub api_enabled: Option<bool>,
-    pub mcp_enabled: Option<bool>,
     pub cors_enabled: Option<bool>,
     pub lan_enabled: Option<bool>,
     /// 1024..=65535；验证新 API/RPC 服务可用后立即切换，固定监听模式拒绝修改。

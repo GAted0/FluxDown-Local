@@ -39,18 +39,26 @@
     "daemon_rpc_path": "/rpc",
     "rule": "/rpc and /jsonrpc are not interchangeable"
   },
-  "mcp": {
-    "status": "present-in-baseline-recorded-for-P05-removal",
-    "path": "/mcp",
-    "route_const": "MCP",
-    "route_const_file": "native/api/src/routes.rs",
-    "route_const_line": "pub const MCP: &str = \"/mcp\";",
-    "server_file": "native/api/src/server.rs",
-    "registration_needle": "router.route(routes::MCP, post(mcp))",
-    "handler_file": "native/api/src/mcp.rs",
-    "handler_symbol": "pub(crate) async fn handle_mcp",
-    "enabled_key": "local_server_mcp_enabled",
-    "p05_negative_test": "not-yet-implemented"
+  "mcp_removed": {
+    "status": "removed-in-P05",
+    "forbidden_routes": [
+      "/mcp",
+      "/mcp/",
+      "/mcp/sse",
+      "/mcp/message",
+      "/mcp/messages",
+      "/mcp/v1",
+      "/mcp.json",
+      "/api/mcp",
+      "/api/v1/mcp"
+    ],
+    "forbidden_source_suffixes": [".rs", ".ts", ".tsx", ".kt", ".swift"],
+    "allowed_negative_test_file": "native/api/src/tests.rs",
+    "negative_tests": [
+      "removed_mcp_routes_are_404_with_valid_credentials_and_other_rpcs_still_work",
+      "legacy_mcp_config_key_cannot_enable_any_mcp_route"
+    ],
+    "note": "P05 removed MCP server, route, settings, UI and metadata; valid-credential POST/GET aliases must be 404 (not 401/405/200)."
   },
   "openapi": {
     "route": "/api/v1/openapi.json",

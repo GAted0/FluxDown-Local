@@ -33,7 +33,6 @@ use tokio_util::sync::CancellationToken;
 use crate::auth::{TokenCell, check_management_auth, check_takeover_auth, header_token_ok};
 use crate::jsonrpc::handle_jsonrpc;
 use crate::jsonrpc_ws::run_session;
-use crate::mcp::handle_mcp;
 use crate::routes;
 use crate::service::{ApiError, ApiHost, LinkAuthReason, UNKNOWN_ENDPOINT_MESSAGE};
 use crate::takeover::parse_batch;
@@ -102,9 +101,6 @@ pub struct ApiServerConfig {
     pub jsonrpc_enabled: bool,
     /// 管理 API 子开关（`local_server_api_enabled`，默认 false）。
     pub management_enabled: bool,
-    /// MCP 端点子开关（`local_server_mcp_enabled`，默认 false）。
-    /// 与管理 API 共用 token 鉴权（Bearer / X-FluxDown-Token）。
-    pub mcp_enabled: bool,
     /// 允许局域网 / 组网访问（`local_server_lan_enabled`，默认 false）。
     /// 为 true 时绑定 `0.0.0.0` 使同网络 / 用户自建组网内的设备可达（供免账号本地
     /// 配对的响应方场景）；为 false 时仅绑回环 `127.0.0.1`。
@@ -138,27 +134,24 @@ pub struct ApiRuntimeSwitches {
     takeover: AtomicBool,
     jsonrpc: AtomicBool,
     management: AtomicBool,
-    mcp: AtomicBool,
     cors: AtomicBool,
 }
 
 impl ApiRuntimeSwitches {
     #[must_use]
-    pub fn new(takeover: bool, jsonrpc: bool, management: bool, mcp: bool, cors: bool) -> Self {
+    pub fn new(takeover: bool, jsonrpc: bool, management: bool, cors: bool) -> Self {
         Self {
             takeover: AtomicBool::new(takeover),
             jsonrpc: AtomicBool::new(jsonrpc),
             management: AtomicBool::new(management),
-            mcp: AtomicBool::new(mcp),
             cors: AtomicBool::new(cors),
         }
     }
 
-    pub fn update(&self, takeover: bool, jsonrpc: bool, management: bool, mcp: bool, cors: bool) {
+    pub fn update(&self, takeover: bool, jsonrpc: bool, management: bool, cors: bool) {
         self.takeover.store(takeover, Ordering::Release);
         self.jsonrpc.store(jsonrpc, Ordering::Release);
         self.management.store(management, Ordering::Release);
-        self.mcp.store(mcp, Ordering::Release);
         self.cors.store(cors, Ordering::Release);
     }
 
@@ -167,7 +160,6 @@ impl ApiRuntimeSwitches {
             RouteGroup::Takeover => self.takeover.load(Ordering::Acquire),
             RouteGroup::JsonRpc => self.jsonrpc.load(Ordering::Acquire),
             RouteGroup::Management => self.management.load(Ordering::Acquire),
-            RouteGroup::Mcp => self.mcp.load(Ordering::Acquire),
         }
     }
 
@@ -181,7 +173,6 @@ enum RouteGroup {
     Takeover,
     JsonRpc,
     Management,
-    Mcp,
 }
 
 impl ApiServerConfig {
@@ -205,7 +196,6 @@ impl ApiServerConfig {
             takeover_enabled: flag("local_server_takeover_enabled", true),
             jsonrpc_enabled: flag("local_server_jsonrpc_enabled", true),
             management_enabled: flag("local_server_api_enabled", false),
-            mcp_enabled: flag("local_server_mcp_enabled", false),
             lan_enabled: flag("local_server_lan_enabled", false),
             cors_allow_all: flag("local_server_cors_allow_all", false),
             enforce_loopback_host: false,
@@ -242,7 +232,6 @@ impl ApiServerConfig {
             RouteGroup::Takeover => self.takeover_enabled,
             RouteGroup::JsonRpc => self.jsonrpc_enabled,
             RouteGroup::Management => self.management_enabled,
-            RouteGroup::Mcp => self.mcp_enabled,
         }
     }
 
@@ -369,9 +358,6 @@ fn register_core(state: AppState) -> Router<AppState> {
     }
     if state.config.route_registered(RouteGroup::JsonRpc) {
         router = router.route(routes::JSONRPC, post(jsonrpc).get(jsonrpc_ws));
-    }
-    if state.config.route_registered(RouteGroup::Mcp) {
-        router = router.route(routes::MCP, post(mcp));
     }
     // P2P 设备互联端点：**无 token 鉴权**（配对由一次性码 + SAS 守卫；数据面由
     // 每对独立链路 HMAC 守卫），故与 /ping 同级恒注册，不进 management 分组。
@@ -689,8 +675,6 @@ async fn route_group_guard(
         Some(RouteGroup::Takeover)
     } else if path == routes::JSONRPC {
         Some(RouteGroup::JsonRpc)
-    } else if path == routes::MCP {
-        Some(RouteGroup::Mcp)
     } else if path.starts_with(routes::API_PREFIX)
         && !matches!(
             path,
@@ -1548,42 +1532,6 @@ pub(crate) async fn jsonrpc_ws(State(state): State<AppState>, ws: WebSocketUpgra
         )
         .await;
     })
-}
-
-// ---------------------------------------------------------------------------
-// MCP 兼容端点
-// ---------------------------------------------------------------------------
-
-/// 调用 MCP 接口
-///
-/// 通过 MCP（Model Context Protocol）供 AI 客户端查询和调用下载工具。
-///
-/// **鉴权**：必须提供访问令牌，使用 `Authorization: Bearer <token>`
-/// 或 `X-FluxDown-Token` 请求头，与管理 API 使用相同的鉴权规则。
-///
-/// **响应**：带 `id` 的请求返回 HTTP 200 与 JSON-RPC 响应
-/// （`Content-Type: application/json`）；不带 `id` 的通知返回 HTTP 202，无响应体。
-#[utoipa::path(post, path = "/mcp", tag = "mcp",
-    responses(
-        (status = 200, description = "JSON-RPC 响应（initialize / tools/list / tools/call / ping）"),
-        (status = 202, description = "通知已接受（无响应体）"),
-        (status = 401, description = "token 无效", body = fluxdown_protocol::daemon::ResultMessage),
-        (status = 403, description = "服务端未配置 token", body = fluxdown_protocol::daemon::ResultMessage),
-    ),
-    security(("bearerAuth" = []), ("tokenHeader" = []))
-)]
-pub(crate) async fn mcp(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    if let Err((code, msg)) = check_management_auth(&headers, &state.config.token.get()) {
-        return result_response(status_from(code), false, msg);
-    }
-    match handle_mcp(state.host.as_ref(), &state.config.app_version, &body).await {
-        Some(resp) => ([(header::CACHE_CONTROL, "no-store")], Json(resp)).into_response(),
-        None => StatusCode::ACCEPTED.into_response(),
-    }
 }
 
 // ---------------------------------------------------------------------------

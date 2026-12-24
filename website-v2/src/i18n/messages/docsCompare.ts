@@ -191,8 +191,8 @@ export const docsCompare = defineMessages("docsCompare", {
         gd: "Only aria2.addUri / getVersion, localhost only",
       },
       api: {
-        label: "REST API / MCP",
-        fd: "REST API with OpenAPI, plus MCP for AI agents",
+        label: "REST API",
+        fd: "REST API with OpenAPI",
         gd: "Not available",
       },
       cli: {
@@ -406,8 +406,8 @@ export const docsCompare = defineMessages("docsCompare", {
         gd: "仅 aria2.addUri / getVersion,仅限本机",
       },
       api: {
-        label: "REST API / MCP",
-        fd: "REST API(附 OpenAPI)与面向 AI 智能体的 MCP",
+        label: "REST API",
+        fd: "REST API(附 OpenAPI)",
         gd: "不支持",
       },
       cli: {

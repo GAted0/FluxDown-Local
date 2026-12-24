@@ -231,7 +231,7 @@ The proxy picker in the status bar changes the same global mode.
 
 ## API Service
 
-Local HTTP service for the browser userscript, aria2 clients, the management API and MCP. See [API Overview](/docs/en/api/overview/) for routes and authentication.
+Local HTTP service for the browser userscript, aria2 clients and the management API. See [API Overview](/docs/en/api/overview/) for routes and authentication.
 
 | Setting | What it does | Default |
 |---|---|---|
@@ -248,7 +248,6 @@ Local HTTP service for the browser userscript, aria2 clients, the management API
 | **Tampermonkey Userscript** | Copy a ready-made script with the active port and token. Do not share it; copy again after changing the port or token. | - |
 | **aria2 RPC Compatible** | aria2 JSON-RPC at `/jsonrpc`. | On |
 | **Management API** | HTTP API at `/api/v1` for automation; authentication required. | Off |
-| **MCP Endpoint** | Model Context Protocol endpoint at `/mcp` for AI clients; shares the management token. | Off |
 | **Allow cross-origin access from any website (CORS)** | Lets any web page call the service. Leave off unless you need it. | Off |
 
 ## Notifications

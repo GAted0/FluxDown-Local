@@ -1,6 +1,6 @@
 # FluxDown-Local 进度（PROGRESS）
 
-- **当前分支**：以 `git rev-parse --abbrev-ref HEAD` 为准（P04 执行时为 `work/initial`；基线分支 `local`；本文件不记录会随提交变化的 SHA）。
+- **当前分支**：以 `git rev-parse --abbrev-ref HEAD` 为准（P05 执行时为 `work/initial`；基线分支 `local`；本文件不记录会随提交变化的 SHA）。
 - **基线**：见 `UPSTREAM.json`（`tag: v0.6.14`，`commit: 66fb030eeb7bc819a00c0f6ac1a049365d6f1e86`）。
 - **最近可核验的 Actions 证据**：提交 `3987015e9` 的 `Local Build` → `Resolve version and refs` job 失败（exit code 2）。**已确认**该提交的树中不包含 `scripts/local/**`（`git ls-tree -r --name-only HEAD` 无匹配），因此首个 `python3 scripts/local/record_refs.py` 无法打开文件（python 退出码 2）；已用补提交 `d1c4666ad` 补齐脚本。提交 `d1c4666ad` 的 `Local Check` → `static` 在 `check_build_scripts.py` 失败：旧正则把 `docker/server.Dockerfile` 末尾的本地 `HEALTHCHECK ... curl http://127.0.0.1:.../ping` 误判为 URL 下载；已改为仅拒绝非回环主机的 curl/wget URL，回环健康检查允许。提交 `3e8b01b4f` 的 `Local Check` → `rust-tests` → `Engine tests` 失败（`cargo test -p fluxdown_engine --lib` exit 101；日志只给到 cargo 摘要，具体失败测试名尚未提供）。上游 v0.6.14 `rust-test` 用 `cargo nextest` 跑 engine 单测（每个测试独立进程）；已将 `rust-tests` 全部改为 `cargo nextest run --locked --no-tests=pass --lib` 并安装 `taiki-e/install-action@nextest`（上游同款），避免 engine 全局状态单测在 `cargo test` 共享进程并行执行下互相污染。提交 `e2c579d33` 的 `Local Build` → `windows-portable` 在 `record_refs.py` 失败：Windows runner 的 Python 标准输出编码为 cp1252，`print(markdown)` 的中文表头触发 `UnicodeEncodeError`（exit code 1）；已在该脚本 main 开头将 stdout/stderr `reconfigure(encoding="utf-8", errors="replace")`。提交 `287a056ae` 的 `Local Build` → `windows-portable` 在 Windows 构建完成后的报告生成阶段失败：`_common.tool_versions()` 对 `npm`（Windows 上 `shutil.which` 返回 `npm.CMD`）直接 `subprocess.run(["npm", ...])` 抛 `FileNotFoundError`（exit code 1）；已改为使用 `shutil.which` 解析出的完整路径、捕获 `OSError` 并标记不可用、以 UTF-8 解码；`_common` 同时将 stdout/stderr 设为 UTF-8。Windows 构建与解压副本校验本身已通过（`fluxdown_nmh 0.6.14-local`）。修复后的 P03 验证仍**待 CI 验证**，未通过前不得标为成功。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
@@ -14,7 +14,7 @@
 | P02 | 完成（写入） | 删除 `.github/workflows/` 下 13 个上游工作流；新增 `local-check.yml`、`local-build.yml`、`local-maint.yml` 与 `scripts/local/` 基础脚本；新增 `localization/CI.md` |
 | P03 | 完成（写入） | 补齐 P03 平台构建/打包脚本与验收：Windows x64 便携 ZIP、Docker 双架构（原生 runner 逐架构构建/加载/检查/`docker save`）、Chromium/Firefox 扩展 ZIP、完整源码包；更新 `verify_acceptance.py`、`platform_build.py`、`local-build.yml`、`check_workflows.py` 与维护文档。**全部待 CI 验证** |
 | P04 | 完成（本次写入） | 建立保留能力的固定夹具与可执行合同测试：aria2 HTTP/WS 夹具测试（`native/api/src/tests.rs`）、`scripts/local/contracts/` 静态合同与受控失败自检、`outbound_guard.py`、`localization/CONTRACTS.md`；Local Check 增加 `static` 合同检查与 `contract-tests`（engine 全测试目标 + NMH relay）；**不删除功能**，全部待 CI 验证 |
-| P05 | 未开始 | 等待用户下发阶段任务定义 |
+| P05 | 完成（本次写入，待 CI 验证） | 删除 MCP Server/路由/协议字段/设置/UI/移动端/文案与推广元数据；补 P05 静态删除断言与有效凭据负向测试；Windows 本地版首次运行默认启用受认证管理 RPC（回环、生成并保存高强度密钥、保存失败拒绝控制）；更新合同与文档。**全部待 CI 验证** |
 | P06 | 未开始 | 等待用户下发阶段任务定义 |
 | P07 | 未开始 | 等待用户下发阶段任务定义 |
 | P08 | 未开始 | 等待用户下发阶段任务定义 |
@@ -79,10 +79,34 @@
 - 已知缺口（G9）：`/mcp` 负向测试待 P05；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 尚未包裹全部测试进程且 Windows/macOS 运行时观测只做 mock/静态；ffmpeg remux 用例在无 `FLUXDOWN_TEST_FFMPEG` 时跳过。
 - 全部新测试/静态检查**待 CI 验证**；未见对应 SHA 的 Actions 证据前不宣称通过。
 
+## P05 已改/新增/删除文件（本次）
+
+### 删除
+- `native/api/src/mcp.rs`（MCP Server 全部实现与内联测试）
+- `glama.json`、`promotion/mcp/server.json`、`promotion/lists/mcp-ai.md`
+
+### 修改（产品源码）
+- `native/api/src/{lib,routes,server,openapi,jsonrpc,tests}.rs`：移除 `mod mcp`、`routes::MCP`、`/mcp` handler/`RouteGroup::Mcp`/`mcp_enabled`/`ApiRuntimeSwitches` 第 5 参数、OpenAPI path/tag/描述；新增有效凭据 `/mcp` 与别名 404 负向测试、旧 `local_server_mcp_enabled` 配置启动负向测试。
+- `native/protocol/src/{agent,daemon,assistant}.rs`：删除 `GatewayStatusDto.mcp_enabled`、`GatewayPatchParams.mcp_enabled`、`GatewayMigrationExport.mcp_enabled`；清理 MCP 注释。
+- `native/agent/src/{gateway,runtime,link,server_mode,diagnostics,api_host,assistant/tools/read}.rs`、`native/daemon/src/actor.rs`、`native/engine/src/download_manager.rs`：删除 MCP 字段/迁移/运行时开关/诊断/工具 JSON；`gateway.rs` 新增 `apply_local_management_default`；`runtime.rs` 在 Windows 桌面首次就绪且无既有迁移状态时启用受认证管理 RPC（生成 64 位十六进制密钥、`lan_enabled=false`、保存失败即中止就绪）。
+- `crates/settings/src/sections/api.rs`、`web/src/pages/settings/sections/api/ApiSettings.tsx`、`web/src/lib/rpc/protocol/{agent,params,assistant}.ts`、移动端 Android/iOS 的 Gateway DTO/API 服务页/测试：移除 MCP 开关、地址行、字段与断言。
+
+### 修改（合同/文档/元数据）
+- `scripts/local/contracts/rpc_surface_contract.json`：`mcp` 原版存在断言改为 `mcp_removed` 负向夹具（禁用路由列表、产品源码后缀扫描、负向测试名）。
+- `scripts/local/contracts/verify_contracts.py`：删除 MCP 原版注册断言，新增 `check_mcp_removed()`（产品源码无 MCP、`mcp.rs` 不存在、OpenAPI 无 `/mcp`/tag、负向测试存在）。
+- `scripts/local/contracts/test_evidence.json`：登记 P05 两个负向测试。
+- `localization/CONTRACTS.md`、`localization/PROGRESS.md`、`README*.md`、`assets/i18n/{en,zh}.json`、`website-v2` 的 en/zh 文档与首页消息、`promotion` 部署说明、`.github/actions/release-notes/action.yml`：清理 MCP 对外说明/UI 文案。
+
+### P05 Windows 本地版默认状态与上游差异（已确认）
+
+- 上游桌面基线（`native/engine/src/db.rs:4512-4517`、`native/daemon/src/actor.rs::gateway_migration_export`）：`local_server_takeover_enabled=true`、`local_server_jsonrpc_enabled=true`、`local_server_api_enabled=false`、`local_server_token=""`；桌面首次迁移后管理 API 默认关闭、空 token。
+- 本地 Windows 目标：`native/agent/src/runtime.rs` 在 `server.is_none()` 且 `fresh && cfg!(target_os = "windows")` 时调用 `gateway::apply_local_management_default`：`api_enabled=true`、`lan_enabled=false`（只绑回环，LAN 仍须手动开启）、生成 64 位十六进制随机 `gatewayUserToken` 并 `store.save` 到 `agent-state.json`；`store.save` 失败则就绪任务返回错误，管理面保持关闭（拒绝控制）。已有 `agent.gateway.revealToken` 与 `agent.gateway.patch` 的查看/自定义/重新生成路径保留。
+- server/Docker 模式仍走 `server_mode::apply_bootstrap`（fresh 开启 takeover/jsonrpc/api）与 `SetupGate`：首次设置前空密钥拒绝控制，设置后要求有效凭据；不引入硬编码密码。`/jsonrpc` 原有 token 语义、`/rpc` UI 会话/事件、REST/OpenAPI、本地 API、LAN 直连与 NMH 未改。
+
 ## 下一步
 
-1. 提交 P04 后由维护者运行 `Local Check`（`static` 的合同检查/自检、`rust-tests` 的夹具测试、`contract-tests`）与 `Local Build`（复用 `Local Check`），按对应 SHA 回填「最近可核验的 Actions 证据」。
-2. 先确认下列缺口（尤其 G2、G5、G9、Docker arm64 runner 可用性）；再等用户下发 P05。
+1. 提交 P05 后由维护者运行 `Local Check`（`static` 的 `verify_contracts.py`/`--self-test`、`rust-tests`、`contract-tests`）与 `Local Build`（复用 `Local Check`），按对应 SHA 回填「最近可核验的 Actions 证据」。
+2. 先确认下列缺口（尤其 G2、G5、G7、G10）；再等用户下发 P06。
 
 ## 缺口
 
@@ -96,7 +120,8 @@
 | G6 | 无 Actions 证据 | 本机不能运行任何工作流 | 维护者启用 Actions 并触发后按对应 SHA 回填；之前一律「待 CI 验证」 |
 | G7 | Docker arm64 原生机可用性 | `local-build.yml` 使用 `ubuntu-24.04-arm` 原生 runner；不可用时文档给出 Buildx+QEMU `--emulated` 回退步骤（须审阅后改） | 首次运行 `Local Build` 确认 runner 可用；如不可用按 `CI.md` §3 回退并记录未覆盖项 |
 | G8 | baseline 运行时验证有限 | baseline 不在 CI 启动桌面/agent/daemon（原版可能主动联网、无桌面会话）；只做文件/PE/版本资源/`fluxdown_nmh --version` 检查 | 如需真实运行时验证，使用禁外网隔离环境；在报告中列明跳过项 |
-| G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`/mcp` 负向测试待 P05；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态 | 按 `CONTRACTS.md` §6 补强；P05 添加 `/mcp` 负向测试 |
+| G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态。`/mcp` 负向测试已由 P05 补齐 | 按 `CONTRACTS.md` §6 补强 |
+| G10 | P05 生成翻译与锁文件残留 | `website-v2/src/i18n/locales/*` 的 15 个非 en/zh 翻译 JSON、`assets/i18n` 的非 en/zh 语言与 `i18n/source-lock.json`/`i18n/website-lock.json` 仍保留旧 MCP 文案键（本机禁止运行 i18n 生成器；产品 UI 已无 MCP 开关/地址行，源码消息 en/zh 已清理） | 由维护者在可运行 i18n 工具的环境重生成翻译与锁文件，并补 `i18n` 相关 CI 检查 |
 
 ## 待验证项（交 CI；当前均待 CI 验证）
 

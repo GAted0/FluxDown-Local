@@ -1,6 +1,6 @@
 ---
 /**
- * 05 · 全平台:Docker / CLI / REST / aria2 / MCP 代码标签页(命令逐字取自 docs)+ 四个运行形态。
+ * 05 · 全平台:Docker / CLI / REST / aria2 代码标签页(命令逐字取自 docs)+ 四个运行形态。
  */
 import { Code } from "astro:components";
 import { ArrowUpRight } from "lucide-react";
@@ -67,20 +67,6 @@ fluxdown add https://example.com/file.zip --local`,
     "method": "aria2.addUri",
     "params": ["token:<token>", ["https://example.com/file.zip"]]
   }'`,
-  },
-  {
-    id: "mcp",
-    file: "mcp.json",
-    lang: "json",
-    doc: "api/overview",
-    code: `{
-  "mcpServers": {
-    "fluxdown": {
-      "url": "http://<host>:17800/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}`,
   },
 ] as const;
 ---

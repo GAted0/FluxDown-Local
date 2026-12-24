@@ -15,7 +15,6 @@
 [![Rust](https://img.shields.io/badge/engine-Rust-f74c00?style=flat-square&logo=rust)](native/engine)
 [![GPUI](https://img.shields.io/badge/desktop-GPUI-f74c00?style=flat-square&logo=rust)](crates/app)
 [![Android](https://img.shields.io/badge/mobile-Kotlin%20%2B%20Swift-02569B?style=flat-square)](mobile)
-[![MCP Server](https://glama.ai/mcp/servers/zerx-lab/FluxDown/badges/score.svg)](https://glama.ai/mcp/servers/zerx-lab/FluxDown)
 
 [![Awesome Rust](https://img.shields.io/badge/Awesome-Rust-orange?logo=rust&style=flat-square)](https://github.com/rust-unofficial/awesome-rust#utilities)
 [![Awesome Windows](https://img.shields.io/badge/Awesome-Windows-0078D4?style=flat-square)](https://github.com/thechampagne/awesome-windows#utilities)
@@ -40,7 +39,6 @@
 - **Multi-protocol** — HTTP/HTTPS, FTP, BitTorrent, eD2K, HLS & DASH streaming
 - **One engine, multiple clients** — native GPUI desktop, Kotlin Android and SwiftUI iOS apps, React Web UI and CLI
 - **Browser integration** — Chrome / Edge / Firefox extension with a 3-layer interception engine, plus a userscript
-- **AI-agent ready** — built-in MCP (Model Context Protocol) server: let Claude, Cursor & other AI clients manage your downloads
 - **Automation & remote management** — RSS subscriptions, scheduled queues, webhooks, plugins and optional FluxCloud device collaboration
 - **Local-first** — free and open source, no ads, no account required for local downloads; resumable state stored locally by default
 
@@ -65,7 +63,7 @@ Desktop RSS only collects history on the first fetch. **Download all eligible** 
 | **Batch TXT Export** | Select tasks or select all in the download list, or use **Export task information (.txt)** from the new-download batch or resolved file list. Available in desktop, Web, Android, and iOS; resolved plugin lists are available in desktop, Web, and full iOS. |
 | **RSS & Automation** | Feed filters, unattended downloads, JavaScript plugins, managed FFmpeg/yt-dlp components and task-event webhooks |
 | **Remote Devices** | Optional FluxCloud account, settings sync and remote task management, plus LAN device pairing and direct connections |
-| **APIs & CLI** | REST/OpenAPI, aria2-compatible JSON-RPC, MCP with 12 tools, and a CLI for scripts or standalone downloads |
+| **APIs & CLI** | REST/OpenAPI, aria2-compatible JSON-RPC, and a CLI for scripts or standalone downloads |
 
 Download-list exports include selected tasks from the current host and selected FluxCloud remote tasks, even when only remote tasks are selected.
 The URL column for a FluxCloud remote task is available only if its source device shares download URLs.
@@ -157,48 +155,9 @@ Standalone mode cannot share a data directory with a running engine: stop the se
 | REST management API | `/api/v1/*` | Tasks, queues, RSS and other management operations |
 | OpenAPI | `/api/v1/openapi.json` | Machine-readable API schema |
 | aria2-compatible JSON-RPC | `/jsonrpc` (HTTP / WebSocket) | Integration with aria2-compatible clients |
-| MCP | `/mcp` | AI-agent tools |
 | Official UI protocol | `/rpc` (WebSocket) | GPUI/Web gateway; distinct from the aria2 API |
 
-Desktop defaults to `127.0.0.1:17800`, with management API and MCP disabled until enabled. Server mode enables both by default and requires an access key. See the [OpenAPI specification](website-v2/public/openapi.json) for the REST contract.
-
-## MCP Server (Model Context Protocol)
-
-FluxDown ships a built-in **MCP server** so AI agents (Claude Desktop, Cursor, Cline, …) can manage downloads via the [Model Context Protocol](https://modelcontextprotocol.io). It implements a stateless **Streamable HTTP** subset (JSON-RPC 2.0 over `POST /mcp`) on the same API port — no separate MCP process needed.
-
-- **Endpoint**: `http://127.0.0.1:17800/mcp` for the default desktop configuration; use your server address for headless deployments
-- **Auth**: Bearer token (`Authorization: Bearer <token>` or `X-FluxDown-Token`), shared with the management API
-- **Enable**: Settings → API Service → toggle *MCP endpoint* (a token is generated automatically); the headless server enables it by default
-
-### Tools (12)
-
-| Tool | Description |
-|---|---|
-| `download_add` | Create a download task (HTTP/HTTPS, FTP, magnet, BitTorrent) |
-| `download_list` | List tasks with progress/speed/status, optional status filter |
-| `download_get` | Get a single task by ID |
-| `download_pause` / `download_resume` | Pause / resume one task |
-| `download_pause_all` / `download_resume_all` | Pause / resume all tasks |
-| `download_remove` | Remove a task, optionally deleting downloaded files |
-| `queue_list` | List named queues and their configuration |
-| `rss_list` | List RSS subscriptions with their configuration and runtime state |
-| `rss_add` | Subscribe to an RSS feed and start polling it on a schedule |
-| `rss_remove` | Delete an RSS subscription and the items it collected |
-
-### Client configuration
-
-```json
-{
-  "mcpServers": {
-    "fluxdown": {
-      "url": "http://127.0.0.1:17800/mcp",
-      "headers": { "Authorization": "Bearer <your-token>" }
-    }
-  }
-}
-```
-
-The MCP layer is implemented in [`native/api/src/mcp.rs`](native/api/src/mcp.rs) on top of the same `ApiHost` trait that powers the REST management API and aria2-compatible JSON-RPC.
+Desktop defaults to `127.0.0.1:17800`, with the management API disabled until enabled (the local Windows build enables it authenticated by default). Server mode enables it by default and requires an access key. See the [OpenAPI specification](website-v2/public/openapi.json) for the REST contract.
 
 ## Architecture
 
@@ -222,14 +181,14 @@ flowchart TD
 
 - **Daemon owns downloads:** engine, download database, queues, RSS, plugins and webhooks.
 - **Agent owns integration:** UI gateway, FluxCloud account/sync, device collaboration, browser capture and desktop tray/lifecycle.
-- **Shared contracts:** `native/protocol` defines transport-independent DTOs, methods and events; `native/api` exposes REST, aria2 and MCP through `ApiHost`, without depending on the engine.
+- **Shared contracts:** `native/protocol` defines transport-independent DTOs, methods and events; `native/api` exposes REST and aria2 through `ApiHost`, without depending on the engine.
 - **Engine independence:** `EventSink` and `HostSelection` connect the engine to hosts. Only one engine may write to a data directory at a time; the diagram shows alternative hosts, not concurrent writers.
 
 | Layer | Tech | Path |
 |---|---|---|
 | Desktop UI | Rust + GPUI; app composition and capability crates | [`crates/`](crates), [`crates/app/`](crates/app) |
 | Agent / daemon | UI gateway and headless host / download core | [`native/agent/`](native/agent), [`native/daemon/`](native/daemon) |
-| Shared protocol / HTTP API | JSON-RPC DTOs / REST, aria2, MCP adapters | [`native/protocol/`](native/protocol), [`native/api/`](native/api) |
+| Shared protocol / HTTP API | JSON-RPC DTOs / REST, aria2 adapters | [`native/protocol/`](native/protocol), [`native/api/`](native/api) |
 | Download engine | Rust + Tokio, no UI or FFI dependencies | [`native/engine/`](native/engine) |
 | Mobile UI / bridge | Kotlin + Jetpack Compose / SwiftUI + UniFFI | [`mobile/Android/`](mobile/Android), [`mobile/FluxDown/`](mobile/FluxDown), [`native/mobile/`](native/mobile) |
 | Web management UI | React + TypeScript + Vite | [`web/`](web) |
@@ -302,7 +261,7 @@ Official Android releases use the native project's `ANDROID_NATIVE_*` signing cr
 
 ```shell
 cargo test -p fluxdown_engine        # Engine tests
-cargo test -p fluxdown_api           # HTTP / aria2 / MCP contracts
+cargo test -p fluxdown_api           # HTTP / aria2 contracts
 cargo test -p fluxdown_agent         # Gateway / server
 cargo test -p fluxdown_cli           # CLI
 cd web && bun test && cd ..          # Web UI

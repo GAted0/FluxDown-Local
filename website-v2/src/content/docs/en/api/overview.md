@@ -7,7 +7,7 @@ order: 1
 
 FluxDown exposes an HTTP API for extensions, userscripts, aria2 clients, and automation. The aria2 `/jsonrpc` endpoint and the official clients' `/rpc` endpoint are different protocols.
 
-- **Desktop** listens on `127.0.0.1:17800` by default. GPUI's local-service settings can enable LAN access (`local_server_lan_enabled`), binding `0.0.0.0` on the next start; loopback is a default, not a hardcoded restriction. Management API and MCP default off; takeover and aria2 default on.
+- **Desktop** listens on `127.0.0.1:17800` by default. GPUI's local-service settings can enable LAN access (`local_server_lan_enabled`), binding `0.0.0.0` on the next start; loopback is a default, not a hardcoded restriction. Management API defaults off (the local Windows build enables it authenticated on first run); takeover and aria2 default on.
 - **The [headless server](/docs/en/headless-server/setup/)** is `fluxdown-agent --server` with a sibling `fluxdownd`. Only `FLUXDOWN_BIND` determines its listener (default `[::]:17800`, IPv4 + IPv6). Compatibility groups default on for a fresh installation, but **an unset access key does not mean anonymous access**. The Web UI manages downloads over the agent's `/rpc`.
 
 ## Route groups
@@ -18,9 +18,8 @@ FluxDown exposes an HTTP API for extensions, userscripts, aria2 clients, and aut
 | Script takeover | `POST /download`, `POST /download/batch` | `local_server_takeover_enabled` (default on) | nonempty `X-FluxDown-Client`; token required when configured |
 | aria2 RPC | `POST /jsonrpc`, `GET /jsonrpc` (WebSocket) | `local_server_jsonrpc_enabled` (default on) | per-call token when configured, except method-list calls |
 | Management API | `/api/v1/*` (tasks, queues, etc.) | `local_server_api_enabled` (desktop off; fresh headless on) | **required** token |
-| MCP | `POST /mcp` | `local_server_mcp_enabled` (desktop off; fresh headless on) | **required** token, shared with management |
 
-Before headless setup is complete, `/download`, `/download/batch`, and `/jsonrpc` (POST and WS upgrade) return **HTTP 403**, with `setup required: set the access key first`; method-list calls cannot bypass this gate. Management API and MCP also reject an empty key. The Web page, health check, and setup endpoints remain reachable (setup may return 503 until startup is ready). Initialize the key or preset a valid `FLUXDOWN_TOKEN` before using these compatibility endpoints; their individual switches still apply afterward.
+Before headless setup is complete, `/download`, `/download/batch`, and `/jsonrpc` (POST and WS upgrade) return **HTTP 403**, with `setup required: set the access key first`; method-list calls cannot bypass this gate. The management API also rejects an empty key. The Web page, health check, and setup endpoints remain reachable (setup may return 503 until startup is ready). Initialize the key or preset a valid `FLUXDOWN_TOKEN` before using these compatibility endpoints; their individual switches still apply afterward.
 
 When management is enabled, `GET /api/v1/openapi.json` provides an unauthenticated interface description. The legacy `fluxdown-server` extension REST routes (`/api/v1/config`, queue CRUD, stats, fs/list, components, webhooks, logs, `/api/v1/ws`, and `/api/v1/token/regenerate`) are no longer offered by the new host: use the Web UI or `/rpc`. `GET /api/v1/setup/status` is unauthenticated and does not return the setup code. `POST /api/v1/setup` accepts a key only while none is set, and only with the one-time code from `<data dir>/agent/setup-bootstrap`.
 
@@ -34,7 +33,7 @@ Compatibility APIs and the Web UI share a user access key, persisted by the agen
 |---|---|
 | Script takeover | `X-FluxDown-Token`, plus a nonempty `X-FluxDown-Client` in every case. Only unexposed desktop configurations without a token allow anonymous use; headless rejects an empty key. |
 | aria2 RPC | POST accepts `X-FluxDown-Token` or `params[0]="token:xxx"`; WS calls must carry the token in params. `system.listMethods` / `system.listNotifications` skip per-call token checks, not origin or first-setup gates. |
-| Management / MCP | `Authorization: Bearer <token>` or `X-FluxDown-Token`; an empty key returns 403. |
+| Management API | `Authorization: Bearer <token>` or `X-FluxDown-Token`; an empty key returns 403. |
 | agent `/rpc` (WebSocket) | Bearer, or browser sub-protocols `fluxdown.rpc.v1, fluxdown.token.<base64url(token)>` (without padding). Browser connections carrying Origin must be same-origin with the service. |
 | headless `/api/web/files/tasks/{id}`, `/api/web/exports/{id}` | Bearer or `?token=<token>`, for browser downloads that cannot set custom headers. |
 
@@ -108,56 +107,6 @@ curl -X POST http://<host>:17800/jsonrpc \
 ```
 
 `CreateTaskRequest` accepts `url` (required), and optional `fileName`, `saveDir`, `segments`, `cookies`, `referrer`, `proxyUrl`, `userAgent`, `queueId`, `checksum` (`algo=hexhash`), and `headers` — all camelCase in the JSON body. A supplied `fileName` is sanitized (path separators and `..` stripped) so the download always stays inside its save directory. The full schema is in the OpenAPI document below.
-
-## MCP (Model Context Protocol)
-
-FluxDown speaks [MCP](https://modelcontextprotocol.io) over HTTP, so AI clients (Claude Desktop, Cursor, Cline, and any MCP-capable agent) can drive downloads in natural language. It's a single endpoint, `POST /mcp`, protected by the same token as the management API.
-
-MCP is JSON-RPC 2.0 over one HTTP endpoint (not REST) — every operation is one POST to `/mcp`, distinguished by the `method` in the body, using the stateless subset of the Streamable HTTP transport: requests get an `application/json` response, notifications get `202 Accepted`, and no session id is tracked. Authenticate with `Authorization: Bearer <token>` (or `X-FluxDown-Token`); the spec permits a static bearer token for internal deployments in place of OAuth 2.1.
-
-### Tools
-
-A client calls `tools/list` to discover these at runtime (each ships a full JSON Schema for its arguments), then `tools/call` to invoke one:
-
-| Tool | What it does | Arguments |
-|---|---|---|
-| `download_add` | Create a download task (HTTP/HTTPS/FTP/magnet/BitTorrent). Returns the new task id. | `url` (required); optional `fileName`, `saveDir`, `segments`, `proxyUrl`, `cookies`, `referrer`, `userAgent`, `queueId`, `checksum` |
-| `download_list` | List tasks, optionally filtered by status. | `status` (optional: `all`/`pending`/`downloading`/`paused`/`completed`/`error`/`preparing`) |
-| `download_get` | Get one task's full detail by id. | `taskId` (required) |
-| `download_pause` | Pause a task. | `taskId` (required) |
-| `download_resume` | Resume a paused task. | `taskId` (required) |
-| `download_pause_all` | Pause all active tasks (pending / downloading / preparing). | none |
-| `download_resume_all` | Resume all paused tasks. | none |
-| `download_remove` | Delete a task, optionally removing the file on disk. | `taskId` (required); optional `deleteFiles` (bool) |
-| `queue_list` | List all named queues and their config. | none |
-
-All nine map straight onto the management API's host capabilities, so an MCP client and a REST client see exactly the same tasks and queues.
-
-### Connecting a client
-
-Point your MCP client at the endpoint with a bearer token, e.g. in an `mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "fluxdown": {
-      "url": "http://<host>:17800/mcp",
-      "headers": { "Authorization": "Bearer <token>" }
-    }
-  }
-}
-```
-
-Or exercise it directly with curl — initialize, then call a tool:
-
-```bash
-curl -X POST http://<host>:17800/mcp \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
-       "params":{"name":"download_add",
-                 "arguments":{"url":"https://example.com/file.zip","segments":8}}}'
-```
 
 ## The fluxdown:// URL protocol
 

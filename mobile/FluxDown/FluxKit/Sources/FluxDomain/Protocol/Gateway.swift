@@ -8,7 +8,6 @@ public struct GatewayStatusDto: Codable, Sendable, Hashable {
     public var takeoverEnabled: Bool
     public var jsonrpcEnabled: Bool
     public var apiEnabled: Bool
-    public var mcpEnabled: Bool
     public var corsEnabled: Bool
     public var userTokenConfigured: Bool
     /// 当前已验证可用的实际监听端口；修改失败时保持原值。
@@ -29,7 +28,6 @@ public struct GatewayStatusDto: Codable, Sendable, Hashable {
         takeoverEnabled: Bool = false,
         jsonrpcEnabled: Bool = false,
         apiEnabled: Bool = false,
-        mcpEnabled: Bool = false,
         corsEnabled: Bool = false,
         userTokenConfigured: Bool = false,
         port: Int = GatewayStatusDto.defaultPort,
@@ -40,7 +38,6 @@ public struct GatewayStatusDto: Codable, Sendable, Hashable {
         self.takeoverEnabled = takeoverEnabled
         self.jsonrpcEnabled = jsonrpcEnabled
         self.apiEnabled = apiEnabled
-        self.mcpEnabled = mcpEnabled
         self.corsEnabled = corsEnabled
         self.userTokenConfigured = userTokenConfigured
         self.port = port
@@ -54,7 +51,6 @@ public struct GatewayStatusDto: Codable, Sendable, Hashable {
         takeoverEnabled = try c.decode(Bool.self, forKey: .takeoverEnabled)
         jsonrpcEnabled = try c.decode(Bool.self, forKey: .jsonrpcEnabled)
         apiEnabled = try c.decode(Bool.self, forKey: .apiEnabled)
-        mcpEnabled = try c.decode(Bool.self, forKey: .mcpEnabled)
         corsEnabled = try c.decode(Bool.self, forKey: .corsEnabled)
         userTokenConfigured = try c.decode(Bool.self, forKey: .userTokenConfigured)
         port = try c.decodeIfPresent(Int.self, forKey: .port) ?? Self.defaultPort
@@ -66,13 +62,12 @@ public struct GatewayStatusDto: Codable, Sendable, Hashable {
 
 /// `agent.gateway.patch` 参数（原子）。`nil` 字段省略 = 保持不变。
 ///
-/// `apiEnabled` / `mcpEnabled` 由关转开且 token 仍为空时主机自动生成 token；显式清空 token（且本次未
-/// 开启上述开关）时主机同时关闭二者。
+/// `apiEnabled` 由关转开且 token 仍为空时主机自动生成 token；显式清空 token（且本次未
+/// 开启该开关）时主机同时关闭它。
 public struct GatewayPatchParams: Codable, Sendable, Hashable {
     public var takeoverEnabled: Bool?
     public var jsonrpcEnabled: Bool?
     public var apiEnabled: Bool?
-    public var mcpEnabled: Bool?
     public var corsEnabled: Bool?
     public var lanEnabled: Bool?
     /// 1024…65535；验证新服务可用后立即切换，固定监听模式拒绝修改。
@@ -86,7 +81,6 @@ public struct GatewayPatchParams: Codable, Sendable, Hashable {
         takeoverEnabled: Bool? = nil,
         jsonrpcEnabled: Bool? = nil,
         apiEnabled: Bool? = nil,
-        mcpEnabled: Bool? = nil,
         corsEnabled: Bool? = nil,
         lanEnabled: Bool? = nil,
         port: Int? = nil,
@@ -96,7 +90,6 @@ public struct GatewayPatchParams: Codable, Sendable, Hashable {
         self.takeoverEnabled = takeoverEnabled
         self.jsonrpcEnabled = jsonrpcEnabled
         self.apiEnabled = apiEnabled
-        self.mcpEnabled = mcpEnabled
         self.corsEnabled = corsEnabled
         self.lanEnabled = lanEnabled
         self.port = port
@@ -121,14 +114,13 @@ public struct GatewayRevealTokenResult: Codable, Sendable, Hashable {
 
 /// 网关功能开关（API 服务页「功能开关」分组；顺序同 GPUI / Web）。
 public enum GatewayFeature: CaseIterable, Sendable, Hashable {
-    case takeover, jsonrpc, api, mcp, cors
+    case takeover, jsonrpc, api, cors
 
     public var titleKey: String {
         switch self {
         case .takeover: "apiServiceTakeover"
         case .jsonrpc: "apiServiceJsonrpc"
         case .api: "apiServiceApi"
-        case .mcp: "apiServiceMcp"
         case .cors: "apiServiceCorsAllowAll"
         }
     }
@@ -138,7 +130,6 @@ public enum GatewayFeature: CaseIterable, Sendable, Hashable {
         case .takeover: "apiServiceTakeoverDesc"
         case .jsonrpc: "apiServiceJsonrpcDesc"
         case .api: "apiServiceApiDesc"
-        case .mcp: "apiServiceMcpDesc"
         case .cors: "apiServiceCorsAllowAllDesc"
         }
     }
@@ -148,7 +139,6 @@ public enum GatewayFeature: CaseIterable, Sendable, Hashable {
         case .takeover: status.takeoverEnabled
         case .jsonrpc: status.jsonrpcEnabled
         case .api: status.apiEnabled
-        case .mcp: status.mcpEnabled
         case .cors: status.corsEnabled
         }
     }
@@ -159,7 +149,6 @@ public enum GatewayFeature: CaseIterable, Sendable, Hashable {
         case .takeover: GatewayPatchParams(takeoverEnabled: on)
         case .jsonrpc: GatewayPatchParams(jsonrpcEnabled: on)
         case .api: GatewayPatchParams(apiEnabled: on)
-        case .mcp: GatewayPatchParams(mcpEnabled: on)
         case .cors: GatewayPatchParams(corsEnabled: on)
         }
     }

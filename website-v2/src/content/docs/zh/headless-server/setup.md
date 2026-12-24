@@ -92,7 +92,7 @@ FLUXDOWN_DATA_DIR=/srv/fluxdown/data \
 
 ## 首次运行:在 Web 界面设置访问密钥
 
-全新安装默认开启兼容 API 分组（接管、aria2、管理 API、MCP），CORS 默认关闭，监听地址只由 `FLUXDOWN_BIND` 决定。访问密钥未设置时，`/download`、`/download/batch` 与 `/jsonrpc`（POST/WS 升级）返回 HTTP 403（`setup required: set the access key first`），管理 API 与 MCP 同样拒绝空密钥；因此首次设置前不能使用 aria2 或脚本接管。Web 页面与 `GET /api/v1/setup/status` 仍可访问（启动就绪前可能返回 503）。headless 不会套用桌面 LAN/CORS 的自动补 token 策略。
+全新安装默认开启兼容 API 分组（接管、aria2、管理 API），CORS 默认关闭，监听地址只由 `FLUXDOWN_BIND` 决定。访问密钥未设置时，`/download`、`/download/batch` 与 `/jsonrpc`（POST/WS 升级）返回 HTTP 403（`setup required: set the access key first`），管理 API 同样拒绝空密钥；因此首次设置前不能使用 aria2 或脚本接管。Web 页面与 `GET /api/v1/setup/status` 仍可访问（启动就绪前可能返回 503）。headless 不会套用桌面 LAN/CORS 的自动补 token 策略。
 
 打开 `http://<server-ip>:17800/`。登录页会变成**初始化 FluxDown Server**向导(不是普通登录框):先贴上 agent 数据目录里的一次性初始化口令(见下文),再填写访问密钥并确认,可点按钮随机生成,可勾选「记住此设备」,保存后立即登录进主界面——无需重启服务器。
 
@@ -210,7 +210,7 @@ sudo journalctl -u fluxdown-server -f
 
 - **数据与设置不变**:沿用同一数据卷 / `FLUXDOWN_DATA_DIR`;`FLUXDOWN_BIND`、`FLUXDOWN_DATA_DIR`、`FLUXDOWN_SAVE_DIR`、`FLUXDOWN_DATABASE_URL`、`FLUXDOWN_TOKEN`、`FLUXDOWN_TOKEN_FORCE`、`FLUXDOWN_WEBROOT`、`FLUXDOWN_LANG`、`FLUXDOWN_DEMO*` 名称与含义都不变,已有访问密钥会沿用。
 - **修改启动命令**:`fluxdown-server` → `fluxdown-agent --server`(两个二进制放同一目录)。Docker 镜像与群晖 / QNAP / OpenWrt 套件已代为处理,原地升级即可。
-- **已移除的扩展 REST 端点**(只存在于旧服务器):`/api/v1/config`、队列增删改与 start/stop/schedule/order、`/api/v1/stats`、`/api/v1/fs/list`、组件、webhook、日志、`/api/v1/token/regenerate`。请改用内置 Web 界面(现经 `/rpc` 走 JSON-RPC)管理,或直接调用 JSON-RPC 协议。核心 API——`/ping`、`/download`、`/jsonrpc`(aria2)、`/mcp`、`/api/v1/info`、任务、队列列表——保留。
+- **已移除的扩展 REST 端点**(只存在于旧服务器):`/api/v1/config`、队列增删改与 start/stop/schedule/order、`/api/v1/stats`、`/api/v1/fs/list`、组件、webhook、日志、`/api/v1/token/regenerate`。请改用内置 Web 界面(现经 `/rpc` 走 JSON-RPC)管理,或直接调用 JSON-RPC 协议。核心 API——`/ping`、`/download`、`/jsonrpc`(aria2)、`/api/v1/info`、任务、队列列表——保留。
 - `FLUXDOWN_SERVER_VERSION` 已移除;上报版本即 agent 的 crate 版本。
 
 ## 下一步

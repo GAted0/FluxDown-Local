@@ -658,9 +658,8 @@ mod tests {
     use fluxdown_protocol::daemon::{CreateTaskRequest, QueueDto};
 
     /// 本模块专用的轻量 `ApiHost`：记录调用、按需注入任务/配置/速率快照。
-    /// 与 `tests.rs` 的黑盒 HTTP `MockHost`相互独立（镜像 `mcp.rs` 的
-    /// `FakeHost` 风格），用于直接驱动 `dispatch_method`/`handle_jsonrpc`
-    /// 做白盒断言，不经过真实 TCP。
+    /// 与 `tests.rs` 的黑盒 HTTP `MockHost` 相互独立，用于直接驱动
+    /// `dispatch_method`/`handle_jsonrpc` 做白盒断言，不经过真实 TCP。
     #[derive(Default)]
     struct TestHost {
         tasks: Vec<TaskDto>,

@@ -2070,7 +2070,7 @@ async fn management_disabled_returns_404_for_tasks() {
 
 #[tokio::test]
 async fn runtime_switches_hot_toggle_routes_and_cors_without_rebinding() {
-    let switches = Arc::new(ApiRuntimeSwitches::new(false, false, false, false, false));
+    let switches = Arc::new(ApiRuntimeSwitches::new(false, false, false, false));
     let configured = switches.clone();
     let server = TestServer::start(MockHost::new(), move |config| {
         config.runtime_switches = Some(configured);
@@ -2096,7 +2096,7 @@ async fn runtime_switches_hot_toggle_routes_and_cors_without_rebinding() {
         .await;
     assert_eq!(management_disabled.status, 404);
 
-    switches.update(true, true, true, true, true);
+    switches.update(true, true, true, true);
     let enabled = server
         .send(&request(
             "POST",
@@ -2127,7 +2127,7 @@ async fn runtime_switches_hot_toggle_routes_and_cors_without_rebinding() {
         .await;
     assert_eq!(management_enabled.status, 200);
 
-    switches.update(false, false, false, false, false);
+    switches.update(false, false, false, false);
     let disabled_again = server
         .send(&request(
             "GET",
@@ -2250,14 +2250,14 @@ async fn lan_mode_does_not_restrict_host_header() {
 
 #[tokio::test]
 async fn ws_session_closes_when_jsonrpc_switch_turned_off() {
-    let switches = Arc::new(ApiRuntimeSwitches::new(true, true, false, false, false));
+    let switches = Arc::new(ApiRuntimeSwitches::new(true, true, false, false));
     let configured = switches.clone();
     let server = TestServer::start(MockHost::new(), move |config| {
         config.runtime_switches = Some(configured);
     })
     .await;
     let mut ws = server.ws_connect().await;
-    switches.update(true, false, false, false, false);
+    switches.update(true, false, false, false);
     let closed = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             match ws.next().await {
@@ -2571,4 +2571,135 @@ async fn localization_aria2_http_ws_fixture_contract() {
     assert_eq!(ws_resp["id"], 6);
     assert_eq!(ws_resp["result"]["version"], fixture["aria2_version"]);
     assert_eq!(ws_resp["result"]["enabledFeatures"], fixture["enabled_features"]);
+}
+
+// ---------------------------------------------------------------------------
+// P05 MCP removal negative contract (valid credentials, not just 401/405)
+// ---------------------------------------------------------------------------
+
+#[rustfmt::skip]
+#[tokio::test]
+async fn removed_mcp_routes_are_404_with_valid_credentials_and_other_rpcs_still_work() {
+    let server = TestServer::start(MockHost::new(), |c| {
+        c.token.set("T");
+        c.management_enabled = true;
+    })
+    .await;
+    let initialize = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "mcp-removal-test", "version": "1"}
+        }
+    })
+    .to_string();
+    let headers = [
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json, text/event-stream"),
+        ("Authorization", "Bearer T"),
+        ("X-FluxDown-Token", "T"),
+        ("Mcp-Session-Id", "0123456789abcdef0123456789abcdef"),
+        ("MCP-Protocol-Version", "2025-06-18"),
+    ];
+    for path in [
+        "/mcp",
+        "/mcp/",
+        "/mcp/sse",
+        "/mcp/message",
+        "/mcp/messages",
+        "/mcp/v1",
+        "/mcp.json",
+        "/api/mcp",
+        "/api/v1/mcp",
+    ] {
+        let resp = server.send(&request("POST", path, &headers, &initialize)).await;
+        assert_eq!(resp.status, 404, "POST {path} must be 404 even with valid credentials");
+        let body = resp.json();
+        assert_eq!(body["success"], false, "POST {path}");
+        assert_eq!(body["message"], UNKNOWN_ENDPOINT_MESSAGE, "POST {path}");
+    }
+    let resp = server
+        .send(&request("GET", "/mcp", &[("X-FluxDown-Token", "T")], ""))
+        .await;
+    assert_eq!(resp.status, 404, "GET /mcp must be 404");
+    let tools_list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        .to_string();
+    let resp = server.send(&request("POST", "/mcp", &headers, &tools_list)).await;
+    assert_eq!(resp.status, 404, "tools/list must not negotiate a tool response");
+
+    let version = json!({"jsonrpc": "2.0", "id": 3, "method": "aria2.getVersion", "params": []})
+        .to_string();
+    let resp = server
+        .send(&request(
+            "POST",
+            routes::JSONRPC,
+            &[("Content-Type", "application/json"), ("X-FluxDown-Token", "T")],
+            &version,
+        ))
+        .await;
+    assert_eq!(resp.status, 200);
+    assert_eq!(resp.json()["result"]["version"], aria2::ARIA2_VERSION);
+
+    let mut ws = server.ws_connect().await;
+    let ws_request = json!({
+        "jsonrpc": "2.0", "id": 4, "method": "aria2.getVersion", "params": ["token:T"]
+    });
+    ws.send(WsMessage::text(ws_request.to_string())).await.unwrap();
+    let ws_resp = ws_recv_json(&mut ws).await;
+    assert_eq!(ws_resp["result"]["version"], aria2::ARIA2_VERSION);
+
+    let resp = server
+        .send(&request("GET", routes::API_TASKS, &[("Authorization", "Bearer T")], ""))
+        .await;
+    assert_eq!(resp.status, 200);
+}
+
+#[rustfmt::skip]
+#[tokio::test]
+async fn legacy_mcp_config_key_cannot_enable_any_mcp_route() {
+    let map = HashMap::from([
+        ("local_server_enabled".to_owned(), "true".to_owned()),
+        ("local_server_takeover_enabled".to_owned(), "true".to_owned()),
+        ("local_server_jsonrpc_enabled".to_owned(), "true".to_owned()),
+        ("local_server_api_enabled".to_owned(), "true".to_owned()),
+        ("local_server_mcp_enabled".to_owned(), "true".to_owned()),
+        ("local_server_token".to_owned(), "T".to_owned()),
+    ]);
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut config = ApiServerConfig::from_config_map(&map, "9.9.9-test");
+    config.port = addr.port();
+    let host = Arc::new(MockHost::new());
+    let cancel = CancellationToken::new();
+    tokio::spawn(server::serve_on(listener, host.clone(), config, cancel.clone()));
+    let server = TestServer { addr, host, cancel };
+
+    let initialize = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "legacy-config", "version": "1"}
+        }
+    })
+    .to_string();
+    let resp = server
+        .send(&request(
+            "POST",
+            "/mcp",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", "Bearer T"),
+                ("X-FluxDown-Token", "T"),
+            ],
+            &initialize,
+        ))
+        .await;
+    assert_eq!(resp.status, 404);
+    assert_eq!(resp.json()["message"], UNKNOWN_ENDPOINT_MESSAGE);
+    let resp = server
+        .send(&request("GET", routes::API_TASKS, &[("Authorization", "Bearer T")], ""))
+        .await;
+    assert_eq!(resp.status, 200);
 }

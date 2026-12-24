@@ -675,9 +675,8 @@ impl DiagnosticsService {
     async fn enable_service(&self) -> Result<(), DiagnosticsError> {
         let mut state = self.state.lock().await;
         let api_was_enabled = state.gateway.api_enabled;
-        let mcp_was_enabled = state.gateway.mcp_enabled;
         state.gateway.api_enabled = true;
-        crate::gateway::ensure_forced_auth_token(&mut state, api_was_enabled, mcp_was_enabled);
+        crate::gateway::ensure_forced_auth_token(&mut state, api_was_enabled);
         let gateway = state.gateway.clone();
         let user_token = state.gateway_user_token.clone();
         self.store.save(&state).await?;
@@ -686,7 +685,6 @@ impl DiagnosticsService {
             gateway.takeover_enabled,
             gateway.jsonrpc_enabled,
             gateway.api_enabled,
-            gateway.mcp_enabled,
             gateway.cors_enabled,
         );
         self.api_token.set(user_token);
@@ -1813,8 +1811,7 @@ async fn probe_listener(port: u16) -> DiagnosticCheckDto {
 async fn probe_local_server(gateway: &fluxdown_protocol::GatewayStatusDto) -> DiagnosticCheckDto {
     let enabled = gateway.api_enabled
         || gateway.takeover_enabled
-        || gateway.jsonrpc_enabled
-        || gateway.mcp_enabled;
+        || gateway.jsonrpc_enabled;
     if !enabled {
         return check(
             CHECK_LOCAL_SERVER,
@@ -1849,11 +1846,10 @@ async fn probe_local_server(gateway: &fluxdown_protocol::GatewayStatusDto) -> Di
         }
     };
     let flags = format!(
-        "api={}, takeover={}, jsonrpc={}, mcp={}, lan={}",
+        "api={}, takeover={}, jsonrpc={}, lan={}",
         gateway.api_enabled,
         gateway.takeover_enabled,
         gateway.jsonrpc_enabled,
-        gateway.mcp_enabled,
         gateway.lan_enabled
     );
     match client.get(&url).send().await {

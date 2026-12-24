@@ -199,9 +199,9 @@ Settings are stored on the server and are shared with the desktop app's matching
 
 ### API Service
 
-![API Service page with listen port, aria2 RPC, MCP and Management API addresses, access token, and feature toggles](/docs/web-ui/settings-api.en.webp)
+![API Service page with listen port, aria2 RPC and Management API addresses, access token, and feature toggles](/docs/web-ui/settings-api.en.webp)
 
-In server mode the listen address and port are fixed by the `FLUXDOWN_BIND` environment variable, so the page shows them read-only. It lists copyable addresses: **aria2 RPC Compatible** (`/jsonrpc`), **MCP Endpoint** (`/mcp`) and **Management API** (`/api/v1`). The **Access Token** row shows, copies, edits or regenerates the access key (same rules as setup). Changing it signs out other browsers. **Feature Toggles** switch **Browser Script Takeover**, **aria2 RPC Compatible**, **Management API**, **MCP Endpoint**, and cross-origin access (CORS).
+In server mode the listen address and port are fixed by the `FLUXDOWN_BIND` environment variable, so the page shows them read-only. It lists copyable addresses: **aria2 RPC Compatible** (`/jsonrpc`) and **Management API** (`/api/v1`). The **Access Token** row shows, copies, edits or regenerates the access key (same rules as setup). Changing it signs out other browsers. **Feature Toggles** switch **Browser Script Takeover**, **aria2 RPC Compatible**, **Management API**, and cross-origin access (CORS).
 
 ### Language
 

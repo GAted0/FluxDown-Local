@@ -123,14 +123,12 @@ export const home = defineMessages("home", {
         cli: "CLI",
         rest: "REST",
         aria2: "aria2 RPC",
-        mcp: "MCP",
       },
       notes: {
         docker: "Headless server + Web UI on port 17800. Native Synology, QNAP, fnOS and OpenWrt packages; Unraid and CasaOS via Docker templates.",
         cli: "Drive a running instance remotely, or embed the engine with --local.",
         rest: "Typed management API, documented in OpenAPI.",
         aria2: "Existing aria2 tooling and userscripts work unchanged.",
-        mcp: "Let AI agents queue and inspect downloads in natural language.",
       },
       surfaces: [
         { k: "Desktop", v: "macOS · Windows · Linux" },
@@ -340,14 +338,12 @@ export const home = defineMessages("home", {
         cli: "CLI",
         rest: "REST",
         aria2: "aria2 RPC",
-        mcp: "MCP",
       },
       notes: {
         docker: "无头服务器 + Web UI，端口 17800。另有群晖、威联通、飞牛 fnOS 与 OpenWrt 原生包；Unraid、CasaOS 走 Docker 模板。",
         cli: "远程操控正在运行的实例，或用 --local 内嵌引擎独立下载。",
         rest: "强类型管理 API，提供 OpenAPI 文档。",
         aria2: "现有的 aria2 工具与用户脚本无需改动即可使用。",
-        mcp: "让 AI 助手用自然语言添加和查看下载。",
       },
       surfaces: [
         { k: "桌面", v: "macOS · Windows · Linux" },

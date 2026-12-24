@@ -19144,7 +19144,7 @@ impl DownloadManager {
     /// 「订阅」看到的是一条空列表，只能自己再按一次「立即抓取」。订阅这个动作
     /// 本身就是「我要这个源的内容」，抓取必须同步跟上。
     ///
-    /// 所有入口（daemon RPC / REST / MCP / CLI）都应走这里而不是
+    /// 所有入口（daemon RPC / REST / CLI）都应走这里而不是
     /// `rss.create_source`——后者只落库，代理与 UA 也不在 `RssManager` 手上。
     pub async fn create_rss_source(
         &mut self,

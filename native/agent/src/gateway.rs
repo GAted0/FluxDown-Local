@@ -1202,7 +1202,6 @@ impl GatewayService {
         let previous_gateway = state.gateway.clone();
         let mut previous_user_token = None;
         let api_was_enabled = state.gateway.api_enabled;
-        let mcp_was_enabled = state.gateway.mcp_enabled;
         if let Some(value) = patch.takeover_enabled {
             state.gateway.takeover_enabled = value;
         }
@@ -1211,9 +1210,6 @@ impl GatewayService {
         }
         if let Some(value) = patch.api_enabled {
             state.gateway.api_enabled = value;
-        }
-        if let Some(value) = patch.mcp_enabled {
-            state.gateway.mcp_enabled = value;
         }
         if let Some(value) = patch.cors_enabled {
             state.gateway.cors_enabled = value;
@@ -1239,15 +1235,14 @@ impl GatewayService {
         if previous_user_token.is_none() && state.gateway_user_token.trim().is_empty() {
             previous_user_token = Some(state.gateway_user_token.clone());
         }
-        ensure_forced_auth_token(&mut state, api_was_enabled, mcp_was_enabled);
+        ensure_forced_auth_token(&mut state, api_was_enabled);
         if !self.server_mode {
             ensure_exposed_auth_token(&mut state);
         }
-        // 本次显式清空 token 且没有同时开启强制鉴权开关（否则上一步已补 token）：
-        // 管理 API / MCP 空 token 会拒绝全部请求，随清空一并关闭，保持「开关开 ⇒ 有 token」。
+        // 本次显式清空 token 且没有同时开启管理 API（否则上一步已补 token）：
+        // 管理 API 空 token 会拒绝全部请求，随清空一并关闭，保持「开关开 ⇒ 有 token」。
         if token_set_explicitly && state.gateway_user_token.trim().is_empty() {
             state.gateway.api_enabled = false;
-            state.gateway.mcp_enabled = false;
         }
         let gateway = state.gateway.clone();
         let user_token = state.gateway_user_token.clone();
@@ -1320,7 +1315,6 @@ impl GatewayService {
             gateway.takeover_enabled,
             gateway.jsonrpc_enabled,
             gateway.api_enabled,
-            gateway.mcp_enabled,
             gateway.cors_enabled,
         );
         let access_key_changed = *self.api_token.get() != *user_token;
@@ -2187,16 +2181,40 @@ fn generate_user_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
-/// 管理 API / MCP 端点强制鉴权（空 token → 403）：任一开关由关转开且当前用户 token
-/// 为空时生成随机 token，避免开启即全部请求被拒。已有 token 一律保留；
-/// 显式清空 token 时的开关联动关闭由 `gateway_patch` 处理。
-pub(crate) fn ensure_forced_auth_token(
+/// Local Windows desktop default (P05): first run with no user token enables the
+/// authenticated management RPC on loopback only and persists a freshly generated
+/// high-strength access key. LAN exposure stays off unless the user enables it.
+/// Caller must persist the state before exposing control; a save failure aborts
+/// readiness so the management API stays closed (see runtime startup).
+pub(crate) fn apply_local_management_default(
     state: &mut crate::state::AgentState,
-    api_was_enabled: bool,
-    mcp_was_enabled: bool,
-) {
-    let turned_on = (state.gateway.api_enabled && !api_was_enabled)
-        || (state.gateway.mcp_enabled && !mcp_was_enabled);
+    enable: bool,
+) -> bool {
+    if !enable {
+        return false;
+    }
+    let mut changed = false;
+    if !state.gateway.api_enabled {
+        state.gateway.api_enabled = true;
+        changed = true;
+    }
+    if state.gateway.lan_enabled {
+        state.gateway.lan_enabled = false;
+        changed = true;
+    }
+    if state.gateway_user_token.trim().is_empty() {
+        state.gateway_user_token = generate_user_token();
+        state.gateway.user_token_configured = true;
+        changed = true;
+    }
+    changed
+}
+
+/// 管理 API 强制鉴权（空 token → 403）：`api_enabled` 由关转开且当前用户 token 为空时
+/// 生成随机 token，避免开启即全部请求被拒。已有 token 一律保留；显式清空 token 时的
+/// 开关联动关闭由 `gateway_patch` 处理。
+pub(crate) fn ensure_forced_auth_token(state: &mut crate::state::AgentState, api_was_enabled: bool) {
+    let turned_on = state.gateway.api_enabled && !api_was_enabled;
     if turned_on && state.gateway_user_token.trim().is_empty() {
         state.gateway_user_token = generate_user_token();
         state.gateway.user_token_configured = true;
@@ -3603,7 +3621,7 @@ mod tests {
                 crate::capture::DaemonBlobClient::new(&daemon_config).expect("blob client"),
             );
             let api_switches = Arc::new(fluxdown_api::server::ApiRuntimeSwitches::new(
-                false, false, false, false, false,
+                false, false, false, false,
             ));
             let api_token = fluxdown_api::auth::TokenCell::new("");
             let diagnostics = Arc::new(crate::diagnostics::DiagnosticsService::new(
@@ -4870,24 +4888,16 @@ mod tests {
         let persisted = harness.store.load().await.expect("reload state");
         assert_eq!(persisted.gateway_user_token, generated);
 
-        // 已有 token：开启另一个强制鉴权开关不得覆盖。
-        harness
-            .patch_gateway(serde_json::json!({ "mcpEnabled": true }))
-            .await;
-        assert_eq!(harness.user_token().await, generated);
-
-        // 开关已开时显式清空 token：管理 API 与 MCP 随之关闭，不回填 token。
+        // 开关已开时显式清空 token：管理 API 随之关闭，不回填 token。
         let result = harness
             .patch_gateway(serde_json::json!({ "userToken": "" }))
             .await;
         assert_eq!(result["userTokenConfigured"], serde_json::json!(false));
         assert_eq!(result["apiEnabled"], serde_json::json!(false));
-        assert_eq!(result["mcpEnabled"], serde_json::json!(false));
         assert!(harness.user_token().await.is_empty());
         assert!(harness.api_token.is_empty());
         let persisted = harness.store.load().await.expect("reload state");
         assert!(!persisted.gateway.api_enabled);
-        assert!(!persisted.gateway.mcp_enabled);
 
         // 管理 API 由关转开且 token 为空 → 重新生成。
         harness
@@ -4899,7 +4909,7 @@ mod tests {
 
         // 同一请求里显式给出的 token 优先。
         harness
-            .patch_gateway(serde_json::json!({ "apiEnabled": false, "mcpEnabled": false }))
+            .patch_gateway(serde_json::json!({ "apiEnabled": false }))
             .await;
         harness
             .patch_gateway(serde_json::json!({ "apiEnabled": true, "userToken": "custom-token" }))
@@ -6470,5 +6480,25 @@ mod tests {
         assert_rpc_alive(&mut fresh, 2).await;
 
         host.finish().await;
+    }
+
+    #[test]
+    fn local_windows_management_default_generates_token_and_stays_loopback() {
+        let mut state = crate::state::AgentState::default();
+        state.gateway.lan_enabled = true;
+        assert!(super::apply_local_management_default(&mut state, true));
+        assert!(state.gateway.api_enabled);
+        assert!(!state.gateway.lan_enabled);
+        assert!(state.gateway.user_token_configured);
+        let token = state.gateway_user_token.clone();
+        assert_eq!(token.len(), 64);
+        assert!(token.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert!(!super::apply_local_management_default(&mut state, true));
+        assert_eq!(state.gateway_user_token, token);
+
+        let mut off = crate::state::AgentState::default();
+        assert!(!super::apply_local_management_default(&mut off, false));
+        assert!(!off.gateway.api_enabled);
+        assert!(off.gateway_user_token.is_empty());
     }
 }

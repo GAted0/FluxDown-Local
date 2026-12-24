@@ -511,7 +511,6 @@ pub(super) async fn network_status(ctx: &ToolContext, args: Value) -> Result<Val
             "port": gateway.port,
             "jsonRpcEnabled": gateway.jsonrpc_enabled,
             "apiEnabled": gateway.api_enabled,
-            "mcpEnabled": gateway.mcp_enabled,
             "lanEnabled": gateway.lan_enabled,
             "lanActive": gateway.lan_active,
         },

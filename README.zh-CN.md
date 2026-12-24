@@ -15,7 +15,6 @@
 [![Rust](https://img.shields.io/badge/engine-Rust-f74c00?style=flat-square&logo=rust)](native/engine)
 [![GPUI](https://img.shields.io/badge/desktop-GPUI-f74c00?style=flat-square&logo=rust)](crates/app)
 [![Android](https://img.shields.io/badge/mobile-Kotlin%20%2B%20Swift-02569B?style=flat-square)](mobile)
-[![MCP Server](https://glama.ai/mcp/servers/zerx-lab/FluxDown/badges/score.svg)](https://glama.ai/mcp/servers/zerx-lab/FluxDown)
 
 [![Awesome Rust](https://img.shields.io/badge/Awesome-Rust-orange?logo=rust&style=flat-square)](https://github.com/rust-unofficial/awesome-rust#utilities)
 [![Awesome Windows](https://img.shields.io/badge/Awesome-Windows-0078D4?style=flat-square)](https://github.com/thechampagne/awesome-windows#utilities)
@@ -40,7 +39,6 @@
 - **多协议支持** —— HTTP/HTTPS、FTP、BitTorrent、eD2K、HLS 与 DASH 流媒体
 - **一套引擎，多种客户端** —— 原生 GPUI 桌面、Kotlin Android 与 SwiftUI iOS 应用、React Web 管理界面与 CLI
 - **浏览器集成** —— Chrome / Edge / Firefox 扩展，三层下载拦截引擎，另有用户脚本
-- **AI 智能体就绪** —— 内置 MCP（Model Context Protocol）服务器，Claude、Cursor 等 AI 客户端可直接管理下载
 - **自动化与远程管理** —— RSS 订阅、定时队列、Webhook、插件，以及可选的 FluxCloud 设备协同
 - **本地优先** —— 免费开源、无广告，本地下载无需账号，续传状态默认保存在本地
 
@@ -65,7 +63,7 @@
 | **批量导出 TXT** | 在下载列表多选或全选，或在新建下载的链接批次与解析出的文件清单中，选择「导出任务信息（.txt）」。支持桌面、Web、Android 和 iOS；解析后的插件清单仅在桌面、Web 和 iOS 完整版提供。 |
 | **RSS 与自动化** | 订阅过滤、无人值守下载、JavaScript 插件、受管 FFmpeg/yt-dlp 组件与任务事件 Webhook |
 | **远程设备** | 可选的 FluxCloud 账户、设置同步与远程任务管理，以及局域网设备配对和直连 |
-| **API 与 CLI** | REST/OpenAPI、aria2 兼容 JSON-RPC、含 12 个工具的 MCP，以及用于脚本或独立下载的 CLI |
+| **API 与 CLI** | REST/OpenAPI、aria2 兼容 JSON-RPC，以及用于脚本或独立下载的 CLI |
 
 下载列表可同时导出选中的当前主机任务与 FluxCloud 远程任务，也支持仅导出远程任务。
 FluxCloud 远程任务的来源设备开启「包含下载地址」后，导出文件才包含这些任务的链接。
@@ -156,48 +154,9 @@ fluxdown add --local "https://example.com/file.zip"
 | REST 管理 API | `/api/v1/*` | 任务、队列、RSS 等管理操作 |
 | OpenAPI | `/api/v1/openapi.json` | 机器可读的 API 规范 |
 | aria2 兼容 JSON-RPC | `/jsonrpc`（HTTP / WebSocket） | 接入 aria2 兼容客户端 |
-| MCP | `/mcp` | AI 智能体工具 |
 | 官方 UI 协议 | `/rpc`（WebSocket） | GPUI/Web 网关，与 aria2 API 不同 |
 
-桌面端默认监听 `127.0.0.1:17800`，管理 API 与 MCP 需手动开启；server 模式默认启用两者，并要求访问密钥。REST 契约见 [OpenAPI 规范](website-v2/public/openapi.json)。
-
-## MCP 服务器（Model Context Protocol）
-
-FluxDown 内置 **MCP 服务器**，AI 智能体（Claude Desktop、Cursor、Cline 等）可通过 [Model Context Protocol](https://modelcontextprotocol.io) 管理下载。实现无状态 **Streamable HTTP** 子集（`POST /mcp` 上的 JSON-RPC 2.0），复用同一 API 端口，无需单独的 MCP 进程。
-
-- **端点**：桌面默认配置为 `http://127.0.0.1:17800/mcp`；无头部署请使用服务器地址
-- **鉴权**：Bearer token（`Authorization: Bearer <token>` 或 `X-FluxDown-Token`），与管理 API 共用
-- **开启方式**：设置 → API 服务 → 打开 *MCP 端点*（自动生成 token）；headless 服务器默认开启
-
-### 工具（12 个）
-
-| 工具 | 说明 |
-|---|---|
-| `download_add` | 新建下载任务（HTTP/HTTPS、FTP、磁力、BitTorrent） |
-| `download_list` | 列出任务（含进度/速度/状态），可按状态过滤 |
-| `download_get` | 按 ID 查询单个任务 |
-| `download_pause` / `download_resume` | 暂停 / 恢复单个任务 |
-| `download_pause_all` / `download_resume_all` | 暂停 / 恢复全部任务 |
-| `download_remove` | 删除任务，可选同时删除磁盘文件 |
-| `queue_list` | 列出命名队列及其配置 |
-| `rss_list` | 列出 RSS 订阅及其配置与运行态 |
-| `rss_add` | 新增 RSS 订阅并开始定期抓取 |
-| `rss_remove` | 删除 RSS 订阅及其已收集条目 |
-
-### 客户端配置
-
-```json
-{
-  "mcpServers": {
-    "fluxdown": {
-      "url": "http://127.0.0.1:17800/mcp",
-      "headers": { "Authorization": "Bearer <your-token>" }
-    }
-  }
-}
-```
-
-MCP 层实现在 [`native/api/src/mcp.rs`](native/api/src/mcp.rs)，与 REST 管理 API、aria2 兼容 JSON-RPC 共用同一个 `ApiHost` trait。
+桌面端默认监听 `127.0.0.1:17800`，管理 API 默认关闭（本地 Windows 版默认启用并强制鉴权）；server 模式默认启用并要求访问密钥。REST 契约见 [OpenAPI 规范](website-v2/public/openapi.json)。
 
 ## 架构
 
@@ -221,14 +180,14 @@ flowchart TD
 
 - **daemon 拥有下载事实：** 引擎、下载数据库、队列、RSS、插件与 Webhook。
 - **agent 负责外部集成：** UI 网关、FluxCloud 账户与同步、设备协同、浏览器捕获、桌面托盘与生命周期管理。
-- **共用协议契约：** `native/protocol` 定义传输无关的 DTO、方法与事件；`native/api` 通过 `ApiHost` 提供 REST、aria2 与 MCP，不依赖引擎。
+- **共用协议契约：** `native/protocol` 定义传输无关的 DTO、方法与事件；`native/api` 通过 `ApiHost` 提供 REST 与 aria2，不依赖引擎。
 - **引擎独立：** 通过 `EventSink` 与 `HostSelection` 对接宿主。同一数据目录只允许一个引擎写入；图中展示可选宿主，并非多个宿主同时写同一数据库。
 
 | 层 | 技术栈 | 目录 |
 |---|---|---|
 | 桌面 UI | Rust + GPUI；应用组装与功能 crate | [`crates/`](crates)、[`crates/app/`](crates/app) |
 | agent / daemon | UI 网关与无头宿主 / 下载核心 | [`native/agent/`](native/agent)、[`native/daemon/`](native/daemon) |
-| 共用协议 / HTTP API | JSON-RPC DTO / REST、aria2、MCP 适配 | [`native/protocol/`](native/protocol)、[`native/api/`](native/api) |
+| 共用协议 / HTTP API | JSON-RPC DTO / REST、aria2 适配 | [`native/protocol/`](native/protocol)、[`native/api/`](native/api) |
 | 下载引擎 | Rust + Tokio，不依赖 UI 或 FFI | [`native/engine/`](native/engine) |
 | 移动 UI / 桥接 | Kotlin + Jetpack Compose / SwiftUI + UniFFI | [`mobile/Android/`](mobile/Android)、[`mobile/FluxDown/`](mobile/FluxDown)、[`native/mobile/`](native/mobile) |
 | Web 管理界面 | React + TypeScript + Vite | [`web/`](web) |
@@ -301,7 +260,7 @@ Android 正式发布使用原生工程的 `ANDROID_NATIVE_*` 签名，**不能�
 
 ```shell
 cargo test -p fluxdown_engine        # 引擎测试
-cargo test -p fluxdown_api           # HTTP / aria2 / MCP 契约
+cargo test -p fluxdown_api           # HTTP / aria2 契约
 cargo test -p fluxdown_agent         # 网关 / 服务器
 cargo test -p fluxdown_cli           # CLI
 cd web && bun test && cd ..          # Web UI

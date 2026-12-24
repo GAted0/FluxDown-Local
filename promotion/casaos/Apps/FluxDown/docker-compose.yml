@@ -43,21 +43,21 @@ x-casaos:
     en_US: >-
       A blazing fast, multi-protocol download manager powered by a Rust engine.
       HTTP/HTTPS/FTP/BitTorrent/HLS with intelligent segmentation, resume, speed
-      control, browser extension, aria2-compatible JSON-RPC and an MCP endpoint.
+      control, browser extension and aria2-compatible JSON-RPC.
       (alternative to Internet Download Manager, aria2)
     zh_CN: >-
       Rust 引擎驱动的高速多协议下载管理器。支持 HTTP/HTTPS/FTP/BitTorrent/HLS，
-      智能分段、断点续传、限速、浏览器扩展，兼容 aria2 JSON-RPC 并内置 MCP 端点。
+      智能分段、断点续传、限速、浏览器扩展，兼容 aria2 JSON-RPC。
   tips:
     before_install:
       en_US: >-
         On first launch, open the Web UI at port 17800 and create your own access
         key (8+ characters, letters and digits). It is required by the Web UI, the
-        management API and the MCP endpoint. Unattended installs can preset it with
+        management API. Unattended installs can preset it with
         the FLUXDOWN_TOKEN environment variable.
       zh_CN: >-
         首次启动后打开 17800 端口的 Web 界面，自行设置访问密钥（至少 8 位，
-        必须同时包含字母和数字）。Web 界面、管理 API 与 MCP 端点都需要它；
+        必须同时包含字母和数字）。Web 界面与管理 API 都需要它；
         无人值守安装可用 FLUXDOWN_TOKEN 环境变量预置。
   # --- Metadata ---
   author: zerx-lab

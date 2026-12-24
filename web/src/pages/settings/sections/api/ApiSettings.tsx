@@ -17,13 +17,12 @@ import { rpcErrorText } from '../../../../lib/rpcErrorText'
 import { Button, Icon, Input, Switch, confirmDialog, toast } from '../../../../ui'
 import { SettingsCustomRow, SettingsPage, SettingsRow, SettingsSection, useSettingsReadOnly } from '../../kit'
 
-type FlagKey = 'takeoverEnabled' | 'jsonrpcEnabled' | 'apiEnabled' | 'mcpEnabled' | 'corsEnabled'
+type FlagKey = 'takeoverEnabled' | 'jsonrpcEnabled' | 'apiEnabled' | 'corsEnabled'
 
 const FEATURES: readonly { flag: FlagKey; titleKey: string; descKey: string }[] = [
   { flag: 'takeoverEnabled', titleKey: 'apiServiceTakeover', descKey: 'apiServiceTakeoverDesc' },
   { flag: 'jsonrpcEnabled', titleKey: 'apiServiceJsonrpc', descKey: 'apiServiceJsonrpcDesc' },
   { flag: 'apiEnabled', titleKey: 'apiServiceApi', descKey: 'apiServiceApiDesc' },
-  { flag: 'mcpEnabled', titleKey: 'apiServiceMcp', descKey: 'apiServiceMcpDesc' },
   { flag: 'corsEnabled', titleKey: 'apiServiceCorsAllowAll', descKey: 'apiServiceCorsAllowAllDesc' },
 ]
 
@@ -234,7 +233,6 @@ export function ApiSettings() {
         </SettingsRow>
         <AddressRow titleKey="apiServiceAddress" path="" />
         <AddressRow titleKey="apiServiceJsonrpc" path="/jsonrpc" />
-        <AddressRow titleKey="apiServiceMcp" path="/mcp" />
         <AddressRow titleKey="apiServiceApi" path="/api/v1" />
         {gateway ? <AccessKeyRow configured={gateway.userTokenConfigured} /> : <SettingsCustomRow>{null}</SettingsCustomRow>}
         <SettingsRow title={t('webLogoutTitle')} description={t('webLogoutDesc')}>

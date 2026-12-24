@@ -415,7 +415,6 @@ export interface GatewayStatusDto {
   takeoverEnabled: boolean;
   jsonrpcEnabled: boolean;
   apiEnabled: boolean;
-  mcpEnabled: boolean;
   corsEnabled: boolean;
   userTokenConfigured: boolean;
   /** 当前已验证可用的实际监听端口；修改失败时保持原值。 */

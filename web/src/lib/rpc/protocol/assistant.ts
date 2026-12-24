@@ -53,11 +53,11 @@ export type AssistantToolStatus = 'running' | 'succeeded' | 'failed';
 /** 非只读客户端工具的确认状态；`expired` = 超时未确认（云端按「未执行」交还模型）。 */
 export type AssistantConfirmationState = 'pending' | 'approved' | 'declined' | 'expired';
 
-/** 一次工具调用。服务端 / MCP 工具只有名称、状态与耗时；客户端工具另带本机执行信息。 */
+/** 一次工具调用。服务端工具只有名称、状态与耗时；客户端工具另带本机执行信息。 */
 export interface AssistantToolCallDto {
   callId: string;
   name: string;
-  /** `client` / `server` / `mcp`。 */
+  /** `client` / `server`。 */
   kind: string;
   status: AssistantToolStatus;
   durationMs?: number | null;
