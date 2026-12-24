@@ -26,6 +26,11 @@ def fail(message: str) -> int:
 
 
 def main() -> int:
+    # Windows runners default stdout to cp1252; the summary table contains Chinese.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser()
     parser.add_argument("--out-dir", required=True)
     args = parser.parse_args()
