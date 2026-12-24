@@ -111,15 +111,6 @@ pub fn set_ecs_subnets(json: &str) -> usize {
     n
 }
 
-/// Engine 启动时从 config 表读回 ECS 子网清单。
-pub(crate) async fn load_ecs_from_config(db: &crate::db::Db) {
-    if let Ok(Some(raw)) = db.get_config("cdn_ecs_subnets").await
-        && !raw.trim().is_empty()
-    {
-        set_ecs_subnets(&raw);
-    }
-}
-
 /// 解析并安装云端下发的端点清单。**向后兼容两种元素形式**：纯字符串
 /// `"https://..."`（ecs=false）或对象 `{"url":"https://...","ecs":true}`。
 /// 校验（§1.2 规则 3）：强制 `https://` scheme 白名单 + 数量 ≤
@@ -152,15 +143,6 @@ pub fn set_dynamic_endpoints(json: &str) -> usize {
     }
     log_info!("[cdn-resolver] 动态 resolver 端点已更新: {} 条生效", n);
     n
-}
-
-/// Engine 启动时从 config 表读回动态端点清单（与健康度加载同一生命周期点）。
-pub(crate) async fn load_endpoints_from_config(db: &crate::db::Db) {
-    if let Ok(Some(raw)) = db.get_config("cdn_resolver_endpoints").await
-        && !raw.trim().is_empty()
-    {
-        set_dynamic_endpoints(&raw);
-    }
 }
 
 /// 当前生效的端点清单：动态非空用动态，否则内置 baseline。

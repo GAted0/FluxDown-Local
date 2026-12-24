@@ -101,13 +101,10 @@
       "agent.plugin.",
       "agent.pluginFavorite.",
       "daemon.plugin.",
-      "daemon.cdnReports.",
       "daemon.bt.guard.cloud.",
       "daemon.bt.guard.evidence."
     ],
-    "removable_exact": [
-      "daemon.cdnConfig.apply"
-    ],
+    "removable_exact": [],
     "preserved_must_exist": [
       "system.hello",
       "system.snapshot",
