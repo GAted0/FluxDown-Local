@@ -1,0 +1,84 @@
+# FluxDown-Local 进度（PROGRESS）
+
+- **当前分支**：`local`（HEAD 请以 `git rev-parse HEAD` 为准；本文件不记录会随提交变化的 SHA）。
+- **基线**：见 `UPSTREAM.json`（`tag: v0.6.14`，`commit: 66fb030eeb7bc819a00c0f6ac1a049365d6f1e86`）。
+- **最近可核验的 Actions 证据**：暂无。本分支/本 SHA 未取得任何 Actions 运行结果，所有验证项一律**待 CI 验证**；不得把待跑任务标为成功。
+- **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md`。
+
+## 阶段表（P00–P11）
+
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| P00 | 完成（只读） | 核对分支/状态/HEAD 与基准 tag；完成五项只读审计；未改动文件 |
+| P01 | 完成（写入） | 建立 `localization/` 维护资料（POLICY、UPSTREAM、BASELINE、WINDOWS-FILES、PROGRESS、UPDATE） |
+| P02 | 完成（写入） | 删除 `.github/workflows/` 下 13 个上游工作流；新增 `local-check.yml`、`local-build.yml`、`local-maint.yml` 与 `scripts/local/` 基础脚本；新增 `localization/CI.md` |
+| P03 | 完成（本次写入） | 补齐 P03 平台构建/打包脚本与验收：Windows x64 便携 ZIP、Docker 双架构（原生 runner 逐架构构建/加载/检查/`docker save`）、Chromium/Firefox 扩展 ZIP、完整源码包；更新 `verify_acceptance.py`、`platform_build.py`、`local-build.yml`、`check_workflows.py` 与维护文档。**全部待 CI 验证** |
+| P04 | 未开始 | 等待用户下发阶段任务定义 |
+| P05 | 未开始 | 等待用户下发阶段任务定义 |
+| P06 | 未开始 | 等待用户下发阶段任务定义 |
+| P07 | 未开始 | 等待用户下发阶段任务定义 |
+| P08 | 未开始 | 等待用户下发阶段任务定义 |
+| P09 | 未开始 | 等待用户下发阶段任务定义 |
+| P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
+| P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
+
+## P03 已改/新增文件（本次）
+
+### 新增
+- `scripts/local/platform/_common.py`（报告、校验和、第三方说明、工具版本、git/环境 helper）
+- `scripts/local/platform/build_windows_portable.py`（Windows x64 便携 ZIP：release+`--locked` 构建、CRT 收集、`portable`、`WINDOWS-FILES.md`、LICENSE、NOTICES、解压副本校验；不产安装器）
+- `scripts/local/platform/build_docker.py`（按 `--arch` 原生构建 `docker/server.Dockerfile`，inspect + 容器检查 + `docker save`，生成无 `build`/无 `latest` 的 `compose.yaml`、部署说明与 `image-info.json`）
+- `scripts/local/platform/build_extension.py`（`npm ci` + Chromium/Firefox 构建，manifest 保持官方纯数字版本，输出两 ZIP）
+- `scripts/local/platform/make_source_bundle.py`（`git archive HEAD` 源码包 + 子模块/LFS/生成输入检查）
+- `localization/CI.md` 已重写为 P03 合同与操作手册
+
+### 修改
+- `scripts/local/platform_build.py`（preflight 增加 `make_source_bundle.py`；docker `--arch`/`--emulated`）
+- `scripts/local/verify_acceptance.py`（新布局：windows/docker-amd64/docker-arm64/extension/source；校验 PE 架构与版本资源、SHA256SUMS、报告字段、compose 无 build/无 latest、跨架构不同；含源码包）
+- `.github/workflows/local-build.yml`（新增 `source` job、`docker` 原生双架构 matrix、按 mode/平台/架构命名的 artifacts；`acceptance` 下载全量并验收）
+- `scripts/local/check_workflows.py`（允许 `ubuntu-24.04`/`ubuntu-24.04-arm` 与静态 matrix runner 校验）
+- `localization/WINDOWS-FILES.md`（新增 baseline/full 差异章节；确认 `flux_down.exe` 两者保留、包内许可/第三方说明）
+- `localization/PROGRESS.md`（本文件）
+
+未改产品业务源码、依赖或锁文件；未改 `UPSTREAM.json`。
+
+## P03 合同与实现要点（详见 `CI.md` §4）
+
+- 版本：全部平台共用 `version.py`（`UPSTREAM.json` 为唯一来源）；full = `0.6.14-local` / `v0.6.14-local`，baseline = `0.6.14` / `v0.6.14`（手动、显著标注「原版对照（UPSTREAM BASELINE）」，不作发布/PR 门槛）。
+- Windows：只产 `FluxDown-<program_version>-windows-x64-portable.zip`；ZIP 根包含 `fluxdown-desktop.exe`、`fluxdown-agent.exe`、`fluxdownd.exe`、`fluxdown_nmh.exe`、`flux_down.exe`、`msvcp140*.dll`、`vcruntime140*.dll`、零字节 `portable`、`WINDOWS-FILES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`；禁止安装器/卸载器/Setup/MSI/MSIX/APPX 与 `portable_data`/数据库/日志；构建环境删除 `FLUXCLOUD_BASE_URL`/`FLUXDOWN_ANALYTICS_APP_KEY` 等官方云/统计变量；解压副本校验 PE x64、版本资源、`fluxdown_nmh --version`。
+- Docker：matrix amd64（ubuntu-24.04）/arm64（ubuntu-24.04-arm）原生构建；镜像 `fluxdown-server:<program_version>`（两架构同标签）；每架构单独输出 `image.tar`、`compose.yaml`（无 `build`、无 `latest`）、`README.md`、`image-info.json`；若改用 Buildx+QEMU 回退须加 `--emulated` 并在报告标注模拟执行与未覆盖项；不推送；目录沿用原版 `/root/Downloads`（非 root 目录由 P10 实现）。
+- 扩展：Chrome/Firefox ZIP 根目录有 `manifest.json`，manifest 版本保持官方纯数字（不写 `-local`），ZIP 名含 `program_version`；未签名、不发布商店。
+- 源码：`FluxDown-<program_version>-source.zip` 由 `git archive HEAD` 生成，只含已跟踪文件与构建脚本；检查无子模块/LFS；排除 target/node_modules/portable_data/.git/DB。
+- 每包均带 `SHA256SUMS.txt`、`BUILD-REPORT.md`（版本/上游 tag/commit/源码提交/工具版本/运行批次/未签名）、`TEST-SUMMARY.txt`、`THIRD-PARTY-NOTICES.md`；保留 14 天；失败运行不得当发布版本。
+
+## 下一步
+
+1. 提交 P01–P03 后由维护者在 Fork 启用 Actions（本助手不启用），运行 `Local Check` 与 `Local Build`（先 `full`，手动 `baseline` 用于对照），按对应 SHA 回填「最近可核验的 Actions 证据」。
+2. 先确认下列缺口（尤其 G2、G5、Docker arm64 runner 可用性）；再等用户下发 P04。
+
+## 缺口
+
+| 编号 | 缺口 | 现状与依据 | 需要的动作 |
+|---|---|---|---|
+| G1 | `previous_tag` / `previous_commit` 为 `null` | 本克隆 `git tag -l` 仅有 `v0.6.14`；不猜值 | 维护者提供官方上一版 tag/commit 或同步 tags 后回填 |
+| G2 | 构建期外部 git 依赖未确认公开/许可/等价来源 | `Cargo.toml:60,62,66`、`Cargo.lock` 中 12 条 `source = "git+…"` 指向 `zerx-lab/rqbit@7910c145…` 与 `zerx-lab/librqbit-utp@f6d50980…`，`.github/scripts/verify_librqbit.py:17` 硬编码该前缀；本机禁网 | 要求公开可校验、许可允许的等价来源或明确登记缺口；禁止用官方成品/预编译二进制替代 |
+| G3 | 本地化脚手架此前未建立 | P00 时「未发现」 | P01 已建立 |
+| G4 | 上游 `release.yml` 的 `-` 预览版规则曾与 `-local` 冲突 | 上游工作流已删除（原文见官方标签历史）；本地 `version.py` 负责 `-local` 派生与 baseline 原版值 | 后续如新增发布流水线须继续遵守；断言交 CI 验证 |
+| G5 | 需拍板范围项 | ① BT 防吸血本地检测保留范围；② 默认社区订阅 URL；③ `flux_down.exe` 已按 P03 要求保留（兼容启动器）；④ PAC 与 `plugins` feature 拆分；⑤ Docker 镜像名/非 root 目录（P10） | 由用户明确后改源码/工作流 |
+| G6 | 无 Actions 证据 | 本机不能运行任何工作流 | 维护者启用 Actions 并触发后按对应 SHA 回填；之前一律「待 CI 验证」 |
+| G7 | Docker arm64 原生机可用性 | `local-build.yml` 使用 `ubuntu-24.04-arm` 原生 runner；不可用时文档给出 Buildx+QEMU `--emulated` 回退步骤（须审阅后改） | 首次运行 `Local Build` 确认 runner 可用；如不可用按 `CI.md` §3 回退并记录未覆盖项 |
+| G8 | baseline 运行时验证有限 | baseline 不在 CI 启动桌面/agent/daemon（原版可能主动联网、无桌面会话）；只做文件/PE/版本资源/`fluxdown_nmh --version` 检查 | 如需真实运行时验证，使用禁外网隔离环境；在报告中列明跳过项 |
+
+## 待验证项（交 CI；当前均待 CI 验证）
+
+- Local Check：`static`（含 `check_workflows.py` 解析新矩阵/新脚本、`check_build_scripts.py`、`check_locks.py`、`check_local_rules.py`、`version.py`、`cargo fmt --check`）、`rust-core`、`rust-tests`、`gpui-check`、`web`、`extension`。
+- Local Build `full`：`resolve` → `preflight` → `check` → `source` / `windows-portable` / `docker(amd64,arm64)` / `extension` → `acceptance` 全部通过；校验 ZIP/PE/版本资源/解压副本、Docker 架构/镜像/`docker save`/compose、扩展 manifest 版本、源码包内容与各包 SHA256SUMS/报告字段。
+- Local Build `baseline`（手动）：同样构建真实原版版本产物，报告/摘要显著标注原版对照；不得当作本地化成品。
+- Local Maintenance：`lock`/`format`/`generated` 的允许路径审查、`changes.patch`/`base-sha.txt`/`changes-summary.txt` 与无改动说明。
+- 依赖：`cargo check --locked`、`verify_librqbit.py`（按 G2 结论更新后）。
+
+## 已确认的基线事实索引（详见 BASELINE.md）
+
+- 分支 `local`、HEAD `66fb030eeb7bc819a00c0f6ac1a049365d6f1e86`、`v0.6.14` 指向同一提交。
+- 数据库 `flux_down.db`（+`-wal`/`-shm`），配置表 `config(key, value)`；`/jsonrpc` 36 方法/6 通知；`PROTOCOL_VERSION=36`、`MIN_PROTOCOL_VERSION=19`、`APP_VERSION` 读 `FLUXDOWN_APP_VERSION`。
+- 便携判定：`portable` 标记与 `portable_data`（`native/engine/src/data_dir.rs`）。

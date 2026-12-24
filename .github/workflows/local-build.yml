@@ -1,0 +1,378 @@
+name: Local Build
+
+on:
+  push:
+    branches:
+      - local
+  pull_request:
+    branches:
+      - local
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '构建模式：baseline 仅供手动原版对照，full 为本地化构建'
+        required: true
+        default: full
+        type: choice
+        options:
+          - baseline
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-build-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: Resolve version and refs
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      mode: ${{ steps.version.outputs.mode }}
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      program_version: ${{ steps.version.outputs.program_version }}
+      docker_tag: ${{ steps.version.outputs.docker_tag }}
+      upstream_tag: ${{ steps.version.outputs.upstream_tag }}
+      upstream_commit: ${{ steps.version.outputs.upstream_commit }}
+      is_baseline: ${{ steps.version.outputs.is_baseline }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Record refs (github.sha, PR head SHA, checkout HEAD)
+        shell: bash
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_SHA_VALUE: ${{ github.sha }}
+          GITHUB_REF_VALUE: ${{ github.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          OUT_DIR: build-meta
+        run: python3 scripts/local/record_refs.py --out-dir "$OUT_DIR"
+      - name: Resolve and verify version from localization/UPSTREAM.json
+        id: version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          VERSION_JSON: build-meta/version.json
+        run: |
+          MODE=full
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            MODE="$INPUT_MODE"
+          fi
+          python3 scripts/local/version.py --mode "$MODE" --github-output --out-json "$VERSION_JSON"
+      - name: Announce baseline (upstream reference) build
+        if: steps.version.outputs.is_baseline == 'true'
+        shell: bash
+        env:
+          PROGRAM_VERSION: ${{ steps.version.outputs.program_version }}
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+        run: |
+          {
+            echo '## 原版对照（UPSTREAM BASELINE）'
+            echo ''
+            echo '本次为手动 baseline 构建：保持上游原版版本，仅用于原版对照；不是发布门槛，也不是 PR 门槛。'
+            echo "- 程序版本：\`$PROGRAM_VERSION\`"
+            echo "- 对照标签：\`$RELEASE_TAG\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload build metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-meta
+          path: build-meta
+          if-no-files-found: error
+          retention-days: 14
+
+  preflight:
+    name: P03 platform contract preflight
+    needs: [resolve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check P03 platform scripts and acceptance contract exist
+        shell: bash
+        env:
+          LOCAL_MODE: ${{ needs.resolve.outputs.mode }}
+        run: python3 scripts/local/platform_build.py --preflight --mode "$LOCAL_MODE"
+
+  check:
+    name: Reuse Local Check
+    needs: [resolve, preflight]
+    uses: ./.github/workflows/local-check.yml
+
+  source:
+    name: Source bundle (tracked HEAD + build scripts)
+    needs: [resolve, preflight, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Create source bundle via P03 contract
+        shell: bash
+        env:
+          LOCAL_MODE: ${{ needs.resolve.outputs.mode }}
+          PROGRAM_VERSION: ${{ needs.resolve.outputs.program_version }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUT_DIR: dist/source
+        run: >-
+          python3 scripts/local/platform/make_source_bundle.py
+          --mode "$LOCAL_MODE" --program-version "$PROGRAM_VERSION"
+          --release-tag "$RELEASE_TAG" --out-dir "$OUT_DIR"
+      - name: Upload source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-source
+          path: dist/source
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-portable:
+    name: Windows x64 portable ZIP
+    needs: [resolve, preflight, check]
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Record refs
+        shell: bash
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_SHA_VALUE: ${{ github.sha }}
+          GITHUB_REF_VALUE: ${{ github.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          OUT_DIR: build-meta
+        run: python3 scripts/local/record_refs.py --out-dir "$OUT_DIR"
+      - name: Mark baseline build
+        if: needs.resolve.outputs.is_baseline == 'true'
+        shell: bash
+        env:
+          MESSAGE: '> 原版对照（UPSTREAM BASELINE）：手动 baseline 构建，版本保持上游原版，不作发布/PR 门槛。'
+        run: printf '%s\n' "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build Windows x64 portable ZIP via P03 contract
+        shell: bash
+        env:
+          LOCAL_MODE: ${{ needs.resolve.outputs.mode }}
+          PROGRAM_VERSION: ${{ needs.resolve.outputs.program_version }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          FLUXDOWN_APP_VERSION: ${{ needs.resolve.outputs.program_version }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUT_DIR: dist/windows
+        run: >-
+          python3 scripts/local/platform_build.py
+          --platform windows --mode "$LOCAL_MODE"
+          --program-version "$PROGRAM_VERSION" --release-tag "$RELEASE_TAG"
+          --out-dir "$OUT_DIR"
+      - name: Upload Windows portable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-windows-x64-portable
+          path: dist/windows
+          if-no-files-found: error
+          retention-days: 14
+
+  docker:
+    name: Docker linux/${{ matrix.arch }}
+    needs: [resolve, preflight, check]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Mark baseline build
+        if: needs.resolve.outputs.is_baseline == 'true'
+        shell: bash
+        env:
+          MESSAGE: '> 原版对照（UPSTREAM BASELINE）：手动 baseline 构建，保持上游原版版本与目录，不作发布/PR 门槛。'
+        run: printf '%s\n' "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build Docker image via P03 contract
+        shell: bash
+        env:
+          LOCAL_MODE: ${{ needs.resolve.outputs.mode }}
+          PROGRAM_VERSION: ${{ needs.resolve.outputs.program_version }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          FLUXDOWN_APP_VERSION: ${{ needs.resolve.outputs.program_version }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          ARCH: ${{ matrix.arch }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUT_DIR: dist/docker/${{ matrix.arch }}
+        run: >-
+          python3 scripts/local/platform_build.py
+          --platform docker --arch "$ARCH" --mode "$LOCAL_MODE"
+          --program-version "$PROGRAM_VERSION" --release-tag "$RELEASE_TAG"
+          --out-dir "$OUT_DIR"
+      - name: Upload Docker image artifact (${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-docker-${{ matrix.arch }}
+          path: dist/docker/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
+
+  extension:
+    name: Chromium and Firefox extension packages
+    needs: [resolve, preflight, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Mark baseline build
+        if: needs.resolve.outputs.is_baseline == 'true'
+        shell: bash
+        env:
+          MESSAGE: '> 原版对照（UPSTREAM BASELINE）：手动 baseline 构建，版本保持上游原版，不作发布/PR 门槛。'
+        run: printf '%s\n' "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build extension packages via P03 contract
+        shell: bash
+        env:
+          LOCAL_MODE: ${{ needs.resolve.outputs.mode }}
+          PROGRAM_VERSION: ${{ needs.resolve.outputs.program_version }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          FLUXDOWN_APP_VERSION: ${{ needs.resolve.outputs.program_version }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUT_DIR: dist/extension
+        run: >-
+          python3 scripts/local/platform_build.py
+          --platform extension --mode "$LOCAL_MODE"
+          --program-version "$PROGRAM_VERSION" --release-tag "$RELEASE_TAG"
+          --out-dir "$OUT_DIR"
+      - name: Upload extension packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-extension
+          path: dist/extension
+          if-no-files-found: error
+          retention-days: 14
+
+  acceptance:
+    name: Final acceptance (all required artifacts)
+    needs: [resolve, check, windows-portable, docker, extension, source]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download Windows portable ZIP artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-windows-x64-portable
+          path: dist/windows
+      - name: Download Docker amd64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-docker-amd64
+          path: dist/docker/amd64
+      - name: Download Docker arm64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-docker-arm64
+          path: dist/docker/arm64
+      - name: Download extension artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-extension
+          path: dist/extension
+      - name: Download source bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-source
+          path: dist/source
+      - name: Mark baseline build
+        if: needs.resolve.outputs.is_baseline == 'true'
+        shell: bash
+        env:
+          MESSAGE: '> 原版对照（UPSTREAM BASELINE）：手动 baseline 构建，版本保持上游原版，不作发布/PR 门槛。'
+        run: printf '%s\n' "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify final acceptance
+        shell: bash
+        env:
+          LOCAL_MODE: ${{ needs.resolve.outputs.mode }}
+          PROGRAM_VERSION: ${{ needs.resolve.outputs.program_version }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          OUT_DIR: dist
+        run: >-
+          python3 scripts/local/verify_acceptance.py
+          --mode "$LOCAL_MODE" --program-version "$PROGRAM_VERSION"
+          --release-tag "$RELEASE_TAG" --out-dir "$OUT_DIR"
+      - name: Upload acceptance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-build-${{ needs.resolve.outputs.mode }}-acceptance-report
+          path: dist/acceptance-report.txt
+          if-no-files-found: warn
+          retention-days: 14

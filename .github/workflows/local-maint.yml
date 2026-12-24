@@ -1,0 +1,63 @@
+name: Local Maintenance
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '受管最小修复：lock / format / generated'
+        required: true
+        default: lock
+        type: choice
+        options:
+          - lock
+          - format
+          - generated
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-maint-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  maintain:
+    name: Maintenance (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: local-maint-${{ inputs.mode }}
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record base SHA
+        shell: bash
+        run: git rev-parse HEAD
+      - name: Run maintenance tool and review changes
+        shell: bash
+        env:
+          MAINT_MODE: ${{ inputs.mode }}
+          OUT_DIR: ${{ runner.temp }}/maint-out
+        run: python3 scripts/local/maint.py --mode "$MAINT_MODE" --out-dir "$OUT_DIR"
+      - name: Upload changes.patch, base-sha.txt and summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-maint-${{ inputs.mode }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/maint-out
+          if-no-files-found: error
+          retention-days: 14
