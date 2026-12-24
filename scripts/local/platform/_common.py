@@ -14,6 +14,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
+for _stream in (sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is not None:
+        try:
+            _reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
+
 CHECK_COMMANDS = [
     "scripts/local/check_workflows.py",
     "scripts/local/check_build_scripts.py",
@@ -84,10 +92,26 @@ def tool_versions() -> dict[str, str]:
         ("docker", ["docker", "--version"]),
     ]
     for name, command in candidates:
-        if name != "python" and shutil.which(command[0]) is None:
-            versions[name] = "(not available)"
+        executable = command[0]
+        if name != "python":
+            resolved = shutil.which(executable)
+            if resolved is None:
+                versions[name] = "(not available)"
+                continue
+            # Use the resolved path: on Windows npm may resolve to npm.CMD.
+            command = [resolved, *command[1:]]
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+        except OSError as error:
+            versions[name] = f"(unavailable: {type(error).__name__})"
             continue
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
         value = (result.stdout or result.stderr).strip().splitlines()
         versions[name] = value[0] if value else "(unknown)"
     return versions
