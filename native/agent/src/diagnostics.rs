@@ -1809,9 +1809,7 @@ async fn probe_listener(port: u16) -> DiagnosticCheckDto {
 
 /// 兼容 HTTP API：任一功能开关打开才算启用，然后探活 `/ping`。
 async fn probe_local_server(gateway: &fluxdown_protocol::GatewayStatusDto) -> DiagnosticCheckDto {
-    let enabled = gateway.api_enabled
-        || gateway.takeover_enabled
-        || gateway.jsonrpc_enabled;
+    let enabled = gateway.api_enabled || gateway.takeover_enabled || gateway.jsonrpc_enabled;
     if !enabled {
         return check(
             CHECK_LOCAL_SERVER,
@@ -1847,10 +1845,7 @@ async fn probe_local_server(gateway: &fluxdown_protocol::GatewayStatusDto) -> Di
     };
     let flags = format!(
         "api={}, takeover={}, jsonrpc={}, lan={}",
-        gateway.api_enabled,
-        gateway.takeover_enabled,
-        gateway.jsonrpc_enabled,
-        gateway.lan_enabled
+        gateway.api_enabled, gateway.takeover_enabled, gateway.jsonrpc_enabled, gateway.lan_enabled
     );
     match client.get(&url).send().await {
         Ok(response) if response.status().is_success() => check(

@@ -2213,7 +2213,10 @@ pub(crate) fn apply_local_management_default(
 /// 管理 API 强制鉴权（空 token → 403）：`api_enabled` 由关转开且当前用户 token 为空时
 /// 生成随机 token，避免开启即全部请求被拒。已有 token 一律保留；显式清空 token 时的
 /// 开关联动关闭由 `gateway_patch` 处理。
-pub(crate) fn ensure_forced_auth_token(state: &mut crate::state::AgentState, api_was_enabled: bool) {
+pub(crate) fn ensure_forced_auth_token(
+    state: &mut crate::state::AgentState,
+    api_was_enabled: bool,
+) {
     let turned_on = state.gateway.api_enabled && !api_was_enabled;
     if turned_on && state.gateway_user_token.trim().is_empty() {
         state.gateway_user_token = generate_user_token();
