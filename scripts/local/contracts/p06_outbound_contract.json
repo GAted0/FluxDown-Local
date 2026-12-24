@@ -1,0 +1,46 @@
+{
+  "removed_files": [
+    "native/agent/src/analytics.rs",
+    "native/agent/src/cdn_worker.rs",
+    "native/agent/src/bt_guard/mod.rs",
+    "native/engine/src/cdn/telemetry.rs",
+    "native/engine/src/cdn/hints.rs"
+  ],
+  "forbidden_source": [
+    {
+      "file": "native/agent/src/lib.rs",
+      "tokens": ["pub mod analytics", "pub mod cdn_worker", "pub mod bt_guard"]
+    },
+    {
+      "file": "native/agent/src/runtime.rs",
+      "tokens": ["AnalyticsWorker", "CdnWorker", "BtGuardWorker", "update.start(", "start_silent_updates"]
+    },
+    {
+      "file": "native/engine/src/tracker_subscription.rs",
+      "tokens": ["https://trackerslist.com/best.txt", "https://ngosang.github.io/trackerslist/trackers_best.txt"]
+    },
+    {
+      "file": "native/engine/src/ed2k/server_subscription.rs",
+      "tokens": ["https://www.shortypower.org/server.met"]
+    },
+    {
+      "file": "native/engine/src/cdn/mod.rs",
+      "tokens": ["telemetry::", "hints::", "cdn_crowd_enabled", "crowd:"]
+    },
+    {
+      "file": "native/engine/src/cdn/node_pool.rs",
+      "tokens": ["telemetry::", "SampleRole"]
+    }
+  ],
+  "required_tests": [
+    {
+      "file": "native/engine/src/db.rs",
+      "function": "migration_clears_legacy_telemetry_and_official_defaults"
+    },
+    {
+      "file": "native/engine/src/cdn/mod.rs",
+      "function": "probe_alive_filters_dead_candidates"
+    }
+  ],
+  "allowed_loopback_and_lan": "Tests may bind loopback; LAN is opt-in and not asserted as a startup default."
+}

@@ -185,6 +185,18 @@
       ]
     },
     {
+      "id": "p06-outbound-migration",
+      "level": "unit",
+      "targets": [
+        {
+          "file": "native/engine/src/db.rs",
+          "functions": [
+            "migration_clears_legacy_telemetry_and_official_defaults"
+          ]
+        }
+      ]
+    },
+    {
       "id": "native-messaging",
       "level": "integration",
       "targets": [

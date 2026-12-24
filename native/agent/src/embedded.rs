@@ -201,8 +201,6 @@ pub async fn start_embedded(
         sync_task,
         remote_task,
         device_meta_task,
-        cdn_task,
-        bt_guard_task,
         notify_task,
     } = match start_cloud_services(
         // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
@@ -224,8 +222,6 @@ pub async fn start_embedded(
     };
 
     let mut tasks: Vec<(&'static str, JoinHandle<()>)> = vec![
-        ("CDN", cdn_task),
-        ("BT guard", bt_guard_task),
         ("cloud notify", notify_task),
         ("cloud sync", sync_task),
         ("remote tasks", remote_task),

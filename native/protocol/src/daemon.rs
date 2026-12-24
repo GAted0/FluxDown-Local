@@ -1712,23 +1712,6 @@ pub struct DaemonDeleteTasksParams {
     pub delete_files: bool,
 }
 
-/// CDN 样本的持久化租约。
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct CdnReportLeaseDto {
-    pub batch_id: String,
-    pub samples: Vec<Value>,
-}
-
-/// 确认一个 CDN 样本租约。
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct CdnReportAckParams {
-    pub batch_id: String,
-}
-
 /// `daemon.egress.plan` 参数。
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -1770,14 +1753,6 @@ pub struct EgressPlanDto {
     /// 出口代理；`None` = 直连，调用方不得再套用环境 / 系统代理。
     #[serde(default)]
     pub proxy: Option<EgressProxyDto>,
-}
-
-/// 云端 CDN 先验配置经 agent 专用边界下发的可写键。
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct CdnConfigApplyParams {
-    pub values: BTreeMap<String, String>,
 }
 
 /// 旧宿主设备链接数据的一次性迁移结果。敏感内容只允许在鉴权 RPC 内传输。

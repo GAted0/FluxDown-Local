@@ -320,13 +320,6 @@ pub enum ActorOperation {
         pass: String,
     },
     SiteAuthClear,
-    CdnReportsPeek,
-    CdnReportsAck {
-        batch_id: String,
-    },
-    CdnConfigApply {
-        values: BTreeMap<String, String>,
-    },
     RefreshTrackerSubscription,
     RefreshEd2kServerSubscription,
     /// 刷新 Kad 节点（nodes.dat）订阅（`daemon.ed2k.nodesSubscription.refresh` 与启动时）。
@@ -428,7 +421,6 @@ pub enum ActorResult {
     ConnPolicy(fluxdown_protocol::ConnPolicySummaryDto),
     SiteAuth(Vec<fluxdown_protocol::SiteAuthEntryDto>),
     SiteAuthEntry(fluxdown_protocol::SiteAuthEntryDto),
-    CdnLease(Option<fluxdown_protocol::CdnReportLeaseDto>),
     TrackerRefresh(fluxdown_protocol::TrackerSubRefreshResponse),
     Ed2kRefresh(fluxdown_protocol::Ed2kServerSubRefreshResponse),
     Ed2kNodesRefresh(fluxdown_protocol::Ed2kNodesSubRefreshResponse),
@@ -2211,18 +2203,6 @@ async fn execute_operation(
                 save_site_auth(&engine.db, &BTreeMap::new()).await?,
             ));
         }
-        ActorOperation::CdnReportsPeek => return cdn_reports_peek(engine).await,
-        ActorOperation::CdnReportsAck { batch_id } => {
-            let acknowledged = engine
-                .db
-                .ack_cdn_report_lease(&batch_id)
-                .await
-                .map_err(|error| ActorError::Operation(format!("{error:#}")))?;
-            return Ok(ActorResult::Boolean(acknowledged));
-        }
-        ActorOperation::CdnConfigApply { values } => {
-            apply_cdn_config(engine, values).await?;
-        }
         ActorOperation::MigrationLinkExport => {
             return Ok(ActorResult::LinkMigration(
                 link_migration_export(engine).await?,
@@ -3342,96 +3322,6 @@ fn now_unix_secs() -> i64 {
         .map_or(0, |duration| duration.as_secs().min(i64::MAX as u64) as i64)
 }
 
-async fn cdn_reports_peek(engine: &mut Engine) -> Result<ActorResult, ActorError> {
-    // CDN 加速网络关闭：不出租约（关闭时已清空待上传数据）。
-    if !fluxdown_engine::cdn::crowd_enabled() {
-        return Ok(ActorResult::CdnLease(None));
-    }
-    if let Some(raw) = engine
-        .db
-        .peek_cdn_report_lease()
-        .await
-        .map_err(|error| ActorError::Operation(format!("{error:#}")))?
-    {
-        let lease = serde_json::from_str::<fluxdown_protocol::CdnReportLeaseDto>(&raw)
-            .map_err(|error| ActorError::Operation(format!("{error:#}")))?;
-        return Ok(ActorResult::CdnLease(Some(lease)));
-    }
-    let samples = fluxdown_engine::cdn::telemetry::take_all();
-    if samples.is_empty() {
-        return Ok(ActorResult::CdnLease(None));
-    }
-    let sample_values = samples
-        .iter()
-        .map(serde_json::to_value)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| ActorError::Operation(error.to_string()))?;
-    let lease = fluxdown_protocol::CdnReportLeaseDto {
-        batch_id: uuid::Uuid::new_v4().to_string(),
-        samples: sample_values,
-    };
-    let lease_json =
-        serde_json::to_string(&lease).map_err(|error| ActorError::Operation(error.to_string()))?;
-    let stored = match engine.db.lease_cdn_reports(&lease_json).await {
-        Ok(stored) => stored,
-        Err(error) => {
-            fluxdown_engine::cdn::telemetry::restore_front(samples);
-            return Err(ActorError::Operation(format!("{error:#}")));
-        }
-    };
-    let stored_lease = serde_json::from_str::<fluxdown_protocol::CdnReportLeaseDto>(&stored)
-        .map_err(|error| ActorError::Operation(format!("{error:#}")))?;
-    if stored_lease.batch_id != lease.batch_id {
-        fluxdown_engine::cdn::telemetry::restore_front(samples);
-    }
-    Ok(ActorResult::CdnLease(Some(stored_lease)))
-}
-
-async fn apply_cdn_config(
-    engine: &mut Engine,
-    values: BTreeMap<String, String>,
-) -> Result<(), ActorError> {
-    const ALLOWED: [&str; 3] = [
-        "cdn_resolver_endpoints",
-        "cdn_ecs_subnets",
-        "cdn_hints_base",
-    ];
-    if let Some(key) = values.keys().find(|key| !ALLOWED.contains(&key.as_str())) {
-        return Err(ActorError::InvalidArgument(format!(
-            "unsupported CDN config key: {key}"
-        )));
-    }
-    // 只写与当前值不同的键：未变化时不产生任何 DB 写（避免空闲周期 fsync 唤醒硬盘）。
-    let current = engine
-        .db
-        .get_all_config()
-        .await
-        .map_err(|error| ActorError::Operation(format!("{error:#}")))?;
-    let changed: BTreeMap<String, String> = values
-        .into_iter()
-        .filter(|(key, value)| current.get(key) != Some(value))
-        .collect();
-    if changed.is_empty() {
-        return Ok(());
-    }
-    let values = changed;
-    engine
-        .db
-        .set_config_batch_atomic(&values)
-        .await
-        .map_err(|error| ActorError::Operation(format!("{error:#}")))?;
-    if let Some(value) = values.get("cdn_resolver_endpoints") {
-        engine.manager.set_cdn_resolver_endpoints(value);
-    }
-    if let Some(value) = values.get("cdn_ecs_subnets") {
-        engine.manager.set_cdn_ecs_subnets(value);
-    }
-    if let Some(value) = values.get("cdn_hints_base") {
-        engine.manager.set_cdn_hints_base(value);
-    }
-    Ok(())
-}
-
 async fn patch_config(
     engine: &mut Engine,
     events: &crate::event_hub::DaemonEventHub,
@@ -3745,12 +3635,6 @@ async fn apply_live_config<'a>(
             .and_then(|value| value.parse::<i32>().ok())
     {
         engine.manager.set_auto_max_connections(value);
-    }
-    if keys.contains(&"cdn_crowd_enabled") {
-        engine.manager.set_cdn_crowd_enabled(
-            all.get("cdn_crowd_enabled")
-                .is_none_or(|value| matches!(value.as_str(), "true" | "1")),
-        );
     }
     if keys.contains(&"cdn_multi_enabled") {
         engine.manager.set_cdn_multi_enabled(

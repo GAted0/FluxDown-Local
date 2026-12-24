@@ -1,6 +1,6 @@
 # FluxDown-Local 进度（PROGRESS）
 
-- **当前分支**：以 `git rev-parse --abbrev-ref HEAD` 为准（P05 执行时为 `work/initial`；基线分支 `local`；本文件不记录会随提交变化的 SHA）。
+- **当前分支**：以 `git rev-parse --abbrev-ref HEAD` 为准（P06 执行时为 `work/initial`；基线分支 `local`；本文件不记录会随提交变化的 SHA）。
 - **基线**：见 `UPSTREAM.json`（`tag: v0.6.14`，`commit: 66fb030eeb7bc819a00c0f6ac1a049365d6f1e86`）。
 - **最近可核验的 Actions 证据**：提交 `3987015e9` 的 `Local Build` → `Resolve version and refs` job 失败（exit code 2）。**已确认**该提交的树中不包含 `scripts/local/**`（`git ls-tree -r --name-only HEAD` 无匹配），因此首个 `python3 scripts/local/record_refs.py` 无法打开文件（python 退出码 2）；已用补提交 `d1c4666ad` 补齐脚本。提交 `d1c4666ad` 的 `Local Check` → `static` 在 `check_build_scripts.py` 失败：旧正则把 `docker/server.Dockerfile` 末尾的本地 `HEALTHCHECK ... curl http://127.0.0.1:.../ping` 误判为 URL 下载；已改为仅拒绝非回环主机的 curl/wget URL，回环健康检查允许。提交 `3e8b01b4f` 的 `Local Check` → `rust-tests` → `Engine tests` 失败（`cargo test -p fluxdown_engine --lib` exit 101；日志只给到 cargo 摘要，具体失败测试名尚未提供）。上游 v0.6.14 `rust-test` 用 `cargo nextest` 跑 engine 单测（每个测试独立进程）；已将 `rust-tests` 全部改为 `cargo nextest run --locked --no-tests=pass --lib` 并安装 `taiki-e/install-action@nextest`（上游同款），避免 engine 全局状态单测在 `cargo test` 共享进程并行执行下互相污染。提交 `e2c579d33` 的 `Local Build` → `windows-portable` 在 `record_refs.py` 失败：Windows runner 的 Python 标准输出编码为 cp1252，`print(markdown)` 的中文表头触发 `UnicodeEncodeError`（exit code 1）；已在该脚本 main 开头将 stdout/stderr `reconfigure(encoding="utf-8", errors="replace")`。提交 `287a056ae` 的 `Local Build` → `windows-portable` 在 Windows 构建完成后的报告生成阶段失败：`_common.tool_versions()` 对 `npm`（Windows 上 `shutil.which` 返回 `npm.CMD`）直接 `subprocess.run(["npm", ...])` 抛 `FileNotFoundError`（exit code 1）；已改为使用 `shutil.which` 解析出的完整路径、捕获 `OSError` 并标记不可用、以 UTF-8 解码；`_common` 同时将 stdout/stderr 设为 UTF-8。Windows 构建与解压副本校验本身已通过（`fluxdown_nmh 0.6.14-local`）。修复后的 P03 验证仍**待 CI 验证**，未通过前不得标为成功。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
@@ -15,7 +15,7 @@
 | P03 | 完成（写入） | 补齐 P03 平台构建/打包脚本与验收：Windows x64 便携 ZIP、Docker 双架构（原生 runner 逐架构构建/加载/检查/`docker save`）、Chromium/Firefox 扩展 ZIP、完整源码包；更新 `verify_acceptance.py`、`platform_build.py`、`local-build.yml`、`check_workflows.py` 与维护文档。**全部待 CI 验证** |
 | P04 | 完成（本次写入） | 建立保留能力的固定夹具与可执行合同测试：aria2 HTTP/WS 夹具测试（`native/api/src/tests.rs`）、`scripts/local/contracts/` 静态合同与受控失败自检、`outbound_guard.py`、`localization/CONTRACTS.md`；Local Check 增加 `static` 合同检查与 `contract-tests`（engine 全测试目标 + NMH relay）；**不删除功能**，全部待 CI 验证 |
 | P05 | 完成（本次写入，待 CI 验证） | 删除 MCP Server/路由/协议字段/设置/UI/移动端/文案与推广元数据；补 P05 静态删除断言与有效凭据负向测试；Windows 本地版首次运行默认启用受认证管理 RPC（回环、生成并保存高强度密钥、保存失败拒绝控制）；更新合同与文档。**全部待 CI 验证** |
-| P06 | 未开始 | 等待用户下发阶段任务定义 |
+| P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 未开始 | 等待用户下发阶段任务定义 |
 | P08 | 未开始 | 等待用户下发阶段任务定义 |
 | P09 | 未开始 | 等待用户下发阶段任务定义 |
@@ -106,7 +106,26 @@
 ## 下一步
 
 1. 提交 P05 后由维护者运行 `Local Check`（`static` 的 `verify_contracts.py`/`--self-test`、`rust-tests`、`contract-tests`）与 `Local Build`（复用 `Local Check`），按对应 SHA 回填「最近可核验的 Actions 证据」。
-2. 先确认下列缺口（尤其 G2、G5、G7、G10）；再等用户下发 P06。
+2. 先确认下列缺口（尤其 G2、G7、G10、G11）；再等用户下发 P07。
+
+## P06 已改/删除文件（本次）
+
+### 删除
+- `native/agent/src/analytics.rs`、`native/agent/src/cdn_worker.rs`、`native/agent/src/bt_guard/{mod,daemon,evidence,keys,list,sync,tests}.rs`
+- `native/engine/src/cdn/{telemetry.rs,hints.rs}`
+
+### 修改
+- `native/agent/src/{lib,runtime,embedded,cloud/api}.rs`：移除统计 worker、CDN worker、BT 云上报 worker 的启动/关闭任务与 CloudApi 的 cdn/bt 上报方法；移除 `update.start(...)` 与 `start_silent_updates(...)` 后台启动，保留手动 updater 类型/界面供后续阶段处理。
+- `native/engine/src/{cdn/mod.rs,cdn/node_pool.rs,cdn/resolver.rs,cdn/hints.rs,download_manager.rs,db.rs,tracker_subscription.rs,ed2k/server_subscription.rs,lib.rs}`：移除 CDN hints/telemetry 采样与持久化待上报数据；删除 `cdn_crowd_enabled`、`cdn_pending_reports`、`cdn_report_lease`、`analytics_enabled` 与 BT 云/证据开关默认/读取；保留本地多 CDN 解析、健康度、断点调度与代理/TLS；官方 tracker/server.met/Kad nodes.dat 默认订阅改为空，并加入旧默认值迁移清理。
+- `native/daemon/src/{actor,service,runtime}.rs`、`native/protocol/src/{daemon,lib,method,daemon_config}.rs`：删除 CDN report/config RPC 与 `cdn_crowd_enabled` 配置字段。
+- 设置/Web：`crates/settings/src/sections/{general,download}.rs`、`web/src/pages/settings/sections/{general/GeneralSettings.tsx,download/DownloadSettings.tsx}`、`web/src/lib/rpc/protocol/{config,method}.ts` 移除统计/CDN 众包入口与相关 RPC 名称。
+- `scripts/local/contracts/{p06_outbound_contract.json,verify_contracts.py,outbound_baseline.json,test_evidence.json}`：新增 P06 静态外联断言与迁移测试登记；移除已删模块的旧锚点。
+- `localization/PROGRESS.md`（本文件）。
+
+### 已确认/未完成边界
+- 全新配置启动：移除 analytics/CDN/BT 云 worker 与 update 自动/静默启动后，无激活任务、无订阅时不主动触发这些后台外联；P06 静态合同断言禁止的源码标记不存在。
+- 保留：用户下载所需 DNS/代理/TLS/HTTP 重定向、本地多 CDN 解析与调度、本地 BT 防吸血、RSS/Webhook、用户自选 tracker/server.met/filter 订阅、本地回环及按需 LAN。
+- 缺口 G11：本机禁止运行，内网/外网实际连接尝试观察依赖 CI；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链更新器仍待后续阶段；`native/agent/src/update` 的手动检查路径与官方站点常量仍在（后台自动/静默启动已移除），`outbound_baseline` 仍保留该锚点。
 
 ## 缺口
 
@@ -122,6 +141,7 @@
 | G8 | baseline 运行时验证有限 | baseline 不在 CI 启动桌面/agent/daemon（原版可能主动联网、无桌面会话）；只做文件/PE/版本资源/`fluxdown_nmh --version` 检查 | 如需真实运行时验证，使用禁外网隔离环境；在报告中列明跳过项 |
 | G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态。`/mcp` 负向测试已由 P05 补齐 | 按 `CONTRACTS.md` §6 补强 |
 | G10 | P05 生成翻译与锁文件残留 | `website-v2/src/i18n/locales/*` 的 15 个非 en/zh 翻译 JSON、`assets/i18n` 的非 en/zh 语言与 `i18n/source-lock.json`/`i18n/website-lock.json` 仍保留旧 MCP 文案键（本机禁止运行 i18n 生成器；产品 UI 已无 MCP 开关/地址行，源码消息 en/zh 已清理） | 由维护者在可运行 i18n 工具的环境重生成翻译与锁文件，并补 `i18n` 相关 CI 检查 |
+| G11 | P06 剩余后台外联边界 | 本机无法运行实际网络尝试观测；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链及 update 手动检查仍待后续阶段；`native/agent/src/update` 官方端点仍在且 `outbound_baseline` 保留 update 锚点 | 由后续阶段删除并在 CI 用 outbound_guard/隔离网络验证；本阶段已移除 analytics/CDN/BT 云 worker、CDN 采样/待发数据与官方自动订阅默认值，并移除 update 自动/静默启动 |
 
 ## 待验证项（交 CI；当前均待 CI 验证）
 

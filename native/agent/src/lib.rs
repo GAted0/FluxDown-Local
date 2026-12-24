@@ -3,17 +3,14 @@
 //! 本 crate 承载账户、云同步、设备协同与 UI Gateway；下载执行和下载任务事实属于
 //! `fluxdown_daemon`。
 
-pub mod analytics;
 pub mod api_host;
 #[cfg(feature = "desktop")]
 mod app_icon;
 mod assistant;
 pub mod background_effects;
-pub mod bt_guard;
 mod bundle_watch;
 pub mod capture;
 mod category_dir;
-pub mod cdn_worker;
 #[cfg(feature = "desktop")]
 pub mod clipboard_watch;
 pub mod cloud;

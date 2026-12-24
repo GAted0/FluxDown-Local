@@ -182,11 +182,6 @@ fn system_section(ctx: &SectionContext, cx: &mut App) -> SettingsSection {
             Some("keepAwakeWhileDownloadingDesc"),
             ctx.pref_switch("download.keep_awake", false),
         ))
-        .row(ctx.item(
-            "analyticsEnabled",
-            Some("analyticsEnabledDesc"),
-            ctx.pref_switch("analytics_enabled", true),
-        ))
 }
 
 fn sidebar_section(ctx: &SectionContext) -> SettingsSection {

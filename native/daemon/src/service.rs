@@ -11,7 +11,7 @@ use fluxdown_engine::log_info;
 use fluxdown_protocol::method;
 use fluxdown_protocol::{
     ApplicationErrorCode, CREATE_TASKS_BATCH_ID_MAX_LEN, CREATE_TASKS_MAX_ITEMS,
-    CdnConfigApplyParams, CdnReportAckParams, CreateGroupRequest, CreateGroupResponse,
+    CreateGroupRequest, CreateGroupResponse,
     CreateQueueRequest, DaemonConfigPatch, DaemonCreateTaskParams, DaemonCreateTasksParams,
     DaemonCreateTasksResult, DaemonDeleteTasksParams, DaemonTaskIdsParams, MigrationAckParams,
     RpcErrorData, RpcErrorObject, RpcRequest, RpcResponse, SelectionResolutionDto, ServiceHello,
@@ -1962,38 +1962,6 @@ impl DaemonService {
                     Ok(_) => Err(internal_error("unexpected actor result".to_owned())),
                     Err(error) => Err(actor_error(error)),
                 }
-            }
-            method::DAEMON_CDN_REPORTS_PEEK => {
-                match self.actor.execute(ActorOperation::CdnReportsPeek).await {
-                    Ok(ActorResult::CdnLease(lease)) => to_value(lease),
-                    Ok(_) => Err(internal_error("unexpected actor result".to_owned())),
-                    Err(error) => Err(actor_error(error)),
-                }
-            }
-            method::DAEMON_CDN_REPORTS_ACK => {
-                let params = parse_params::<CdnReportAckParams>(params)?;
-                match self
-                    .actor
-                    .execute(ActorOperation::CdnReportsAck {
-                        batch_id: params.batch_id,
-                    })
-                    .await
-                {
-                    Ok(ActorResult::Boolean(true)) => Ok(json!({ "ok": true })),
-                    Ok(ActorResult::Boolean(false)) => Err(RpcErrorObject::application(
-                        "CDN report lease does not match",
-                        RpcErrorData::new(ApplicationErrorCode::Conflict, false),
-                    )),
-                    Ok(_) => Err(internal_error("unexpected actor result".to_owned())),
-                    Err(error) => Err(actor_error(error)),
-                }
-            }
-            method::DAEMON_CDN_CONFIG_APPLY => {
-                let params = parse_params::<CdnConfigApplyParams>(params)?;
-                self.execute_unit(ActorOperation::CdnConfigApply {
-                    values: params.values,
-                })
-                .await
             }
             method::DAEMON_EGRESS_PLAN => {
                 let params = parse_params::<fluxdown_protocol::EgressPlanParams>(params)?;

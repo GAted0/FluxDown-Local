@@ -341,10 +341,6 @@ async fn run_agent(
         network: crate::link::LinkNetworkOptions::from_env(),
     });
     let link_task = tokio::spawn(link.clone().run(cancel.clone()));
-    let analytics_task = tokio::spawn(
-        crate::analytics::AnalyticsWorker::new(shared_state.clone(), store.clone())
-            .run(cancel.clone()),
-    );
     let (api_config, api_switches, api_token) = {
         let mut state = shared_state.lock().await;
         // 局域网监听且 takeover 或 aria2 开启时，空 token 等于对同网段匿名开放：启动即补齐。
@@ -404,8 +400,6 @@ async fn run_agent(
         sync_task,
         remote_task,
         device_meta_task,
-        cdn_task,
-        bt_guard_task,
         notify_task,
     } = start_cloud_services(
         fluxcloud_base_url(
@@ -507,10 +501,6 @@ async fn run_agent(
             },
         },
     ));
-    update.start(cancel.clone(), true);
-    if server.is_none() {
-        update.start_silent_updates(shell.clone(), cancel.clone());
-    }
     let assistant = Arc::new(crate::assistant::AssistantService::new(
         cloud_api.clone(),
         events.clone(),
@@ -679,8 +669,6 @@ async fn run_agent(
     }
     for (task, handle) in [
         ("daemon event projection", event_task),
-        ("CDN", cdn_task),
-        ("BT guard", bt_guard_task),
         ("cloud notify", notify_task),
         ("offline downloads", offline_task),
         ("assistant", assistant_task),
@@ -690,7 +678,6 @@ async fn run_agent(
         ("device metadata", device_meta_task),
         ("background effects", effects_task),
         ("sound", sound_task),
-        ("analytics", analytics_task),
         ("power", power_task),
         ("game mode", game_mode_task),
         ("shell", shell_task),
@@ -950,8 +937,6 @@ pub(crate) struct CloudServices {
     pub(crate) sync_task: tokio::task::JoinHandle<()>,
     pub(crate) remote_task: tokio::task::JoinHandle<()>,
     pub(crate) device_meta_task: tokio::task::JoinHandle<()>,
-    pub(crate) cdn_task: tokio::task::JoinHandle<()>,
-    pub(crate) bt_guard_task: tokio::task::JoinHandle<()>,
     pub(crate) notify_task: tokio::task::JoinHandle<()>,
 }
 
@@ -1006,14 +991,6 @@ pub(crate) async fn start_cloud_services(
         ))
         .run(cancel.clone()),
     );
-    let cdn_task = tokio::spawn(
-        crate::cdn_worker::CdnWorker::new(api.clone(), daemon.as_ref().clone(), events.clone())
-            .run(cancel.clone()),
-    );
-    let bt_guard_task = tokio::spawn(
-        crate::bt_guard::BtGuardWorker::new(api.clone(), daemon, events.clone(), store.data_dir())
-            .run(cancel.clone()),
-    );
     Ok(CloudServices {
         auth,
         api,
@@ -1023,8 +1000,6 @@ pub(crate) async fn start_cloud_services(
         sync_task,
         remote_task,
         device_meta_task,
-        cdn_task,
-        bt_guard_task,
         notify_task,
     })
 }

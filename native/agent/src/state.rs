@@ -247,10 +247,6 @@ pub struct AgentState {
     pub offline_bindings: BTreeMap<String, OfflineBinding>,
     pub link_migration_revision: Option<u64>,
     pub gateway_migration_revision: Option<u64>,
-    pub analytics_install_reported: bool,
-    pub analytics_last_active_day: u64,
-    /// 匿名统计专用随机 ID；刻意与 FluxCloud `device_id` 分离，统计无法关联到账号 / 设备。
-    pub analytics_id: String,
     /// 调试构建下用户覆盖的 FluxCloud 地址；正式构建启动时忽略（锁定固定地址）。
     pub cloud_base_url_override: Option<String>,
     /// 云端推送的设备本地偏好（上报开关 / 隐私字段）；不进配置同步，换号不重置。

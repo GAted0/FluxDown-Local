@@ -24,10 +24,7 @@ use crate::logger::{log_error, log_info};
 ///
 /// - `upd.emule-security.org` —— eMule Security Team 官方列表，社区最常用。
 /// - `shortypower.org` —— 长期维护的备用列表，https。
-const DEFAULT_SERVER_MET_URLS: &[&str] = &[
-    "https://upd.emule-security.org/server.met",
-    "https://www.shortypower.org/server.met",
-];
+const DEFAULT_SERVER_MET_URLS: &[&str] = &[];
 
 /// 缓存超过此时长即重新拉取（24 小时）。
 pub const REFRESH_INTERVAL_SECS: i64 = 24 * 3600;

@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use fs2::FileExt;
 use sqlx::Any;
@@ -897,7 +896,6 @@ pub struct Db {
     pool: sqlx::AnyPool,
     backend: Backend,
     /// CDN 上传租约已知为空的内存缓存，空闲 peek 据此免读数据库。
-    cdn_lease_known_empty: Arc<AtomicBool>,
     activity_lock: Arc<tokio::sync::Mutex<()>>,
     /// 任务整表快照「读库 + 发出」与终态进度帧发出之间的顺序门，见
     /// [`Self::lock_event_order`]。
@@ -1541,7 +1539,6 @@ impl Db {
             backend,
             activity_lock: Arc::new(tokio::sync::Mutex::new(())),
             event_order_gate: Arc::new(tokio::sync::Mutex::new(())),
-            cdn_lease_known_empty: Arc::new(AtomicBool::new(false)),
             speed_history_live: Arc::default(),
         })
     }
@@ -4230,91 +4227,6 @@ impl Db {
         Ok(())
     }
 
-    /// 返回现有 CDN 上传租约，或原子写入新租约并清空旧 pending 快照。
-    pub async fn lease_cdn_reports(&self, lease_json: &str) -> Result<String, DbError> {
-        self.cdn_lease_known_empty.store(false, Ordering::Release);
-        let mut transaction = self.begin_write().await?;
-        let existing: Option<String> =
-            sqlx::query_scalar("SELECT value FROM config WHERE key = 'cdn_report_lease'")
-                .fetch_optional(&mut *transaction)
-                .await?;
-        if let Some(existing) = existing.filter(|value| !value.trim().is_empty()) {
-            transaction.rollback().await?;
-            return Ok(existing);
-        }
-        sqlx::query(
-            "INSERT INTO config (key, value) VALUES ('cdn_report_lease', $1)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        )
-        .bind(lease_json)
-        .execute(&mut *transaction)
-        .await?;
-        sqlx::query(
-            "INSERT INTO config (key, value) VALUES ('cdn_pending_reports', '')
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        )
-        .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
-        Ok(lease_json.to_owned())
-    }
-
-    /// 只在 batch ID 匹配当前租约时原子清空。
-    pub async fn ack_cdn_report_lease(&self, batch_id: &str) -> Result<bool, DbError> {
-        let mut transaction = self.pool.begin().await?;
-        let existing: Option<String> =
-            sqlx::query_scalar("SELECT value FROM config WHERE key = 'cdn_report_lease'")
-                .fetch_optional(&mut *transaction)
-                .await?;
-        let matches = existing
-            .as_deref()
-            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-            .and_then(|value| {
-                value
-                    .get("batchId")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_owned)
-            })
-            .is_some_and(|stored| stored == batch_id);
-        if !matches {
-            transaction.rollback().await?;
-            return Ok(false);
-        }
-        sqlx::query("UPDATE config SET value = '' WHERE key = 'cdn_report_lease'")
-            .execute(&mut *transaction)
-            .await?;
-        transaction.commit().await?;
-        self.cdn_lease_known_empty.store(true, Ordering::Release);
-        Ok(true)
-    }
-
-    /// 读取当前 CDN 上传租约；已知为空时直接返回 None，不触碰数据库。
-    pub async fn peek_cdn_report_lease(&self) -> Result<Option<String>, DbError> {
-        if self.cdn_lease_known_empty.load(Ordering::Acquire) {
-            return Ok(None);
-        }
-        let lease = self
-            .get_config("cdn_report_lease")
-            .await?
-            .filter(|value| !value.trim().is_empty());
-        if lease.is_none() {
-            self.cdn_lease_known_empty.store(true, Ordering::Release);
-        }
-        Ok(lease)
-    }
-
-    /// CDN 加速网络关闭：抹掉待上传样本与未确认租约（值已为空时不写）。
-    pub async fn discard_cdn_reports(&self) -> Result<(), DbError> {
-        sqlx::query(
-            "UPDATE config SET value = '' \
-             WHERE key IN ('cdn_pending_reports', 'cdn_report_lease') AND value <> ''",
-        )
-        .execute(&self.pool)
-        .await?;
-        self.cdn_lease_known_empty.store(true, Ordering::Release);
-        Ok(())
-    }
-
     /// Delete a config entry by key.
     pub async fn delete_config(&self, key: &str) -> Result<(), DbError> {
         sqlx::query("DELETE FROM config WHERE key = $1")
@@ -4464,7 +4376,6 @@ impl Db {
             // 大小/并发推导），1..=8 手动。
             ("cdn_multi_enabled", "0"),
             // CDN 加速网络（众包测速上报 + 云端推荐节点）：默认开，可在设置关闭。
-            ("cdn_crowd_enabled", "1"),
             ("cdn_max_nodes", "0"),
             ("multi_nic_enabled", "0"),
             ("max_concurrent_tasks", "5"),
@@ -4493,8 +4404,6 @@ impl Db {
             ("close_to_tray", "true"),
             ("auto_startup", "false"),
             ("auto_check_update", "true"),
-            // 匿名使用统计（每日活跃事件）；首装事件由 agent `analytics.rs` 一次性上报，不受此开关控制。
-            ("analytics_enabled", "true"),
             ("proxy_mode", "none"),
             ("proxy_type", "http"),
             ("proxy_host", ""),
@@ -4570,7 +4479,7 @@ impl Db {
             // （base64）+ 缓存里的节点数与更新时刻。
             (
                 "ed2k_nodes_dat_url",
-                "https://upd.emule-security.org/nodes.dat",
+                "",
             ),
             ("ed2k_nodes_dat_cache", ""),
             ("ed2k_nodes_dat_count", "0"),
@@ -4593,12 +4502,53 @@ impl Db {
             .await?;
         }
         transaction.commit().await?;
+        self.migrate_remove_telemetry_and_official_defaults()
+            .await?;
         self.migrate_idle_file_scan_default_off().await?;
         self.migrate_completed_at_backfill().await?;
         #[cfg(feature = "ed2k")]
         self.migrate_ed2k_server_sub_https().await?;
         #[cfg(feature = "ed2k")]
         self.backfill_ed2k_nodes_count().await?;
+        Ok(())
+    }
+
+    /// 旧版 telemetry/CDN/BT cloud 的待发数据与官方自动订阅只清理一次；
+    /// 用户自己填写的订阅 URL 不会被改动。
+    async fn migrate_remove_telemetry_and_official_defaults(&self) -> Result<(), DbError> {
+        for key in [
+            "cdn_pending_reports",
+            "cdn_report_lease",
+            "cdn_resolver_endpoints",
+            "cdn_ecs_subnets",
+            "cdn_hints_base",
+            "cdn_crowd_enabled",
+            "analytics_enabled",
+            "bt_guard_cloud_enabled",
+            "bt_guard_report_enabled",
+        ] {
+            self.delete_config(key).await?;
+        }
+        sqlx::query("DELETE FROM bt_guard_cloud_meta")
+            .execute(&self.pool)
+            .await?;
+        for (key, value) in [
+            (
+                "bt_tracker_sub_urls",
+                "https://trackerslist.com/best.txt\nhttps://ngosang.github.io/trackerslist/trackers_best.txt",
+            ),
+            (
+                "ed2k_server_sub_urls",
+                "https://upd.emule-security.org/server.met\nhttps://www.shortypower.org/server.met",
+            ),
+            ("ed2k_nodes_dat_url", "https://upd.emule-security.org/nodes.dat"),
+        ] {
+            sqlx::query("UPDATE config SET value = '' WHERE key = $1 AND value = $2")
+                .bind(key)
+                .bind(value)
+                .execute(&self.pool)
+                .await?;
+        }
         Ok(())
     }
 
@@ -11013,54 +10963,49 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cdn_lease_peek_and_ack_preserve_matching_batch() {
+    async fn migration_clears_legacy_telemetry_and_official_defaults() {
         let (db, dir) = open_test_db().await;
-        let first = r#"{"batchId":"batch-1","samples":[{"ok":true}]}"#;
-        let second = r#"{"batchId":"batch-2","samples":[{"ok":false}]}"#;
-        assert_eq!(
-            db.lease_cdn_reports(first).await.expect("first lease"),
-            first
-        );
-        assert_eq!(
-            db.lease_cdn_reports(second).await.expect("existing lease"),
-            first
-        );
-        assert!(!db.ack_cdn_report_lease("batch-2").await.expect("wrong ack"));
-        assert_eq!(
-            db.get_config("cdn_report_lease").await.expect("read"),
-            Some(first.to_owned())
-        );
-        assert!(
-            db.ack_cdn_report_lease("batch-1")
-                .await
-                .expect("matching ack")
-        );
-        assert_eq!(
-            db.get_config("cdn_report_lease").await.expect("read"),
-            Some(String::new())
-        );
-        close_test_db(&db, dir).await;
-    }
-
-    #[tokio::test]
-    async fn peek_cdn_lease_caches_empty_and_tracks_lease_changes() {
-        let (db, dir) = open_test_db().await;
-        assert_eq!(db.peek_cdn_report_lease().await.expect("peek"), None);
-        // 已缓存为空：即便绕过 Db API 直接写库，peek 也不再读库。
-        db.set_config("cdn_report_lease", "{\"batchId\":\"x\"}")
+        for (key, value) in [
+            ("cdn_pending_reports", r#"[{"ok":true}]"#),
+            ("cdn_report_lease", r#"{"batchId":"legacy"}"#),
+            ("analytics_enabled", "true"),
+            ("bt_guard_cloud_enabled", "true"),
+            ("bt_guard_report_enabled", "true"),
+            (
+                "bt_tracker_sub_urls",
+                "https://trackerslist.com/best.txt\nhttps://ngosang.github.io/trackerslist/trackers_best.txt",
+            ),
+            (
+                "ed2k_server_sub_urls",
+                "https://upd.emule-security.org/server.met\nhttps://www.shortypower.org/server.met",
+            ),
+            ("ed2k_nodes_dat_url", "https://upd.emule-security.org/nodes.dat"),
+        ] {
+            db.set_config(key, value).await.expect("seed legacy key");
+        }
+        sqlx::query(
+            "INSERT INTO bt_guard_cloud_meta (id, data) VALUES (1, 'legacy') \
+             ON CONFLICT (id) DO UPDATE SET data = excluded.data",
+        )
+        .execute(&db.pool)
+        .await
+        .expect("seed legacy cloud meta");
+        db.migrate_remove_telemetry_and_official_defaults()
             .await
-            .expect("raw write");
-        assert_eq!(db.peek_cdn_report_lease().await.expect("cached"), None);
-        // 经 lease API 写入后缓存失效。
-        db.set_config("cdn_report_lease", "").await.expect("reset");
-        let lease = r#"{"batchId":"b1","samples":[]}"#;
-        db.lease_cdn_reports(lease).await.expect("lease");
-        assert_eq!(
-            db.peek_cdn_report_lease().await.expect("peek"),
-            Some(lease.to_owned())
-        );
-        assert!(db.ack_cdn_report_lease("b1").await.expect("ack"));
-        assert_eq!(db.peek_cdn_report_lease().await.expect("peek"), None);
+            .expect("migration");
+        let config = db.get_all_config().await.expect("config");
+        for key in [
+            "cdn_pending_reports",
+            "cdn_report_lease",
+            "analytics_enabled",
+            "bt_guard_cloud_enabled",
+            "bt_guard_report_enabled",
+        ] {
+            assert!(!config.contains_key(key), "legacy key must be removed: {key}");
+        }
+        assert_eq!(config.get("bt_tracker_sub_urls").map(String::as_str), Some(""));
+        assert_eq!(config.get("ed2k_server_sub_urls").map(String::as_str), Some(""));
+        assert_eq!(config.get("ed2k_nodes_dat_url").map(String::as_str), Some(""));
         close_test_db(&db, dir).await;
     }
 

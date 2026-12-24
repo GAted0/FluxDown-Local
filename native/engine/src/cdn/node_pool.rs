@@ -35,7 +35,7 @@
 //! 聚合熔断（方案 §3.5）：任务内被踢钉定节点数 > 存活钉定节点数 → 判定该
 //! host 不适合聚合，写 [`super::health`] 熔断标记（24h），本任务退 SYS 继续。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
@@ -44,7 +44,6 @@ use std::time::{Duration, Instant};
 use reqwest::Client;
 use tokio_util::sync::CancellationToken;
 
-use super::telemetry::SampleRole;
 use crate::auto_proxy::{CandidateSource, RoutePath};
 use crate::db::Db;
 use crate::downloader::DownloadError;
@@ -115,8 +114,6 @@ struct NodeSlot {
     outstanding: u32,
     /// 候选来源标记（`resolver::CandidateSet::origins`；非钉定槽位为空串）。
     origin: String,
-    /// 钉定节点的 IP 来自云端推荐（hints）：遥测样本 `role = hint`。
-    hinted: bool,
     /// 本任务经该节点实际传输的字节数（租约结束时由 worker 回报，含失败/
     /// 被抢占的租约；喂 `kind="summary"` 事件与主导路径判定）。
     bytes_done: u64,
@@ -146,7 +143,6 @@ impl NodeSlot {
             kicked: false,
             outstanding: 0,
             origin: String::new(),
-            hinted: false,
             bytes_done: 0,
             link: None,
             window_conns: 0,
@@ -414,27 +410,7 @@ impl NodePool {
         bytes: u64,
         elapsed: Duration,
     ) {
-        let (Some(db), Some(peer)) = (self.sys_sample_db.get(), peer) else {
-            return;
-        };
-        if lease.node_id != 0
-            || lease.route != RoutePath::Direct
-            || lease.link.is_some()
-            || bytes < MIN_SAMPLE_BYTES
-            || elapsed.is_zero()
-        {
-            return;
-        }
-        let rate = bytes as f64 / elapsed.as_secs_f64();
-        super::telemetry::record_segment(
-            &peer.host,
-            peer.ip,
-            Some(rate as u64),
-            true,
-            "sys",
-            SampleRole::Sys,
-            db,
-        );
+        let _ = (lease, peer, bytes, elapsed);
     }
 
     /// SYS 槽位（node[0]）的任务 client：完成后内容审计等不属于任何分段租约的
@@ -449,8 +425,7 @@ impl NodePool {
 
     /// 多节点池：node[0] 恒为 SYS（`task_client`），`candidates` 每 IP 一个
     /// 懒建 pinned client 槽位。初始估计取持久化健康度（fresh）或冷启动
-    /// 中位初值。`origins` = 每 IP 的解析来源归因（缺失 → 空串）；`hinted` =
-    /// 来自云端推荐的候选（遥测 `role = hint`）；
+    /// 中位初值。`origins` = 每 IP 的解析来源归因（缺失 → 空串）；
     /// `task_id`/`sink` 供踢除/熔断 `TaskCdnEvent` 上报（sink=None 零事件）。
     #[allow(clippy::too_many_arguments)]
     pub fn multi(
@@ -458,7 +433,6 @@ impl NodePool {
         host: &str,
         candidates: Vec<IpAddr>,
         origins: HashMap<IpAddr, String>,
-        hinted: HashSet<IpAddr>,
         task_client: Client,
         db: Db,
         task_id: &str,
@@ -474,7 +448,6 @@ impl NodePool {
             let prior = super::health::lookup_ewma(host, ip);
             let mut slot = NodeSlot::new(Some(ip), RoutePath::Direct, None, prior);
             slot.origin = origins.get(&ip).cloned().unwrap_or_default();
-            slot.hinted = hinted.contains(&ip);
             slots.push(slot);
         }
         Self::build(host, Some(template), Some(db), task_id, sink, slots)
@@ -1047,16 +1020,6 @@ impl NodePool {
                         }
                         if let (Some(ip), Some(db)) = (slot.ip, self.db.as_ref()) {
                             super::health::record_ewma(&self.host, ip, slot.ewma_bps, db);
-                            // P2 遥测：段吞吐样本（仅钉定节点——SYS 无法归因 IP）。
-                            super::telemetry::record_segment(
-                                &self.host,
-                                ip,
-                                Some(rate as u64),
-                                true,
-                                &slot.origin,
-                                SampleRole::pinned(slot.hinted),
-                                db,
-                            );
                         }
                     }
                 }
@@ -1080,16 +1043,6 @@ impl NodePool {
                     if let (Some(ip), Some(db)) = (ip, self.db.as_ref()) {
                         // 跨任务健康度按降权后的 score 落盘（下个任务先验排序靠后）。
                         super::health::record_ewma(&self.host, ip, slot.score(), db);
-                        // P2 遥测：节点失败样本。
-                        super::telemetry::record_segment(
-                            &self.host,
-                            ip,
-                            None,
-                            false,
-                            &slot.origin,
-                            SampleRole::pinned(slot.hinted),
-                            db,
-                        );
                     }
                     if should_kick {
                         slot.kicked = true;

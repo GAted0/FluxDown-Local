@@ -250,9 +250,6 @@ pub const DAEMON_WEBHOOK_GET: &str = "daemon.webhook.get";
 pub const DAEMON_WEBHOOK_CLEAR_DELIVERIES: &str = "daemon.webhook.clearDeliveries";
 pub const DAEMON_WEBHOOK_SIMULATE: &str = "daemon.webhook.simulate";
 pub const DAEMON_WEBHOOK_TEST: &str = "daemon.webhook.test";
-pub const DAEMON_CDN_REPORTS_PEEK: &str = "daemon.cdnReports.peek";
-pub const DAEMON_CDN_REPORTS_ACK: &str = "daemon.cdnReports.ack";
-pub const DAEMON_CDN_CONFIG_APPLY: &str = "daemon.cdnConfig.apply";
 /// 宿主自身外网请求的统一出口方案（`EgressPlanParams` → `EgressPlanDto`）：与下载任务同一套全局
 /// 代理；`verifiedPayload` 为真时再按下载任务的 resolver 规则交给插件改写（如 GitHub 加速）。agent
 /// 的自更新、规则包下载经它与 daemon 内的组件 / 插件包下载走同一出口。慢方法：插件改写可能实测加速源。
@@ -744,9 +741,6 @@ pub const ALL_METHODS: &[&str] = &[
     DAEMON_WEBHOOK_CLEAR_DELIVERIES,
     DAEMON_WEBHOOK_SIMULATE,
     DAEMON_WEBHOOK_TEST,
-    DAEMON_CDN_REPORTS_PEEK,
-    DAEMON_CDN_REPORTS_ACK,
-    DAEMON_CDN_CONFIG_APPLY,
     DAEMON_EGRESS_PLAN,
     DAEMON_BT_GUARD_STATE,
     DAEMON_BT_GUARD_ENTRIES_LIST,

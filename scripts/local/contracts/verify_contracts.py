@@ -235,6 +235,30 @@ def check_outbound_baseline() -> int:
     return len(fixture["anchors"])
 
 
+def check_p06_outbound() -> int:
+    fixture = load_fixture("p06_outbound_contract.json")
+    for rel in fixture["removed_files"]:
+        if (ROOT / rel).exists():
+            fail(f"P06 outbound removal incomplete, file still exists: {rel}")
+    checked = 0
+    for item in fixture["forbidden_source"]:
+        text = read(item["file"])
+        for token in item["tokens"]:
+            if token in text:
+                fail(f"P06 outbound marker remains: {item['file']} :: {token}")
+            checked += 1
+    for item in fixture["required_tests"]:
+        text = read(item["file"])
+        if not re.search(rf"\bfn\s+{re.escape(item['function'])}\s*\(", text):
+            fail(f"missing P06 outbound test: {item['file']} :: {item['function']}")
+        checked += 1
+    print(
+        f"OK  P06 outbound: removed={len(fixture['removed_files'])} "
+        f"forbidden_tokens={checked} tests={len(fixture['required_tests'])}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -258,6 +282,7 @@ def main() -> int:
     check_aria2()
     check_rpc_surface()
     check_mcp_removed()
+    check_p06_outbound()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

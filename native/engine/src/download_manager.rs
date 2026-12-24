@@ -4633,9 +4633,6 @@ pub struct DownloadManager {
     /// 实验性）。任务级还需通过 §3.2 前置条件（https/无代理/Range 已验证/
     /// 域名未学习为单连接等）才会真正聚合。
     cdn_multi_enabled: bool,
-    /// CDN 加速网络（config `cdn_crowd_enabled`，默认开）：直连 HTTPS 任务的
-    /// 众包测速上报 + 云端推荐节点辅助聚合，见 [`crate::cdn::CdnTaskInput::crowd`]。
-    cdn_crowd_enabled: bool,
     /// 单任务最多钉定的 CDN 节点数（config `cdn_max_nodes`，0..=8；
     /// **0 = 自动**：按文件大小与并发连接数推导，默认值；SYS 兜底节点
     /// 不计入）。
@@ -4974,7 +4971,6 @@ impl DownloadManager {
             use_server_time: false,
             file_exists_behavior: FileExistsBehavior::Rename,
             cdn_multi_enabled: false,
-            cdn_crowd_enabled: true,
             multi_nic_enabled: false,
             cdn_max_nodes: 0, // 0 = 自动档
             queues: HashMap::new(),
@@ -6885,13 +6881,6 @@ impl DownloadManager {
         self.cdn_multi_enabled = v;
     }
 
-    /// Update the CDN acceleration network toggle (config `cdn_crowd_enabled`).
-    /// 关闭时同时清空待上传样本。
-    pub fn set_cdn_crowd_enabled(&mut self, v: bool) {
-        self.cdn_crowd_enabled = v;
-        crate::cdn::set_crowd_enabled(v, &self.db);
-    }
-
     /// Update the multi-NIC aggregation toggle (config `multi_nic_enabled`).
     pub fn set_multi_nic_enabled(&mut self, v: bool) {
         self.multi_nic_enabled = v;
@@ -6902,36 +6891,6 @@ impl DownloadManager {
     /// 越界配置。
     pub fn set_cdn_max_nodes(&mut self, v: i32) {
         self.cdn_max_nodes = v.clamp(0, crate::cdn::MAX_NODES_LIMIT as i32);
-    }
-
-    /// Update the cloud-issued DoH resolver endpoint list (config
-    /// `cdn_resolver_endpoints`，JSON 字符串数组)。校验与回退语义见
-    /// [`crate::cdn::resolver::set_dynamic_endpoints`]。
-    pub fn set_cdn_resolver_endpoints(&mut self, json: &str) {
-        crate::cdn::resolver::set_dynamic_endpoints(json);
-    }
-
-    /// Update the cloud hints base origin (config `cdn_hints_base`，空 =
-    /// 禁用；仅接受 https)。
-    pub fn set_cdn_hints_base(&mut self, base: &str) {
-        crate::cdn::hints::set_base(base);
-    }
-
-    /// Update the cloud-issued ECS probe subnets (config `cdn_ecs_subnets`，
-    /// JSON 字符串数组，IPv4 CIDR)。
-    pub fn set_cdn_ecs_subnets(&mut self, json: &str) {
-        crate::cdn::resolver::set_ecs_subnets(json);
-    }
-
-    /// agent `cdn_worker` 遥测上报完成（config `cdn_pending_reports` 写空）→ 清空引擎侧
-    /// 待上传样本缓冲。
-    pub fn clear_cdn_pending_reports(&mut self) {
-        crate::cdn::telemetry::clear();
-    }
-    /// 同步落盘遥测缓冲（agent `cdn_worker` 读 config 前经 daemon 调用，
-    /// 保证上报读到全部内存样本，见 telemetry::flush 文档）。
-    pub async fn flush_cdn_pending_reports(&self) {
-        crate::cdn::telemetry::flush(&self.db).await;
     }
 
     /// Update whether completed downloads adopt the server-provided
@@ -12249,7 +12208,6 @@ impl DownloadManager {
         let unproxied_tls = !ignore_tls_errors && task_proxy.mode == ProxyMode::None;
         crate::cdn::CdnTaskInput {
             enabled: self.cdn_multi_enabled && unproxied_tls,
-            crowd: self.cdn_crowd_enabled && unproxied_tls,
             max_nodes: self
                 .cdn_max_nodes
                 .clamp(0, crate::cdn::MAX_NODES_LIMIT as i32) as usize,

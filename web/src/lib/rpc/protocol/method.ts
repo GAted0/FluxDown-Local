@@ -169,9 +169,6 @@ export const METHOD = {
   DAEMON_WEBHOOK_SIMULATE: 'daemon.webhook.simulate',
   DAEMON_WEBHOOK_TEST: 'daemon.webhook.test',
   // 以下 agent 专用边界方法，Web 不使用：仅为与 ALL_METHODS 对齐而保留。
-  DAEMON_CDN_REPORTS_PEEK: 'daemon.cdnReports.peek',
-  DAEMON_CDN_REPORTS_ACK: 'daemon.cdnReports.ack',
-  DAEMON_CDN_CONFIG_APPLY: 'daemon.cdnConfig.apply',
   DAEMON_EGRESS_PLAN: 'daemon.egress.plan',
 
   DAEMON_BT_TRACKER_SUBSCRIPTION_REFRESH: 'daemon.bt.trackerSubscription.refresh',

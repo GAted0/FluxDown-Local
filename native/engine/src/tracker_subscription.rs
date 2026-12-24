@@ -24,10 +24,7 @@ use crate::logger::{log_error, log_info};
 /// - `ngosang.github.io` — ngosang/trackerslist (52.9k stars, updated daily,
 ///   ranked by latency) via GitHub Pages, which is more reachable than
 ///   `raw.githubusercontent.com`.
-const DEFAULT_SUBSCRIPTION_URLS: &[&str] = &[
-    "https://trackerslist.com/best.txt",
-    "https://ngosang.github.io/trackerslist/trackers_best.txt",
-];
+const DEFAULT_SUBSCRIPTION_URLS: &[&str] = &[];
 
 /// Re-fetch subscriptions when the cache is older than this (24 hours).
 pub const REFRESH_INTERVAL_SECS: i64 = 24 * 3600;
@@ -320,6 +317,7 @@ mod tests {
 
     #[test]
     fn default_urls_are_valid_https() {
+        assert!(default_subscription_urls().is_empty());
         for line in default_subscription_urls().lines() {
             let parsed: url::Url = match line.parse() {
                 Ok(u) => u,

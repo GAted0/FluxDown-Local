@@ -36,9 +36,6 @@ export function GeneralSettings() {
   const layout = useChromeLayout()
   return (
     <SettingsPage title={t('settingsCatGeneral')} description={t('settingsCatGeneralDesc')}>
-      <SettingsSection title={t('settingsGroupSystem')}>
-        <PrefSwitchRow prefKey="analytics_enabled" fallback titleKey="analyticsEnabled" descKey="analyticsEnabledDesc" />
-      </SettingsSection>
       <SettingsSection title={t('sidebarVisibility')} subtitle={t('sidebarVisibilityDesc')}>
         <PrefSwitchRow prefKey="ui.show_sidebar_status" fallback titleKey="showSidebarStatus" descKey="showSidebarStatusDesc" />
         <PrefSwitchRow prefKey="ui.show_sidebar_queues" fallback titleKey="showSidebarQueues" descKey="showSidebarQueuesDesc" />
