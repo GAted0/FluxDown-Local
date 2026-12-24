@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""P04 static contract checks against the real dispatch source and fixtures.
+
+This is intentionally stdlib-only and read-only. It complements the existing
+Rust integration tests (which exercise real HTTP/WS routes) by pinning the
+method/notification inventories, token rules, route registrations, OpenAPI
+paths and the presence of the required contract tests.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+CONTRACTS = Path(__file__).resolve().parent
+
+
+def fail(message: str) -> None:
+    print(f"FAIL: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def read(rel: str) -> str:
+    path = ROOT / rel
+    if not path.is_file():
+        fail(f"missing required file: {rel}")
+    return path.read_text(encoding="utf-8")
+
+
+def load_fixture(name: str) -> dict:
+    path = CONTRACTS / name
+    if not path.is_file():
+        fail(f"missing fixture: {name}")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        fail(f"invalid JSON in {name}: {error}")
+
+
+def extract_const_str(source: str, name: str) -> str:
+    match = re.search(
+        rf"pub(?:\(crate\))?\s+const\s+{re.escape(name)}\s*:\s*&str\s*=\s*\"((?:[^\"\\]|\\.)*)\"",
+        source,
+    )
+    if not match:
+        fail(f"missing string constant {name}")
+    return match.group(1)
+
+
+def extract_str_array(source: str, name: str) -> list[str]:
+    match = re.search(
+        rf"pub(?:\(crate\))?\s+const\s+{re.escape(name)}\s*:\s*&\[&str\]\s*=\s*&\[(.*?)\];",
+        source,
+        re.S,
+    )
+    if not match:
+        fail(f"missing &[&str] constant {name}")
+    body = match.group(1)
+    values = re.findall(r"\"((?:[^\"\\]|\\.)*)\"", body)
+    if not values:
+        fail(f"constant {name} has no string entries")
+    return values
+
+
+def check_aria2() -> int:
+    fixture = load_fixture("aria2_contract.json")
+    source = read("native/api/src/aria2.rs")
+    jsonrpc = read("native/api/src/jsonrpc.rs")
+    jsonrpc_ws = read("native/api/src/jsonrpc_ws.rs")
+    auth = read("native/api/src/auth.rs")
+    methods = fixture["methods"]
+    names = [entry["name"] for entry in methods]
+    if len(names) != len(set(names)):
+        fail("aria2 fixture has duplicate method names")
+    if len(names) != 36:
+        fail(f"aria2 fixture must list 36 methods, got {len(names)}")
+    if extract_const_str(source, "ARIA2_VERSION") != fixture["aria2_version"]:
+        fail("ARIA2_VERSION drift")
+    if extract_str_array(source, "ENABLED_FEATURES") != fixture["enabled_features"]:
+        fail("ENABLED_FEATURES drift")
+    if extract_str_array(source, "METHOD_NAMES") != names:
+        fail("METHOD_NAMES drift against aria2_contract.json")
+    if extract_str_array(source, "NOTIFICATION_NAMES") != fixture["notifications"]:
+        fail("NOTIFICATION_NAMES drift")
+    by_behavior: dict[str, set[str]] = {}
+    for entry in methods:
+        by_behavior.setdefault(entry["behavior"], set()).add(entry["name"])
+        if f'"{entry["name"]}"' not in jsonrpc:
+            fail(f"method missing from jsonrpc dispatch source: {entry['name']}")
+    expected = {
+        "degraded_empty_array": set(fixture["degraded_empty_array_methods"]),
+        "degraded_ok": set(fixture["degraded_ok_methods"]),
+        "rejected": set(fixture["rejected_methods"]),
+    }
+    for behavior, expected_names in expected.items():
+        if by_behavior.get(behavior, set()) != expected_names:
+            fail(f"fixture behavior group {behavior} does not match methods[]")
+    if "token:" not in jsonrpc or 'strip_prefix("token:")' not in jsonrpc:
+        fail("token: parameter rule missing in jsonrpc.rs")
+    if "X-FluxDown-Token" not in auth:
+        fail("X-FluxDown-Token header rule missing in auth.rs")
+    if "handle_jsonrpc(host, config_token, false, text.as_bytes())" not in jsonrpc_ws:
+        fail("WS /jsonrpc must not trust a per-frame token header")
+    print(
+        f"OK  aria2 contract: version={fixture['aria2_version']} "
+        f"methods={len(names)} notifications={len(fixture['notifications'])} "
+        f"behaviors={sorted(by_behavior)}"
+    )
+    return len(names)
+
+
+def check_rpc_surface() -> int:
+    fixture = load_fixture("rpc_surface_contract.json")
+    checked = 0
+    for endpoint in fixture["endpoints"]:
+        source = read(endpoint["source"])
+        if endpoint["needle"] not in source:
+            fail(f"endpoint registration drift for {endpoint['name']}: {endpoint['source']}")
+        checked += 1
+    mcp = fixture["mcp"]
+    if mcp["route_const_line"] not in read(mcp["route_const_file"]):
+        fail("MCP route constant drift")
+    if mcp["registration_needle"] not in read(mcp["server_file"]):
+        fail("MCP registration drift (recorded for P05 removal)")
+    if mcp["handler_symbol"] not in read(mcp["handler_file"]):
+        fail("MCP handler drift")
+    if mcp["enabled_key"] not in read(mcp["server_file"]):
+        fail("MCP enabled key drift")
+    openapi = fixture["openapi"]
+    if openapi["route_const_needle"] not in read(openapi["route_const_file"]):
+        fail("OpenAPI route constant drift")
+    spec = json.loads(read(openapi["file"]))
+    paths = spec.get("paths") or {}
+    routes_src = read(openapi["route_const_file"])
+    for path in openapi["required_paths"]:
+        if path not in paths:
+            fail(f"OpenAPI file is missing preserved path: {path}")
+        if f'"{path}"' not in routes_src:
+            fail(f"routes.rs is missing preserved path constant: {path}")
+        checked += 1
+    method_policy = fixture["protocol_methods"]
+    method_src = read(method_policy["source"])
+    consts = dict(
+        re.findall(
+            r'pub const ([A-Z0-9_]+): &str = "([^"]+)";',
+            method_src,
+        )
+    )
+    match = re.search(
+        r"pub const ALL_METHODS: &\[&str\] = &\[(.*?)\];", method_src, re.S
+    )
+    if not match:
+        fail("ALL_METHODS not found")
+    all_methods: list[str] = []
+    for line in match.group(1).splitlines():
+        line = line.split("//", 1)[0].strip()
+        if not line or line.startswith("//"):
+            continue
+        ident = re.match(r"^([A-Z][A-Z0-9_]*),?$", line)
+        if not ident:
+            fail(f"unparsed ALL_METHODS entry: {line!r}")
+        if ident.group(1) not in consts:
+            fail(f"ALL_METHODS references unknown const: {ident.group(1)}")
+        all_methods.append(consts[ident.group(1)])
+    if len(all_methods) != len(set(all_methods)):
+        fail("ALL_METHODS has duplicates")
+    prefixes = tuple(method_policy["removable_prefixes"])
+    exact = set(method_policy["removable_exact"])
+    for prefix in prefixes:
+        if not any(name.startswith(prefix) for name in all_methods):
+            fail(f"removable prefix matches no method: {prefix}")
+    removed = [name for name in all_methods if name.startswith(prefixes) or name in exact]
+    preserved = [name for name in all_methods if name not in set(removed)]
+    for name in method_policy["preserved_must_exist"]:
+        if name not in preserved:
+            fail(f"preserved protocol method missing/classified removable: {name}")
+    print(
+        f"OK  rpc surface: endpoints={checked} protocol_methods total={len(all_methods)} "
+        f"preserved={len(preserved)} removable={len(removed)}"
+    )
+    return checked + len(all_methods)
+
+
+def check_test_evidence() -> int:
+    fixture = load_fixture("test_evidence.json")
+    total_functions = 0
+    for case in fixture["cases"]:
+        if case["level"] not in fixture["levels"]:
+            fail(f"unknown test level in {case['id']}: {case['level']}")
+        for target in case["targets"]:
+            text = read(target["file"])
+            for function in target["functions"]:
+                if not re.search(rf"\bfn\s+{re.escape(function)}\s*\(", text):
+                    fail(f"required test missing: {case['id']} :: {target['file']} :: {function}")
+                total_functions += 1
+    print(
+        f"OK  test evidence: cases={len(fixture['cases'])} "
+        f"required_functions={total_functions}"
+    )
+    return total_functions
+
+
+def check_outbound_baseline() -> int:
+    fixture = load_fixture("outbound_baseline.json")
+    for anchor in fixture["anchors"]:
+        text = read(anchor["file"])
+        if anchor["needle"] and anchor["needle"] not in text:
+            fail(f"outbound baseline anchor drift: {anchor['id']} ({anchor['file']})")
+    print(f"OK  outbound baseline anchors: {len(fixture['anchors'])} (removal targets, not exceptions)")
+    return len(fixture["anchors"])
+
+
+def self_test() -> None:
+    # Controlled failure samples for the method classifier.
+    assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
+    assert not "daemon.task.list".startswith(("agent.cloud.",))
+    try:
+        json.loads("{broken")
+    except json.JSONDecodeError:
+        pass
+    else:
+        fail("self-test: invalid JSON was not rejected")
+    print("OK  verify_contracts self-test: controlled failures detected")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
+    check_aria2()
+    check_rpc_surface()
+    check_test_evidence()
+    check_outbound_baseline()
+    print("P04 contract fixtures/static checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

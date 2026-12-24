@@ -46,9 +46,10 @@
 
 | Job | Runner | 超时 | 内容 |
 |---|---|---|---|
-| `static` | ubuntu-latest | 20m | `check_workflows.py`、`check_build_scripts.py`、`check_locks.py`、`check_local_rules.py`、`version.py --mode full`、`cargo fmt --all --check` |
+| `static` | ubuntu-latest | 20m | `check_workflows.py`、`check_build_scripts.py`、`check_locks.py`、`check_local_rules.py`、**P04 `contracts/verify_contracts.py`（含 `--self-test`）与 `contracts/outbound_guard.py --self-test`**、`version.py --mode full`、`cargo fmt --all --check` |
 | `rust-core` | ubuntu-latest | 45m | `cargo metadata --locked --no-deps`；核心 crates 编译检查；engine feature 组合；`fluxdown_mobile --lib` |
 | `rust-tests` | ubuntu-latest | 90m | `cargo nextest run --locked --no-tests=pass --lib`（`taiki-e/install-action@nextest`，与上游 `rust-test` 同款；每个测试独立进程）：api、protocol、logfile、link、engine、daemon、agent |
+| `contract-tests` | ubuntu-22.04 | 120m | 安装上游 `rust-test` 的 Linux 系统依赖；`cargo nextest run --locked --no-tests=pass -p fluxdown_engine`（全部测试目标，含本地 loopback 协议/下载夹具）与 `-p fluxdown_nmh`（Native Messaging relay） |
 | `gpui-check` | ubuntu-22.04 | 60m | 安装 GPUI Linux 依赖后：`cargo check --locked -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh --features fluxdown_agent/desktop --bins` |
 | `web` | ubuntu-latest | 25m | `web/`：`bun install --frozen-lockfile && bun run lint && bun run test && bun run build`；lockfile 未改动 |
 | `extension` | ubuntu-latest | 30m | `fluxDown/`：`npm ci`、`bun test`、`npm run typecheck`、`npm run build`、`npm run build:firefox`；`bun test scripts/sniff-rules`；lockfile 未改动 |

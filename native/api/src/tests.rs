@@ -2461,3 +2461,114 @@ async fn openapi_spec_404_when_management_disabled() {
         .await;
     assert_eq!(resp.status, 404);
 }
+
+// ---------------------------------------------------------------------------
+// P04 localization contract fixture: stable HTTP + WS /jsonrpc fields
+// ---------------------------------------------------------------------------
+
+/// Fixed fixture (no random id/time/port) for the upstream aria2 compatibility
+/// surface. Proves HTTP and WebSocket /jsonrpc return the same stable fields and
+/// that the token/unsupported errors stay byte-for-byte compatible.
+#[rustfmt::skip]
+#[tokio::test]
+async fn localization_aria2_http_ws_fixture_contract() {
+    const FIXTURE: &str = include_str!("../../../scripts/local/contracts/aria2_contract.json");
+    let fixture: Value = serde_json::from_str(FIXTURE).expect("fixture JSON");
+    let server = TestServer::start(MockHost::new(), |c| c.token.set("S")).await;
+
+    let version_request = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "aria2.getVersion", "params": ["token:S"]
+    });
+    let resp = server
+        .send(&request(
+            "POST",
+            routes::JSONRPC,
+            &[("Content-Type", "application/json")],
+            &version_request.to_string(),
+        ))
+        .await;
+    assert_eq!(resp.status, 200);
+    let got = resp.json();
+    assert_eq!(got["jsonrpc"], "2.0");
+    assert_eq!(got["id"], 1);
+    assert_eq!(got["result"]["version"], fixture["aria2_version"]);
+    assert_eq!(got["result"]["enabledFeatures"], fixture["enabled_features"]);
+
+    let methods_request = json!({
+        "jsonrpc": "2.0", "id": 2, "method": "system.listMethods", "params": []
+    });
+    let resp = server
+        .send(&request(
+            "POST",
+            routes::JSONRPC,
+            &[],
+            &methods_request.to_string(),
+        ))
+        .await;
+    let expected_methods: Vec<Value> = fixture["methods"]
+        .as_array()
+        .expect("methods must be an array")
+        .iter()
+        .map(|method| method["name"].clone())
+        .collect();
+    assert_eq!(resp.json()["result"], Value::Array(expected_methods));
+
+    let notifications_request = json!({
+        "jsonrpc": "2.0", "id": 3, "method": "system.listNotifications", "params": []
+    });
+    let resp = server
+        .send(&request(
+            "POST",
+            routes::JSONRPC,
+            &[],
+            &notifications_request.to_string(),
+        ))
+        .await;
+    assert_eq!(resp.json()["result"], fixture["notifications"]);
+
+    let wrong_token = json!({
+        "jsonrpc": "2.0", "id": 4, "method": "aria2.getVersion", "params": ["token:WRONG"]
+    });
+    let resp = server
+        .send(&request(
+            "POST",
+            routes::JSONRPC,
+            &[],
+            &wrong_token.to_string(),
+        ))
+        .await;
+    let unauthorized = &fixture["token_rules"]["unauthorized"];
+    assert_eq!(resp.json()["error"]["code"], unauthorized["code"]);
+    assert_eq!(resp.json()["error"]["message"], unauthorized["message"]);
+
+    let unsupported_method = fixture["unsupported_example"]["method"]
+        .as_str()
+        .expect("unsupported method name");
+    let unsupported_request = json!({
+        "jsonrpc": "2.0", "id": 5, "method": unsupported_method, "params": ["token:S"]
+    });
+    let resp = server
+        .send(&request(
+            "POST",
+            routes::JSONRPC,
+            &[],
+            &unsupported_request.to_string(),
+        ))
+        .await;
+    let got = resp.json();
+    assert_eq!(got["error"]["code"], 1);
+    assert_eq!(got["error"]["message"], fixture["unsupported_example"]["message"]);
+
+    // WS /jsonrpc uses only params[0]="token:..." and yields the same stable result.
+    let mut ws = server.ws_connect().await;
+    let ws_request = json!({
+        "jsonrpc": "2.0", "id": 6, "method": "aria2.getVersion", "params": ["token:S"]
+    });
+    ws.send(WsMessage::text(ws_request.to_string()))
+        .await
+        .unwrap();
+    let ws_resp = ws_recv_json(&mut ws).await;
+    assert_eq!(ws_resp["id"], 6);
+    assert_eq!(ws_resp["result"]["version"], fixture["aria2_version"]);
+    assert_eq!(ws_resp["result"]["enabledFeatures"], fixture["enabled_features"]);
+}

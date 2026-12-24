@@ -22,6 +22,7 @@ REQUIRED_DOCS = [
     "localization/PROGRESS.md",
     "localization/UPDATE.md",
     "localization/CI.md",
+    "localization/CONTRACTS.md",
 ]
 REQUIRED_BUILD_FILES = [
     "scripts/local/platform/_common.py",
@@ -31,6 +32,8 @@ REQUIRED_BUILD_FILES = [
     "scripts/local/platform/make_source_bundle.py",
     "scripts/local/verify_acceptance.py",
     "scripts/local/platform_build.py",
+    "scripts/local/contracts/verify_contracts.py",
+    "scripts/local/contracts/outbound_guard.py",
 ]
 ALLOWED_WORKFLOWS = {"local-check.yml", "local-build.yml", "local-maint.yml"}
 EXPECTED_PROTOCOL_VERSION = 36

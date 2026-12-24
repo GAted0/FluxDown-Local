@@ -1,0 +1,119 @@
+{
+  "endpoints": [
+    {
+      "name": "jsonrpc-http",
+      "path": "/jsonrpc",
+      "transport": "http-post-json",
+      "source": "native/api/src/server.rs",
+      "needle": "router.route(routes::JSONRPC, post(jsonrpc).get(jsonrpc_ws))"
+    },
+    {
+      "name": "jsonrpc-ws",
+      "path": "/jsonrpc",
+      "transport": "websocket-jsonrpc",
+      "source": "native/api/src/server.rs",
+      "needle": "post(jsonrpc).get(jsonrpc_ws)"
+    },
+    {
+      "name": "agent-gateway",
+      "path": "/rpc",
+      "transport": "websocket",
+      "source": "native/agent/src/gateway.rs",
+      "needle": ".route(\"/rpc\", get(rpc_upgrade))",
+      "handshake": "system.hello",
+      "note": "Agent UI Gateway only; not /jsonrpc; single RpcRequest frame"
+    },
+    {
+      "name": "daemon-control-plane",
+      "path": "/rpc",
+      "transport": "websocket",
+      "source": "native/daemon/src/http.rs",
+      "needle": ".route(\"/rpc\", get(rpc_upgrade))",
+      "handshake": "system.auth.challenge / system.auth.prove",
+      "note": "Daemon control plane only; mutual challenge/prove before other methods"
+    }
+  ],
+  "distinct_planes": {
+    "jsonrpc_path": "/jsonrpc",
+    "agent_gateway_path": "/rpc",
+    "daemon_rpc_path": "/rpc",
+    "rule": "/rpc and /jsonrpc are not interchangeable"
+  },
+  "mcp": {
+    "status": "present-in-baseline-recorded-for-P05-removal",
+    "path": "/mcp",
+    "route_const": "MCP",
+    "route_const_file": "native/api/src/routes.rs",
+    "route_const_line": "pub const MCP: &str = \"/mcp\";",
+    "server_file": "native/api/src/server.rs",
+    "registration_needle": "router.route(routes::MCP, post(mcp))",
+    "handler_file": "native/api/src/mcp.rs",
+    "handler_symbol": "pub(crate) async fn handle_mcp",
+    "enabled_key": "local_server_mcp_enabled",
+    "p05_negative_test": "not-yet-implemented"
+  },
+  "openapi": {
+    "route": "/api/v1/openapi.json",
+    "route_const_file": "native/api/src/routes.rs",
+    "route_const_needle": "pub const API_OPENAPI: &str = \"/api/v1/openapi.json\";",
+    "file": "website-v2/public/openapi.json",
+    "required_paths": [
+      "/api/v1/info",
+      "/api/v1/tasks",
+      "/api/v1/tasks/{id}",
+      "/api/v1/queues",
+      "/api/v1/rss",
+      "/api/v1/site-auth",
+      "/api/v1/groups",
+      "/api/v1/resolve/preview",
+      "/api/v1/link/info",
+      "/api/v1/link/tasks",
+      "/api/v1/bt/guard/state"
+    ]
+  },
+  "protocol_methods": {
+    "source": "native/protocol/src/method.rs",
+    "all_methods_symbol": "ALL_METHODS",
+    "removable_prefixes": [
+      "agent.assistant.",
+      "agent.auth.",
+      "agent.profile.",
+      "agent.sync.",
+      "agent.cloud.",
+      "agent.cloudNotify.",
+      "agent.cloudTheme.",
+      "agent.device.",
+      "agent.offline.",
+      "agent.remote.",
+      "agent.order.",
+      "agent.plan.",
+      "agent.referral.",
+      "agent.update.",
+      "agent.privatePlugin.",
+      "agent.plugin.",
+      "agent.pluginFavorite.",
+      "daemon.plugin.",
+      "daemon.cdnReports.",
+      "daemon.bt.guard.cloud.",
+      "daemon.bt.guard.evidence."
+    ],
+    "removable_exact": [
+      "daemon.cdnConfig.apply"
+    ],
+    "preserved_must_exist": [
+      "system.hello",
+      "system.snapshot",
+      "system.taskPage",
+      "daemon.task.list",
+      "daemon.task.create",
+      "daemon.queue.list",
+      "daemon.config.get",
+      "daemon.rss.listSources",
+      "daemon.link.probe",
+      "daemon.webhook.test",
+      "daemon.component.install",
+      "daemon.bt.guard.state",
+      "agent.link.approve"
+    ]
+  }
+}

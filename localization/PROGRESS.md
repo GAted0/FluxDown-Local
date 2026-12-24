@@ -1,9 +1,9 @@
 # FluxDown-Local 进度（PROGRESS）
 
-- **当前分支**：`local`（HEAD 请以 `git rev-parse HEAD` 为准；本文件不记录会随提交变化的 SHA）。
+- **当前分支**：以 `git rev-parse --abbrev-ref HEAD` 为准（P04 执行时为 `work/initial`；基线分支 `local`；本文件不记录会随提交变化的 SHA）。
 - **基线**：见 `UPSTREAM.json`（`tag: v0.6.14`，`commit: 66fb030eeb7bc819a00c0f6ac1a049365d6f1e86`）。
 - **最近可核验的 Actions 证据**：提交 `3987015e9` 的 `Local Build` → `Resolve version and refs` job 失败（exit code 2）。**已确认**该提交的树中不包含 `scripts/local/**`（`git ls-tree -r --name-only HEAD` 无匹配），因此首个 `python3 scripts/local/record_refs.py` 无法打开文件（python 退出码 2）；已用补提交 `d1c4666ad` 补齐脚本。提交 `d1c4666ad` 的 `Local Check` → `static` 在 `check_build_scripts.py` 失败：旧正则把 `docker/server.Dockerfile` 末尾的本地 `HEALTHCHECK ... curl http://127.0.0.1:.../ping` 误判为 URL 下载；已改为仅拒绝非回环主机的 curl/wget URL，回环健康检查允许。提交 `3e8b01b4f` 的 `Local Check` → `rust-tests` → `Engine tests` 失败（`cargo test -p fluxdown_engine --lib` exit 101；日志只给到 cargo 摘要，具体失败测试名尚未提供）。上游 v0.6.14 `rust-test` 用 `cargo nextest` 跑 engine 单测（每个测试独立进程）；已将 `rust-tests` 全部改为 `cargo nextest run --locked --no-tests=pass --lib` 并安装 `taiki-e/install-action@nextest`（上游同款），避免 engine 全局状态单测在 `cargo test` 共享进程并行执行下互相污染。提交 `e2c579d33` 的 `Local Build` → `windows-portable` 在 `record_refs.py` 失败：Windows runner 的 Python 标准输出编码为 cp1252，`print(markdown)` 的中文表头触发 `UnicodeEncodeError`（exit code 1）；已在该脚本 main 开头将 stdout/stderr `reconfigure(encoding="utf-8", errors="replace")`。提交 `287a056ae` 的 `Local Build` → `windows-portable` 在 Windows 构建完成后的报告生成阶段失败：`_common.tool_versions()` 对 `npm`（Windows 上 `shutil.which` 返回 `npm.CMD`）直接 `subprocess.run(["npm", ...])` 抛 `FileNotFoundError`（exit code 1）；已改为使用 `shutil.which` 解析出的完整路径、捕获 `OSError` 并标记不可用、以 UTF-8 解码；`_common` 同时将 stdout/stderr 设为 UTF-8。Windows 构建与解压副本校验本身已通过（`fluxdown_nmh 0.6.14-local`）。修复后的 P03 验证仍**待 CI 验证**，未通过前不得标为成功。
-- **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md`。
+- **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## 阶段表（P00–P11）
 
@@ -12,8 +12,8 @@
 | P00 | 完成（只读） | 核对分支/状态/HEAD 与基准 tag；完成五项只读审计；未改动文件 |
 | P01 | 完成（写入） | 建立 `localization/` 维护资料（POLICY、UPSTREAM、BASELINE、WINDOWS-FILES、PROGRESS、UPDATE） |
 | P02 | 完成（写入） | 删除 `.github/workflows/` 下 13 个上游工作流；新增 `local-check.yml`、`local-build.yml`、`local-maint.yml` 与 `scripts/local/` 基础脚本；新增 `localization/CI.md` |
-| P03 | 完成（本次写入） | 补齐 P03 平台构建/打包脚本与验收：Windows x64 便携 ZIP、Docker 双架构（原生 runner 逐架构构建/加载/检查/`docker save`）、Chromium/Firefox 扩展 ZIP、完整源码包；更新 `verify_acceptance.py`、`platform_build.py`、`local-build.yml`、`check_workflows.py` 与维护文档。**全部待 CI 验证** |
-| P04 | 未开始 | 等待用户下发阶段任务定义 |
+| P03 | 完成（写入） | 补齐 P03 平台构建/打包脚本与验收：Windows x64 便携 ZIP、Docker 双架构（原生 runner 逐架构构建/加载/检查/`docker save`）、Chromium/Firefox 扩展 ZIP、完整源码包；更新 `verify_acceptance.py`、`platform_build.py`、`local-build.yml`、`check_workflows.py` 与维护文档。**全部待 CI 验证** |
+| P04 | 完成（本次写入） | 建立保留能力的固定夹具与可执行合同测试：aria2 HTTP/WS 夹具测试（`native/api/src/tests.rs`）、`scripts/local/contracts/` 静态合同与受控失败自检、`outbound_guard.py`、`localization/CONTRACTS.md`；Local Check 增加 `static` 合同检查与 `contract-tests`（engine 全测试目标 + NMH relay）；**不删除功能**，全部待 CI 验证 |
 | P05 | 未开始 | 等待用户下发阶段任务定义 |
 | P06 | 未开始 | 等待用户下发阶段任务定义 |
 | P07 | 未开始 | 等待用户下发阶段任务定义 |
@@ -51,10 +51,38 @@
 - 源码：`FluxDown-<program_version>-source.zip` 由 `git archive HEAD` 生成，只含已跟踪文件与构建脚本；检查无子模块/LFS；排除 target/node_modules/portable_data/.git/DB。
 - 每包均带 `SHA256SUMS.txt`、`BUILD-REPORT.md`（版本/上游 tag/commit/源码提交/工具版本/运行批次/未签名）、`TEST-SUMMARY.txt`、`THIRD-PARTY-NOTICES.md`；保留 14 天；失败运行不得当发布版本。
 
+## P04 已改/新增文件（本次，未删除任何功能）
+
+### 新增
+- `scripts/local/contracts/aria2_contract.json`（36 方法/6 通知/版本/enabledFeatures/token/错误与分类的固定夹具）
+- `scripts/local/contracts/rpc_surface_contract.json`（`/jsonrpc`、Agent `/rpc`、Daemon `/rpc`、REST/OpenAPI、`/mcp` 原版注册、协议方法保留/允许删除分类规则）
+- `scripts/local/contracts/test_evidence.json`（要求的真实测试文件/函数及单元/集成/`e2e_local` 级别）
+- `scripts/local/contracts/outbound_baseline.json`（非必要外联源码锚点；删除/拆分目标，不是例外）
+- `scripts/local/contracts/verify_contracts.py`（源码常量/路由/OpenAPI/MCP/测试存在/外联锚点静态核对 + `--self-test`）
+- `scripts/local/contracts/outbound_guard.py`（Linux strace 轨迹解析；回环允许、非回环/DNS/禁止子进程检出 + `--self-test`）
+- `localization/CONTRACTS.md`（P04 合同、测试级别地图、外联观测方法与缺口）
+
+### 修改
+- `native/api/src/tests.rs`：新增 `localization_aria2_http_ws_fixture_contract`（读取夹具，真实 TCP HTTP 与 WS `/jsonrpc` 双路径断言 getVersion/listMethods/listNotifications/Unauthorized/unsupported；不含随机 ID/时间/端口）
+- `.github/workflows/local-check.yml`：`static` 增加 `verify_contracts.py`（含 `--self-test`）与 `outbound_guard.py --self-test`；新增 `contract-tests` job（ubuntu-22.04 + 上游系统依赖 + nextest）：`cargo nextest run --locked --no-tests=pass -p fluxdown_engine`（全测试目标）与 `-p fluxdown_nmh`（NMH relay）
+- `scripts/local/check_local_rules.py`：必需文档/构建文件加入 `CONTRACTS.md` 与合同脚本
+- `localization/CI.md`：Local Check job 表补充 P04 合同检查与 `contract-tests`
+- `localization/PROGRESS.md`（本文件）
+
+未改产品业务源码/依赖/锁文件；`UPSTREAM.json` 未改；P04 不删除 MCP/云/AI/统计/BT 上报/CDN 等任何功能。
+
+## P04 测试结论与缺口
+
+- 静态合同：`verify_contracts.py` 以夹具核对真实 `ARIA2_VERSION`/`ENABLED_FEATURES`/`METHOD_NAMES`(36)/`NOTIFICATION_NAMES`(6)、方法分类与 dispatch 存在性、`/jsonrpc` HTTP+WS 注册、Agent/Daemon `/rpc` 注册、`/mcp` 原版注册（供 P05 删除）、OpenAPI 11 个保留路径、协议方法保留/允许删除分类、要求测试函数存在、外联基线锚点。
+- 实际行为测试：`rust-tests` 已运行 API 的 HTTP/WS `/jsonrpc`、鉴权/来源、REST/OpenAPI、Agent gateway、Daemon mutual-auth 与 engine 的单测；新 `contract-tests` 运行 engine 全测试目标（本地 loopback HTTP/协议夹具）与 NMH relay。
+- 协议测试级别与代表测试见 `CONTRACTS.md` §4；纯解析不当作能下载；公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖。
+- 已知缺口（G9）：`/mcp` 负向测试待 P05；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 尚未包裹全部测试进程且 Windows/macOS 运行时观测只做 mock/静态；ffmpeg remux 用例在无 `FLUXDOWN_TEST_FFMPEG` 时跳过。
+- 全部新测试/静态检查**待 CI 验证**；未见对应 SHA 的 Actions 证据前不宣称通过。
+
 ## 下一步
 
-1. 提交 P01–P03 后由维护者在 Fork 启用 Actions（本助手不启用），运行 `Local Check` 与 `Local Build`（先 `full`，手动 `baseline` 用于对照），按对应 SHA 回填「最近可核验的 Actions 证据」。
-2. 先确认下列缺口（尤其 G2、G5、Docker arm64 runner 可用性）；再等用户下发 P04。
+1. 提交 P04 后由维护者运行 `Local Check`（`static` 的合同检查/自检、`rust-tests` 的夹具测试、`contract-tests`）与 `Local Build`（复用 `Local Check`），按对应 SHA 回填「最近可核验的 Actions 证据」。
+2. 先确认下列缺口（尤其 G2、G5、G9、Docker arm64 runner 可用性）；再等用户下发 P05。
 
 ## 缺口
 
@@ -68,6 +96,7 @@
 | G6 | 无 Actions 证据 | 本机不能运行任何工作流 | 维护者启用 Actions 并触发后按对应 SHA 回填；之前一律「待 CI 验证」 |
 | G7 | Docker arm64 原生机可用性 | `local-build.yml` 使用 `ubuntu-24.04-arm` 原生 runner；不可用时文档给出 Buildx+QEMU `--emulated` 回退步骤（须审阅后改） | 首次运行 `Local Build` 确认 runner 可用；如不可用按 `CI.md` §3 回退并记录未覆盖项 |
 | G8 | baseline 运行时验证有限 | baseline 不在 CI 启动桌面/agent/daemon（原版可能主动联网、无桌面会话）；只做文件/PE/版本资源/`fluxdown_nmh --version` 检查 | 如需真实运行时验证，使用禁外网隔离环境；在报告中列明跳过项 |
+| G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`/mcp` 负向测试待 P05；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态 | 按 `CONTRACTS.md` §6 补强；P05 添加 `/mcp` 负向测试 |
 
 ## 待验证项（交 CI；当前均待 CI 验证）
 

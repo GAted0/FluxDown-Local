@@ -1,7 +1,7 @@
 # FluxDown-Local 维护政策（POLICY）
 
 本文件是本 Fork（独立本地化版本）的公共约束。任何后续阶段开始前，按此顺序恢复上下文：
-`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md`。
+`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 > P02 起 `.github/workflows/` 只保留 `local-check.yml`、`local-build.yml`、`local-maint.yml`；本文中提到的上游 `release.yml` 等已从本 Fork 删除，原文见官方标签历史。CI 细节见 `CI.md`。
 

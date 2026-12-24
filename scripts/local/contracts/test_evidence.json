@@ -1,0 +1,336 @@
+{
+  "levels": {
+    "unit": "纯函数/模块内单元测试，不启动服务",
+    "integration": "真实 TCP/WS 或进程内真实路由/引擎，使用本地夹具或 mock 宿主",
+    "e2e_local": "真实引擎下载链路 + 本地 loopback HTTP/协议夹具；不访问公网 P2P/账号/遥测"
+  },
+  "cases": [
+    {
+      "id": "aria2-http-jsonrpc",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/api/src/tests.rs",
+          "functions": [
+            "jsonrpc_add_uri_creates_task_and_returns_gid",
+            "jsonrpc_token_param_prefix_authenticates",
+            "jsonrpc_wrong_token_param_returns_unauthorized",
+            "jsonrpc_batch_array_returns_equal_length_results",
+            "jsonrpc_system_multicall_wraps_success_in_single_element_array",
+            "jsonrpc_unknown_method_returns_code_1_no_such_method",
+            "jsonrpc_non_json_body_returns_dash32700",
+            "jsonrpc_add_torrent_forwards_torrent_b64_and_returns_gid",
+            "jsonrpc_tell_status_returns_seeded_task_fields_and_live_speed",
+            "jsonrpc_pause_and_remove_use_resolved_task_id_not_gid_prefix",
+            "jsonrpc_list_methods_returns_all_36_without_token",
+            "localization_aria2_http_ws_fixture_contract"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aria2-websocket-jsonrpc",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/api/src/tests.rs",
+          "functions": [
+            "ws_upgrade_rejected_when_jsonrpc_disabled",
+            "ws_upgrade_succeeds_when_jsonrpc_enabled",
+            "ws_bidirectional_rpc_matches_http_behavior",
+            "ws_text_frame_auth_only_trusts_params_token_not_any_header",
+            "ws_notification_frame_matches_aria2_wire_format_exactly",
+            "ws_notification_covers_multiple_kinds_with_correct_method_names",
+            "ws_notification_broadcasts_to_every_connected_session",
+            "ws_session_closes_when_token_rotates",
+            "localization_aria2_http_ws_fixture_contract"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aria2-auth-origin-loopback",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/api/src/tests.rs",
+          "functions": [
+            "jsonrpc_post_with_cross_site_origin_is_rejected_by_default",
+            "jsonrpc_post_allows_extension_same_origin_and_originless",
+            "loopback_listener_rejects_foreign_host_header",
+            "require_token_rejects_takeover_and_jsonrpc_until_a_token_exists",
+            "management_api_returns_403_when_token_unset",
+            "management_api_accepts_bearer_or_x_fluxdown_token_header"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aria2-dispatch-inventory",
+      "level": "unit",
+      "targets": [
+        {
+          "file": "native/api/src/jsonrpc.rs",
+          "functions": [
+            "add_uri_creates_task_with_mapped_options_and_returns_gid",
+            "add_uri_pause_option_creates_paused_task",
+            "add_torrent_threads_base64_into_torrent_b64",
+            "remove_pause_unpause_resolve_gid_prefix_and_call_task_id",
+            "tell_status_filters_by_keys",
+            "tell_active_returns_only_downloading_and_preparing",
+            "tell_waiting_negative_offset_returns_most_recent_first",
+            "tell_stopped_positive_offset_paginates_forward",
+            "get_global_stat_aggregates_counts_and_speeds",
+            "get_peers_and_get_servers_return_empty_array",
+            "save_session_and_change_option_return_ok",
+            "unsupported_methods_return_code_1_with_clear_message",
+            "wrong_token_reports_unauthorized_exact_text",
+            "multicall_wraps_success_and_rejects_nesting_and_missing_name",
+            "get_version_reports_honest_feature_list",
+            "list_methods_and_list_notifications_bypass_token_auth",
+            "every_listed_method_name_has_a_dispatch_branch",
+            "multicall_authorizes_each_sub_call_individually",
+            "parse_error_and_invalid_request_keep_protocol_codes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desktop-vs-server-auth",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/agent/src/server_mode.rs",
+          "functions": [
+            "rpc_auth_accepts_agent_bearer_access_key_bearer_and_subprotocol_only",
+            "empty_access_key_never_authenticates",
+            "origin_must_match_host_when_present",
+            "explicit_flag_extends_task_file_actions_to_remote_connections",
+            "setup_rejects_missing_and_wrong_bootstrap_without_persisting"
+          ]
+        },
+        {
+          "file": "native/api/src/tests.rs",
+          "functions": [
+            "require_token_rejects_takeover_and_jsonrpc_until_a_token_exists",
+            "runtime_switches_hot_toggle_routes_and_cors_without_rebinding",
+            "management_disabled_returns_404_for_tasks"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-gateway-rpc",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/agent/src/gateway.rs",
+          "functions": [
+            "service_bearer_is_exact_stable_and_private",
+            "snapshot_is_a_header_and_tables_page_over_the_socket",
+            "hello_advertises_the_device_link_capability_only_with_a_link_service",
+            "server_mode_hello_advertises_task_file_actions_by_request_host"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "daemon-rpc-mutual-auth",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/daemon/src/rpc.rs",
+          "functions": [
+            "anonymous_connection_is_refused_everything_but_the_challenge",
+            "mutual_handshake_authenticates_and_issues_a_session_http_credential"
+          ]
+        },
+        {
+          "file": "native/protocol/src/handshake.rs",
+          "functions": [
+            "proofs_verify_only_for_the_same_token_and_nonce_pair",
+            "roles_are_domain_separated",
+            "empty_token_and_malformed_nonces_never_yield_a_proof",
+            "credentials_match_requires_exact_value"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rest-api-and-openapi",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/api/src/tests.rs",
+          "functions": [
+            "openapi_spec_served_without_token_when_management_enabled",
+            "openapi_spec_404_when_management_disabled",
+            "management_api_returns_403_when_token_unset",
+            "management_api_accepts_bearer_or_x_fluxdown_token_header"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "native-messaging",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/nmh/tests/relay/main.rs",
+          "functions": [
+            "an_idle_relay_exits_as_soon_as_the_app_does",
+            "a_relay_stays_while_the_app_is_still_reachable",
+            "a_relay_exits_when_the_extension_closes_the_port",
+            "a_relay_without_an_app_exits_after_a_quiet_minute"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "http-range-pause-resume-checksum",
+      "level": "e2e_local",
+      "targets": [
+        {
+          "file": "native/engine/src/components/segmented.rs",
+          "functions": [
+            "range_server_is_downloaded_in_parallel_segments",
+            "server_ignoring_range_falls_back_to_single_stream",
+            "interrupted_segment_resumes_from_where_it_stopped",
+            "install_download_uses_ranges_and_rejects_hash_mismatch"
+          ]
+        },
+        {
+          "file": "native/engine/src/downloader.rs",
+          "functions": [
+            "range_server_upgrades_single_probe_get_to_multi_segment",
+            "resume_206_without_content_range_refetches_whole_file",
+            "resume_206_with_different_total_refetches_whole_file",
+            "resume_answered_by_mismatched_200_keeps_partial_data",
+            "resume_with_complete_temp_file_skips_download"
+          ]
+        },
+        {
+          "file": "native/engine/src/download_manager/file_exists_tests.rs",
+          "functions": [
+            "checksum_match_adopts_without_prompt_and_mismatch_cannot_skip",
+            "resume_keeps_the_name_of_a_registered_zero_byte_partial",
+            "pause_after_hls_cancel_is_applied_when_the_worker_stops"
+          ]
+        },
+        {
+          "file": "native/engine/src/download_manager.rs",
+          "functions": [
+            "resume_waits_for_pause_flush_and_stale_done_cannot_pause_new_generation",
+            "repeated_pause_cancels_pending_resume_request",
+            "batch_pause_with_boost_does_not_resurrect_auto_paused_tasks"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ftp",
+      "level": "e2e_local",
+      "targets": [
+        {
+          "file": "native/engine/src/ftp_downloader.rs",
+          "functions": [
+            "resume_appends_to_existing_partial",
+            "failed_checkpoint_flush_does_not_advance_resume_progress"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bt-magnet-and-integration",
+      "level": "e2e_local",
+      "targets": [
+        {"file": "native/engine/tests/engine/bt_ops/mod.rs", "functions": []},
+        {"file": "native/engine/tests/engine/bt_ops/swarm.rs", "functions": []},
+        {"file": "native/engine/tests/engine/bt_ops/window.rs", "functions": []},
+        {"file": "native/engine/tests/engine/bt_sparse_add.rs", "functions": []},
+        {"file": "native/engine/tests/engine/bt_file_selection.rs", "functions": []}
+      ]
+    },
+    {
+      "id": "ed2k-kad",
+      "level": "e2e_local",
+      "targets": [
+        {
+          "file": "native/engine/src/ed2k/mod.rs",
+          "functions": [
+            "peer_session_downloads_all_blocks_with_one_slot_request",
+            "ed2k_resume_snapshot_skips_durable_blocks_and_resets_recreated_temp"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hls-dash",
+      "level": "e2e_local",
+      "targets": [
+        {
+          "file": "native/engine/src/hls_downloader.rs",
+          "functions": [
+            "audio_track_resumes_from_checkpoint_and_drops_partial_tail",
+            "live_temp_resume_continues_from_saved_sequence",
+            "slow_vod_init_reports_transfer_and_both_resumed_prefixes"
+          ]
+        },
+        {
+          "file": "native/engine/src/dash_downloader.rs",
+          "functions": ["dash_rewrite_keeps_resume_fingerprint", "dash_drop_keeps_init_and_order"]
+        },
+        {"file": "native/engine/tests/engine/dash_track_pair_progress.rs", "functions": []},
+        {"file": "native/engine/tests/engine/dash_track_pair_resume.rs", "functions": []},
+        {"file": "native/engine/tests/engine/hls_live_recording.rs", "functions": []},
+        {"file": "native/engine/tests/engine/pause_resume_repro.rs", "functions": []}
+      ]
+    },
+    {
+      "id": "rss-queue-schedule-webhook",
+      "level": "e2e_local",
+      "targets": [
+        {
+          "file": "native/engine/src/rss/mod.rs",
+          "functions": [
+            "first_round_marks_history_read_and_downloads_nothing",
+            "second_round_downloads_only_genuinely_new_items",
+            "manual_download_works_for_every_item_state_including_downloaded"
+          ]
+        },
+        {"file": "native/engine/tests/engine/rss_pipeline.rs", "functions": []},
+        {
+          "file": "native/engine/src/download_manager/import_tests.rs",
+          "functions": ["queued_import_coalesces_positions_and_pause_stops_every_queued_task"]
+        },
+        {
+          "file": "native/engine/src/download_manager/scaling_tests.rs",
+          "functions": ["pending_counts_stay_consistent_through_pause_delete_move_start_and_finish"]
+        },
+        {
+          "file": "native/engine/src/db.rs",
+          "functions": ["eligible_resume_skips_stopped_queues"]
+        },
+        {
+          "file": "native/engine/src/download_manager.rs",
+          "functions": [
+            "main_queue_rejects_stop_and_schedule",
+            "deleting_queue_reschedules_migrated_pending_task",
+            "schedule_edge_fires_once_per_day"
+          ]
+        },
+        {
+          "file": "native/engine/src/webhook.rs",
+          "functions": [
+            "success_records_2xx_and_stops_after_one_attempt",
+            "client_error_is_not_retried",
+            "server_error_is_retried",
+            "invalid_endpoint_never_hits_the_network",
+            "emit_delivers_to_subscribed_endpoint",
+            "redirect_is_not_followed_and_not_retried"
+          ]
+        }
+      ]
+    }
+  ]
+}

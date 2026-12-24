@@ -1,0 +1,93 @@
+{
+  "aria2_version": "1.37.0",
+  "enabled_features": [
+    "Async DNS",
+    "BitTorrent",
+    "GZip",
+    "HTTPS",
+    "Message Digest"
+  ],
+  "methods": [
+    {"name": "aria2.addUri", "behavior": "implemented"},
+    {"name": "aria2.addTorrent", "behavior": "implemented"},
+    {"name": "aria2.getPeers", "behavior": "degraded_empty_array"},
+    {"name": "aria2.addMetalink", "behavior": "rejected"},
+    {"name": "aria2.remove", "behavior": "implemented"},
+    {"name": "aria2.pause", "behavior": "implemented"},
+    {"name": "aria2.forcePause", "behavior": "implemented"},
+    {"name": "aria2.pauseAll", "behavior": "implemented"},
+    {"name": "aria2.forcePauseAll", "behavior": "implemented"},
+    {"name": "aria2.unpause", "behavior": "implemented"},
+    {"name": "aria2.unpauseAll", "behavior": "implemented"},
+    {"name": "aria2.forceRemove", "behavior": "implemented"},
+    {"name": "aria2.changePosition", "behavior": "rejected"},
+    {"name": "aria2.tellStatus", "behavior": "implemented"},
+    {"name": "aria2.getUris", "behavior": "implemented"},
+    {"name": "aria2.getFiles", "behavior": "implemented"},
+    {"name": "aria2.getServers", "behavior": "degraded_empty_array"},
+    {"name": "aria2.tellActive", "behavior": "implemented"},
+    {"name": "aria2.tellWaiting", "behavior": "implemented"},
+    {"name": "aria2.tellStopped", "behavior": "implemented"},
+    {"name": "aria2.getOption", "behavior": "implemented"},
+    {"name": "aria2.changeUri", "behavior": "rejected"},
+    {"name": "aria2.changeOption", "behavior": "degraded_ok"},
+    {"name": "aria2.getGlobalOption", "behavior": "implemented"},
+    {"name": "aria2.changeGlobalOption", "behavior": "implemented"},
+    {"name": "aria2.purgeDownloadResult", "behavior": "implemented"},
+    {"name": "aria2.removeDownloadResult", "behavior": "implemented"},
+    {"name": "aria2.getVersion", "behavior": "implemented"},
+    {"name": "aria2.getSessionInfo", "behavior": "implemented"},
+    {"name": "aria2.shutdown", "behavior": "rejected"},
+    {"name": "aria2.forceShutdown", "behavior": "rejected"},
+    {"name": "aria2.getGlobalStat", "behavior": "implemented"},
+    {"name": "aria2.saveSession", "behavior": "degraded_ok"},
+    {"name": "system.multicall", "behavior": "multicall"},
+    {"name": "system.listMethods", "behavior": "implemented"},
+    {"name": "system.listNotifications", "behavior": "implemented"}
+  ],
+  "notifications": [
+    "aria2.onDownloadStart",
+    "aria2.onDownloadPause",
+    "aria2.onDownloadStop",
+    "aria2.onDownloadComplete",
+    "aria2.onDownloadError",
+    "aria2.onBtDownloadComplete"
+  ],
+  "transports": [
+    "http-post-json",
+    "websocket-jsonrpc"
+  ],
+  "token_rules": {
+    "http_header": "X-FluxDown-Token",
+    "param_prefix": "token:",
+    "ws_header_allowed": false,
+    "exempt_methods": [
+      "system.listMethods",
+      "system.listNotifications",
+      "system.multicall"
+    ],
+    "unauthorized": {
+      "code": 1,
+      "message": "Unauthorized"
+    }
+  },
+  "unsupported_example": {
+    "method": "aria2.shutdown",
+    "message": "aria2.shutdown is not supported by FluxDown."
+  },
+  "degraded_empty_array_methods": [
+    "aria2.getPeers",
+    "aria2.getServers"
+  ],
+  "degraded_ok_methods": [
+    "aria2.saveSession",
+    "aria2.changeOption"
+  ],
+  "rejected_methods": [
+    "aria2.addMetalink",
+    "aria2.changePosition",
+    "aria2.changeUri",
+    "aria2.shutdown",
+    "aria2.forceShutdown"
+  ]
+}

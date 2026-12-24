@@ -1,0 +1,60 @@
+{
+  "policy": "These are baseline anchors for modules that must be removed or split by later phases. They are NOT permitted permanent exceptions; when a module is removed, update this fixture in the same reviewed change.",
+  "anchors": [
+    {
+      "id": "analytics-default-endpoint",
+      "file": "native/agent/src/analytics.rs",
+      "needle": "const DEFAULT_ENDPOINT: &str ="
+    },
+    {
+      "id": "fluxcloud-base-url",
+      "file": "native/agent/src/runtime.rs",
+      "needle": "fn fluxcloud_base_url"
+    },
+    {
+      "id": "agent-cloud-module",
+      "file": "native/agent/src/cloud/mod.rs",
+      "needle": ""
+    },
+    {
+      "id": "agent-sync-module",
+      "file": "native/agent/src/sync/mod.rs",
+      "needle": ""
+    },
+    {
+      "id": "agent-remote-module",
+      "file": "native/agent/src/remote.rs",
+      "needle": "notify_feed"
+    },
+    {
+      "id": "agent-cloud-notify-module",
+      "file": "native/agent/src/cloud_notify/mod.rs",
+      "needle": ""
+    },
+    {
+      "id": "agent-cdn-worker",
+      "file": "native/agent/src/cdn_worker.rs",
+      "needle": "CdnWorker"
+    },
+    {
+      "id": "agent-bt-guard-cloud-module",
+      "file": "native/agent/src/bt_guard/mod.rs",
+      "needle": "pub struct BtGuardWorker"
+    },
+    {
+      "id": "agent-assistant-module",
+      "file": "native/agent/src/assistant/mod.rs",
+      "needle": ""
+    },
+    {
+      "id": "agent-update-module",
+      "file": "native/agent/src/update/mod.rs",
+      "needle": ""
+    },
+    {
+      "id": "engine-cdn-telemetry",
+      "file": "native/engine/src/cdn/telemetry.rs",
+      "needle": "pub struct CdnSample"
+    }
+  ]
+}
