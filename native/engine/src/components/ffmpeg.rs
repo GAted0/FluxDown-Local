@@ -139,7 +139,7 @@ fn trusted_manual_path(raw: &str, label: &str) -> Option<PathBuf> {
 
 /// 校验随包工具：必须位于绝对数据目录的 `bin/` 下、是常规文件、不是
 /// 符号链接/目录联接且 canonical 路径不逃逸 `bin/`，并通过固定 SHA-256。
-fn verified_bundled_binary(
+pub(crate) fn verified_bundled_binary(
     data_dir: &Path,
     binary_name: &str,
     trust: BundledToolTrust,

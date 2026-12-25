@@ -10,16 +10,20 @@ the legacy compatibility launcher flux_down.exe, MSVC CRT DLLs, the zero-byte
 from __future__ import annotations
 
 import argparse
+import http.server
 import os
 import shutil
 import struct
 import subprocess
 import sys
+import threading
 import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common as common  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import media_tools  # noqa: E402
 
 ROOT = common.ROOT
 TARGET = "x86_64-pc-windows-msvc"
@@ -108,6 +112,71 @@ def pe_machine(path: Path) -> int:
     return struct.unpack_from("<H", data, offset + 4)[0]
 
 
+def verify_ytdlp_local_parse(exe: Path, verify_root: Path, env: dict[str, str]) -> None:
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/page":
+                body = b'<html><body><video src="/sample.mp4"></video></body></html>'
+                content_type = "text/html"
+            else:
+                body = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+                content_type = "video/mp4"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    config_root = verify_root / ".ytdlp-config"
+    (config_root / "yt-dlp").mkdir(parents=True, exist_ok=True)
+    (config_root / "yt-dlp" / "yt-dlp.conf").write_text(
+        "--proxy http://127.0.0.1:1\n", encoding="utf-8"
+    )
+    run_env = dict(env)
+    run_env["YTDLP_NO_PLUGINS"] = "1"
+    run_env["APPDATA"] = str(config_root)
+    run_env["XDG_CONFIG_HOME"] = str(config_root)
+    try:
+        result = subprocess.run(
+            [
+                str(exe),
+                "--ignore-config",
+                "--no-warnings",
+                "--no-progress",
+                "--no-cache-dir",
+                "--no-playlist",
+                "--no-plugin-dirs",
+                "--no-js-runtimes",
+                "--force-generic-extractor",
+                "--skip-download",
+                "--dump-single-json",
+                "--proxy",
+                "",
+                f"http://127.0.0.1:{server.server_address[1]}/page",
+            ],
+            cwd=str(verify_root),
+            env=run_env,
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+    if result.returncode != 0 or '"formats"' not in (result.stdout or ""):
+        fail(
+            f"extracted yt-dlp local HTTP parse failed: rc={result.returncode} "
+            f"stdout={result.stdout!r} stderr={result.stderr!r}"
+        )
+
+
 def verify_extracted(zip_path: Path, verify_root: Path, program_version: str, env: dict[str, str]) -> list[str]:
     if verify_root.exists():
         shutil.rmtree(verify_root)
@@ -130,6 +199,34 @@ def verify_extracted(zip_path: Path, verify_root: Path, program_version: str, en
         fail("portable marker must be a zero-byte file")
     if (verify_root / "WINDOWS-FILES.md").read_bytes() != (ROOT / "localization" / "WINDOWS-FILES.md").read_bytes():
         fail("packaged WINDOWS-FILES.md does not match localization/WINDOWS-FILES.md")
+    ytdlp = verify_root / "bin" / "yt-dlp.exe"
+    if not ytdlp.is_file():
+        fail("extracted copy is missing bin/yt-dlp.exe")
+    manifest = media_tools.load_manifest()
+    expected = manifest["platforms"]["windows-x64"]["yt-dlp"]
+    if media_tools.file_sha256(ytdlp) != expected["sha256"]:
+        fail("extracted bin/yt-dlp.exe sha256 mismatch")
+    if ytdlp.stat().st_size != expected["size"]:
+        fail("extracted bin/yt-dlp.exe size mismatch")
+    if pe_machine(ytdlp) != 0x8664:
+        fail("bin/yt-dlp.exe is not x86_64 PE")
+    ytdlp_env = dict(env)
+    ytdlp_env["YTDLP_NO_PLUGINS"] = "1"
+    version = subprocess.run(
+        [str(ytdlp), "--version"],
+        cwd=str(verify_root),
+        env=ytdlp_env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if version.returncode != 0 or (version.stdout or "").strip() != expected["version"]:
+        fail(
+            f"bin/yt-dlp.exe --version mismatch: rc={version.returncode} "
+            f"stdout={version.stdout!r} stderr={version.stderr!r}"
+        )
+    verify_ytdlp_local_parse(ytdlp, verify_root, ytdlp_env)
     for bad in names:
         lowered = bad.lower()
         if any(word in lowered for word in ("setup", "unins", "uninstall")):
@@ -217,6 +314,9 @@ def main() -> int:
             fail(f"built executable missing: {source}")
         shutil.copy2(source, stage / name)
     stage_crt(stage)
+    ytdlp = media_tools.fetch_verified_windows_ytdlp(build_root / "media-tools")
+    (stage / "bin").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ytdlp, stage / "bin" / "yt-dlp.exe")
     (stage / "portable").write_bytes(b"")
     shutil.copy2(ROOT / "localization" / "WINDOWS-FILES.md", stage / "WINDOWS-FILES.md")
     shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
@@ -242,6 +342,7 @@ def main() -> int:
         "- Env: `FLUXDOWN_APP_VERSION` set to program version; official cloud/analytics variables removed from the build environment.",
         "- Installer/Inno Setup/MSI/MSIX: not built, not packaged.",
         "- Verification: extracted copy file list, zero-byte `portable`, PE x64 machine for 5 EXEs, version resource strings for 4 main EXEs, `fluxdown_nmh --version` (no network).",
+        "- Bundled media tool: `bin/yt-dlp.exe` 2026.12.12 (fixed SHA-256, GPG-verified official SHA2-256SUMS, PE x64, extracted `--version` and isolated local HTTP parse).",
         "- Offline runtime note: MSVC CRT DLLs are bundled; GUI apps are not launched in CI; runtime network behaviors are not exercised.",
     ]
     common.write_build_report(

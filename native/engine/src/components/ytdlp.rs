@@ -15,6 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::ffmpeg::{BundledToolTrust, verified_bundled_binary};
 use super::{ComponentError, ComponentSource};
 use crate::db::Db;
 
@@ -22,6 +23,16 @@ use crate::db::Db;
 pub const CONFIG_YTDLP_PATH: &str = "component.ytdlp.path";
 /// config 键：托管安装的版本 tag（如 `2026.07.04`；空/缺失 = 未安装托管版本）。
 pub const CONFIG_YTDLP_MANAGED_VERSION: &str = "component.ytdlp.managed_version";
+
+static TRUSTED_BUNDLED_YTDLP: Option<BundledToolTrust> = Some(BundledToolTrust {
+    version: "2026.12.12",
+    sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+});
+
+fn bundled_ytdlp_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    verified_bundled_binary(exe.parent()?, ytdlp_binary_name(), TRUSTED_BUNDLED_YTDLP?)
+}
 
 /// yt-dlp 组件状态快照（探测结果，供设置页展示）。字段语义同
 /// [`super::FfmpegStatus`]。
@@ -114,6 +125,9 @@ pub async fn resolve_ytdlp(db: &Db, data_dir: &Path) -> Option<PathBuf> {
             manual.display()
         );
     }
+    if let Some(bundled) = bundled_ytdlp_path() {
+        return Some(bundled);
+    }
     let managed = managed_ytdlp_path(data_dir);
     if managed.is_file() {
         return Some(managed);
@@ -143,6 +157,8 @@ pub async fn ytdlp_status(db: &Db, data_dir: &Path) -> YtdlpStatus {
 
     let (source, path) = if let Some(m) = manual.filter(|m| m.is_file()) {
         (ComponentSource::Manual, m)
+    } else if let Some(bundled) = bundled_ytdlp_path() {
+        (ComponentSource::Managed, bundled)
     } else if managed.is_file() {
         (ComponentSource::Managed, managed)
     } else if let Some(s) = system.clone() {
@@ -601,7 +617,7 @@ mod install {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{managed_ytdlp_path, platform_asset};
+    use super::{TRUSTED_BUNDLED_YTDLP, managed_ytdlp_path, platform_asset};
     use std::path::Path;
 
     #[test]
@@ -625,5 +641,13 @@ mod tests {
         )) {
             assert!(platform_asset().is_some());
         }
+    }
+
+    #[test]
+    fn bundled_ytdlp_trust_is_pinned() {
+        let trust = TRUSTED_BUNDLED_YTDLP.expect("trust");
+        assert_eq!(trust.version, "2026.12.12");
+        assert_eq!(trust.sha256.len(), 64);
+        assert!(trust.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
     }
 }

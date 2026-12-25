@@ -39,6 +39,7 @@ WINDOWS_REQUIRED = [
     "WINDOWS-FILES.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
+    "bin/yt-dlp.exe",
 ]
 EVIDENCE = ["SHA256SUMS.txt", "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"]
 FORBIDDEN_ARCHIVE_SUFFIXES = {".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
@@ -202,6 +203,10 @@ def check_windows(out: Path, program_version: str, mode: str, upstream: dict, re
                             report.bad(f"windows: {exe} is not x86_64 PE")
                         if exe in MAIN_EXES and program_version.encode("utf-16le") not in data:
                             report.bad(f"windows: {exe} version resource lacks {program_version}")
+                    if "bin/yt-dlp.exe" in names:
+                        ytdlp = zf.read("bin/yt-dlp.exe")
+                        if pe_machine_from_bytes(ytdlp) != 0x8664:
+                            report.bad("windows: bin/yt-dlp.exe is not x86_64 PE")
             except zipfile.BadZipFile as error:
                 report.bad(f"windows: invalid ZIP: {error}")
         verify_checksums(directory, [expected, "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"], report)

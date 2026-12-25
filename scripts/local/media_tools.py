@@ -13,9 +13,11 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,6 +82,103 @@ def verified_tools(manifest: dict, platform: str) -> list[str]:
         ):
             missing.append(tool)
     return missing
+
+
+def _download(url: str, destination: Path) -> None:
+    request = urllib.request.Request(url, headers={"User-Agent": "FluxDown-tool-verifier"})
+    with urllib.request.urlopen(request, timeout=120) as response:
+        with destination.open("wb") as stream:
+            shutil.copyfileobj(response, stream)
+
+
+def _gpg(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    gpg = shutil.which("gpg")
+    if not gpg:
+        raise MediaToolError("gpg is required for yt-dlp checksum signature verification")
+    return subprocess.run(
+        [gpg, "--homedir", str(home), "--batch", "--no-tty", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _pe_machine(path: Path) -> int:
+    with path.open("rb") as stream:
+        header = stream.read(0x1000)
+    if len(header) < 0x40 or header[:2] != b"MZ":
+        raise MediaToolError(f"{path.name} is not a PE file")
+    offset = int.from_bytes(header[0x3C:0x40], "little")
+    if offset + 6 > len(header) or header[offset : offset + 4] != b"PE\0\0":
+        raise MediaToolError(f"{path.name} has no PE signature")
+    return int.from_bytes(header[offset + 4 : offset + 6], "little")
+
+
+def fetch_verified_windows_ytdlp(cache_dir: Path) -> Path:
+    manifest = load_manifest()
+    issues = validate_manifest(manifest)
+    if issues:
+        raise MediaToolError("; ".join(issues))
+    entry = manifest["platforms"]["windows-x64"].get("yt-dlp", {})
+    if entry.get("status") != "verified" or not SHA256_RE.fullmatch(str(entry.get("sha256", ""))):
+        raise MediaToolError("windows x64 yt-dlp is not pinned and verified")
+    for key in (
+        "source",
+        "checksums_url",
+        "signature_url",
+        "public_key_url",
+        "public_key_fingerprint",
+        "version",
+        "asset_name",
+    ):
+        if not entry.get(key):
+            raise MediaToolError(f"windows x64 yt-dlp missing {key}")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    asset = cache_dir / entry["asset_name"]
+    sums = cache_dir / "SHA2-256SUMS"
+    signature = cache_dir / "SHA2-256SUMS.sig"
+    public_key = cache_dir / "public.key"
+    _download(entry["source"], asset)
+    _download(entry["checksums_url"], sums)
+    _download(entry["signature_url"], signature)
+    _download(entry["public_key_url"], public_key)
+    expected_size = entry.get("size")
+    if expected_size is not None and asset.stat().st_size != int(expected_size):
+        raise MediaToolError(
+            f"yt-dlp.exe size mismatch: expected {expected_size}, got {asset.stat().st_size}"
+        )
+    home = cache_dir / "gnupg"
+    home.mkdir(mode=0o700, exist_ok=True)
+    imported = _gpg(home, "--import", str(public_key))
+    if imported.returncode != 0:
+        raise MediaToolError(f"yt-dlp public key import failed: {imported.stderr.strip()}")
+    listed = _gpg(home, "--with-colons", "--fingerprint", "--list-keys")
+    fingerprints = {
+        line.split(":")[9].replace(" ", "").upper()
+        for line in listed.stdout.splitlines()
+        if line.startswith("fpr:")
+    }
+    expected_fingerprint = str(entry["public_key_fingerprint"]).replace(" ", "").upper()
+    if expected_fingerprint not in fingerprints:
+        raise MediaToolError("yt-dlp public key fingerprint does not match the pinned key")
+    verified = _gpg(home, "--verify", str(signature), str(sums))
+    if verified.returncode != 0:
+        raise MediaToolError(f"yt-dlp checksum signature verification failed: {verified.stderr.strip()}")
+    signed_hash = None
+    for line in sums.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == entry["asset_name"]:
+            signed_hash = parts[0].lower()
+            break
+    if signed_hash is None:
+        raise MediaToolError("yt-dlp.exe missing from signed SHA2-256SUMS")
+    if signed_hash != str(entry["sha256"]).lower():
+        raise MediaToolError("signed yt-dlp.exe checksum differs from the pinned manifest")
+    if file_sha256(asset) != signed_hash:
+        raise MediaToolError("downloaded yt-dlp.exe checksum mismatch")
+    if _pe_machine(asset) != 0x8664:
+        raise MediaToolError("downloaded yt-dlp.exe is not x86_64 PE")
+    return asset
 
 
 def file_sha256(path: Path) -> str:

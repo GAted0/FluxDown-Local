@@ -122,14 +122,20 @@
 - 实际打包产物是否只包含 x64 免安装 ZIP（无安装器）、ZIP 根是否附本文件、运行时实际生成的目录是否与上表一致，**待 CI 验证（P10/P11）**。
 - 标「本地版移除」的条目在删除相应功能后的最终清单中不应再出现，**待 CI 验证（P10/P11）**。
 
-## 7. 本地媒体工具（P08 C，当前未随包）
+## 7. 本地媒体工具（P08 C）
 
-- FFmpeg、ffprobe、yt-dlp 的 Windows x64、Linux amd64、Linux arm64 条目维护在
-  `localization/media-tools.json`。
-- 当前没有完成独立校验的固定版本与 SHA-256，清单所有条目均为 `pending`，因此
-  便携 ZIP 与 Docker 镜像**不会**把这三个工具当作随包已验证组件；打包脚本在任一
-  平台条目未全部 verified 时原子拒绝 staging，不会静默下载或跳过校验。
-- 用户仍可通过既有绝对路径配置（如 FFmpeg/ffprobe 手动路径）和系统已安装工具使用；
-  运行时不会自动下载、更新或从插件市场获取媒体工具。
-- 待 P08 C 在受控 CI 中固定版本、来源、SHA-256、许可和源码对应关系后，再更新本文件
-  与打包白名单；真实合并、探测、提取验收不能以当前 pending 状态记为通过。
+- Windows x64 免安装 ZIP **包含** `bin/yt-dlp.exe`，固定版本 `2026.12.12`，来自
+  `https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe`；
+  SHA-256 为
+  `4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6`，尺寸
+  `23676803` 字节。构建阶段用隔离 GPG 密钥环核对官方公钥完整指纹、验证
+  `SHA2-256SUMS` 签名、签名清单摘要和实际文件摘要，并校验 PE x86_64。
+- 运行时按“用户绝对路径 → 可执行文件同目录 `bin/yt-dlp.exe`（固定 SHA-256
+  校验）→ 数据目录托管路径 → 系统 PATH”解析；不会自动下载、自动更新、读取
+  第三方配置、加载外部插件或获取远程组件。
+- FFmpeg、ffprobe 及 Linux amd64/arm64 的 yt-dlp 清单仍为 `pending`，当前
+  未随包提供；`localization/media-tools.json` 与
+  `scripts/local/media_tools.py` 在未全部 verified 时原子拒绝 staging。
+- `bin/yt-dlp.exe` 的最终 ZIP 校验包括解压后文件 SHA-256、大小、PE 架构、
+  `--version` 严格等于 `2026.12.12`、隔离配置下的本地 HTTP 解析，以及
+  `--ignore-config` / `--no-plugin-dirs` / `--no-js-runtimes` 的受控调用。

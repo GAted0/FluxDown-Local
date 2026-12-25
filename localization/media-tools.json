@@ -6,7 +6,20 @@
     "windows-x64": {
       "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
       "ffprobe": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
-      "yt-dlp": { "version": null, "source": null, "sha256": null, "license": "Unlicense", "source_correspondence": null, "status": "pending" }
+      "yt-dlp": {
+        "version": "2026.12.12",
+        "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+        "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+        "size": 23676803,
+        "license": "Unlicense",
+        "source_correspondence": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12",
+        "checksums_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS",
+        "signature_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS.sig",
+        "public_key_url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/public.key",
+        "public_key_fingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
+        "asset_name": "yt-dlp.exe",
+        "status": "verified"
+      }
     },
     "linux-amd64": {
       "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
