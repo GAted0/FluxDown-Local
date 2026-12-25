@@ -6,7 +6,7 @@
 
 use super::{BatchItemOutcome, DownloadManager, NewTaskSpec};
 use crate::components::{
-    YtdlpFormatOption, YtdlpQueueItem, YtdlpResolveError, YtdlpResolveOptions, YtdlpResolution,
+    YtdlpFormatOption, YtdlpQueueItem, YtdlpResolution, YtdlpResolveError, YtdlpResolveOptions,
     resolve_with_ytdlp,
 };
 use crate::proxy_config::ProxyMode;
@@ -210,8 +210,8 @@ mod tests {
     use crate::components::CONFIG_YTDLP_PATH;
     use crate::db::Db;
     use crate::download_manager::DownloadManagerConfig;
-    use crate::proxy_config::ProxyConfig;
     use crate::events::EventSink;
+    use crate::proxy_config::ProxyConfig;
     use crate::{NoopSelection, NoopSink};
 
     fn temp_root(tag: &str) -> PathBuf {

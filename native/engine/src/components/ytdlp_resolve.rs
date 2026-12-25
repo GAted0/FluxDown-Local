@@ -8,10 +8,10 @@
 //! ordinary downloads into yt-dlp jobs; callers must explicitly invoke it for
 //! a URL the user asked to resolve.
 
+use std::net::IpAddr;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
-use std::net::IpAddr;
 
 use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncReadExt};
