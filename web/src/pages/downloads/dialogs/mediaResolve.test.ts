@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, test } from 'bun:test'
 import { RpcError } from '../../../lib/rpc'
 import {
   beginEnqueue,
@@ -45,7 +45,7 @@ const preview: YtdlpResolveResponse = {
 }
 
 describe('media resolve state', () => {
-  it('preview is read-only and rejects stale responses', () => {
+  test('preview is read-only and rejects stale responses', () => {
     const first = beginResolve(initialMediaResolveState, 1)
     const second = beginResolve(first, 2)
     expect(resolveSucceeded(second, 1, preview)).toBe(second)
@@ -55,7 +55,7 @@ describe('media resolve state', () => {
     expect(selectedFormat(ready)?.formatId).toBe('18')
   })
 
-  it('cancel invalidates late responses and duplicate confirmation', () => {
+  test('cancel invalidates late responses and duplicate confirmation', () => {
     const loading = beginResolve(initialMediaResolveState, 7)
     const cancelled = cancelResolve(loading)
     expect(resolveSucceeded(cancelled, 7, preview)).toBe(cancelled)
@@ -68,7 +68,7 @@ describe('media resolve state', () => {
     expect(enqueueSucceeded(pending.state).phase).toBe('submitted')
   })
 
-  it('supports manual format selection and distinct error phases', () => {
+  test('supports manual format selection and distinct error phases', () => {
     const ready = resolveSucceeded(beginResolve(initialMediaResolveState, 1), 1, preview)
     const selected = selectFormat(ready, '137')
     expect(selectedFormat(selected)?.formatId).toBe('137')

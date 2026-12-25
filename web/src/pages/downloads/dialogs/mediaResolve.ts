@@ -29,7 +29,7 @@ export const initialMediaResolveState: MediaResolveState = {
   error: null,
 }
 
-export function beginResolve(state: MediaResolveState, requestId: number): MediaResolveState {
+export function beginResolve(_state: MediaResolveState, requestId: number): MediaResolveState {
   return {
     phase: 'resolving',
     requestId,
