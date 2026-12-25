@@ -136,8 +136,16 @@
 - 运行时按“用户绝对路径 → 可执行文件同目录 `bin/yt-dlp.exe`（固定 SHA-256
   校验）→ 数据目录托管路径 → 系统 PATH”解析；不会自动下载、自动更新、读取
   第三方配置、加载外部插件或获取远程组件。
-- FFmpeg、ffprobe 及 Linux amd64/arm64 的 yt-dlp 清单仍为 `pending`，当前
-  未随包提供；`localization/media-tools.json` 与
+- Windows x64 免安装 ZIP **同时包含** `bin/ffmpeg.exe`、`bin/ffprobe.exe`，来自
+  GyanD/codexffmpeg `9.1` 的 `ffmpeg-9.1-essentials_build.zip`；归档固定
+  SHA-256 为 `b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd`，
+  大小 `119467219` 字节。构建阶段先校验归档大小/摘要和安全成员路径，再只提取
+  同一发行目录唯一的 `bin/ffmpeg.exe`、`bin/ffprobe.exe` 和许可资料；两个 EXE
+  分别校验 PE x86_64 并计算独立 SHA-256，通过受控构建环境变量注入 Rust
+  `option_env!`，不信任运行时环境变量或 EXE 旁可写摘要文件。许可与源码对应关系
+  按归档内许可证、Gyan 构建资料和 FFmpeg commit `74e4393595` 记录。
+- Linux amd64/arm64 的 yt-dlp、FFmpeg 清单仍为 `pending`，当前未随包提供；
+  `localization/media-tools.json` 与
   `scripts/local/media_tools.py` 在未全部 verified 时原子拒绝 staging。
 - `bin/yt-dlp.exe` 的最终 ZIP 校验包括解压后文件 SHA-256、大小、PE 架构、
   `--version` 严格等于 `2026.12.12`、隔离配置下的本地 HTTP 解析，以及

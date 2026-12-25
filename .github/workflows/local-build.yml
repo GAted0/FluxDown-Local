@@ -204,6 +204,16 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' \
             'repos/yt-dlp/yt-dlp/contents/public.key?ref=master' \
             > "$YTDLP_INPUT_DIR/public.key"
+      - name: Fetch pinned Windows FFmpeg release archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FFMPEG_INPUT_DIR: ${{ runner.temp }}/fluxdown-ffmpeg
+        run: |
+          set -euo pipefail
+          mkdir -p "$FFMPEG_INPUT_DIR"
+          gh release download 9.1 --repo GyanD/codexffmpeg \
+            --pattern 'ffmpeg-9.1-essentials_build.zip' --dir "$FFMPEG_INPUT_DIR"
       - name: Build Windows x64 portable ZIP via P03 contract
         shell: bash
         env:
@@ -215,6 +225,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           OUT_DIR: dist/windows
           YTDLP_INPUT_DIR: ${{ runner.temp }}/fluxdown-ytdlp-inputs
+          FFMPEG_INPUT_DIR: ${{ runner.temp }}/fluxdown-ffmpeg
         run: >-
           python3 scripts/local/platform_build.py
           --platform windows --mode "$LOCAL_MODE"

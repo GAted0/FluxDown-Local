@@ -30,14 +30,17 @@ pub(crate) struct BundledToolTrust {
     pub sha256: &'static str,
 }
 
-static TRUSTED_BUNDLED_FFMPEG: Option<BundledToolTrust> = None;
-static TRUSTED_BUNDLED_FFPROBE: Option<BundledToolTrust> = None;
+fn bundled_trust(version: &'static str, sha: Option<&'static str>) -> Option<BundledToolTrust> {
+    let sha = sha?;
+    (sha.len() == 64 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then_some(BundledToolTrust { version, sha256: sha })
+}
 
 fn bundled_tool_trust(binary_name: &str) -> Option<BundledToolTrust> {
     if binary_name == ffmpeg_binary_name() {
-        TRUSTED_BUNDLED_FFMPEG
+        bundled_trust("9.1", option_env!("FLUXDOWN_BUNDLED_FFMPEG_SHA256"))
     } else if binary_name == ffprobe_binary_name() {
-        TRUSTED_BUNDLED_FFPROBE
+        bundled_trust("9.1", option_env!("FLUXDOWN_BUNDLED_FFPROBE_SHA256"))
     } else {
         None
     }

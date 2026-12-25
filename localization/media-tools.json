@@ -4,8 +4,35 @@
   "note": "No bundled media tools are shipped until every platform entry has a pinned version and an independently verified SHA-256. Runtime installation/downloading remains disabled.",
   "platforms": {
     "windows-x64": {
-      "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
-      "ffprobe": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
+      "archive": {
+        "filename": "ffmpeg-9.1-essentials_build.zip",
+        "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+        "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+        "size": 119467219,
+        "version": "9.1",
+        "publisher_checksum": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip.sha256",
+        "release_notes": "https://github.com/GyanD/codexffmpeg/releases/tag/9.1",
+        "source": "https://github.com/FFmpeg/FFmpeg/commit/74e4393595",
+        "build_info": "https://www.gyan.dev/ffmpeg/builds/"
+      },
+      "ffmpeg": {
+        "version": "9.1",
+        "source": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+        "archive_member": "bin/ffmpeg.exe",
+        "sha256": null,
+        "license": "GPL-3.0-or-later; see bundled Gyan essentials build license/third-party notices",
+        "source_correspondence": "https://github.com/FFmpeg/FFmpeg/commit/74e4393595",
+        "status": "verified-from-archive"
+      },
+      "ffprobe": {
+        "version": "9.1",
+        "source": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+        "archive_member": "bin/ffprobe.exe",
+        "sha256": null,
+        "license": "GPL-3.0-or-later; see bundled Gyan essentials build license/third-party notices",
+        "source_correspondence": "https://github.com/FFmpeg/FFmpeg/commit/74e4393595",
+        "status": "verified-from-archive"
+      },
       "yt-dlp": {
         "version": "2026.12.12",
         "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",

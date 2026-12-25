@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import http.server
+import json
 import os
 import shutil
 import struct
@@ -177,7 +178,14 @@ def verify_ytdlp_local_parse(exe: Path, verify_root: Path, env: dict[str, str]) 
         )
 
 
-def verify_extracted(zip_path: Path, verify_root: Path, program_version: str, env: dict[str, str]) -> list[str]:
+def verify_extracted(
+    zip_path: Path,
+    verify_root: Path,
+    program_version: str,
+    env: dict[str, str],
+    ffmpeg_sha: str,
+    ffprobe_sha: str,
+) -> list[str]:
     if verify_root.exists():
         shutil.rmtree(verify_root)
     with zipfile.ZipFile(zip_path) as archive:
@@ -210,6 +218,14 @@ def verify_extracted(zip_path: Path, verify_root: Path, program_version: str, en
         fail("extracted bin/yt-dlp.exe size mismatch")
     if pe_machine(ytdlp) != 0x8664:
         fail("bin/yt-dlp.exe is not x86_64 PE")
+    ffmpeg = verify_root / "bin" / "ffmpeg.exe"
+    ffprobe = verify_root / "bin" / "ffprobe.exe"
+    if not ffmpeg.is_file() or not ffprobe.is_file():
+        fail("extracted copy is missing bin/ffmpeg.exe or bin/ffprobe.exe")
+    if media_tools.file_sha256(ffmpeg) != ffmpeg_sha or media_tools.file_sha256(ffprobe) != ffprobe_sha:
+        fail("extracted ffmpeg/ffprobe sha256 mismatch")
+    if pe_machine(ffmpeg) != 0x8664 or pe_machine(ffprobe) != 0x8664:
+        fail("bin/ffmpeg.exe or bin/ffprobe.exe is not x86_64 PE")
     ytdlp_env = dict(env)
     ytdlp_env["YTDLP_NO_PLUGINS"] = "1"
     version = subprocess.run(
@@ -227,6 +243,50 @@ def verify_extracted(zip_path: Path, verify_root: Path, program_version: str, en
             f"stdout={version.stdout!r} stderr={version.stderr!r}"
         )
     verify_ytdlp_local_parse(ytdlp, verify_root, ytdlp_env)
+    for name, expected_version in (("ffmpeg.exe", "9.1"), ("ffprobe.exe", "9.1")):
+        result = subprocess.run(
+            [str(verify_root / "bin" / name), "-version"],
+            cwd=str(verify_root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if result.returncode != 0 or expected_version not in (result.stdout or ""):
+            fail(f"bin/{name} -version failed: rc={result.returncode}")
+    media_dir = verify_root / ".media-check"
+    media_dir.mkdir()
+    video = media_dir / "video.mp4"
+    audio = media_dir / "audio.m4a"
+    merged = media_dir / "merged.mp4"
+    for command in (
+        [str(ffmpeg), "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-an", "-c:v", "mpeg4", str(video)],
+        [str(ffmpeg), "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=1000:duration=1", "-vn", "-c:a", "aac", str(audio)],
+        [str(ffmpeg), "-y", "-hide_banner", "-loglevel", "error", "-i", str(video), "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", str(merged)],
+    ):
+        result = subprocess.run(command, cwd=str(verify_root), env=env, capture_output=True, text=True, timeout=120, check=False)
+        if result.returncode != 0:
+            fail(f"bundled ffmpeg lavfi/mux step failed: {result.stderr!r}")
+    probe = subprocess.run(
+        [str(ffprobe), "-v", "error", "-show_streams", "-show_format", "-of", "json", str(merged)],
+        cwd=str(verify_root),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if probe.returncode != 0:
+        fail("bundled ffprobe merged file probe failed")
+    info = json.loads(probe.stdout)
+    streams = info.get("streams", [])
+    if (
+        sum(stream.get("codec_type") == "video" for stream in streams) != 1
+        or sum(stream.get("codec_type") == "audio" for stream in streams) != 1
+        or float(info.get("format", {}).get("duration", "0")) <= 0
+    ):
+        fail("bundled ffprobe did not report one video, one audio and positive duration")
     for bad in names:
         lowered = bad.lower()
         if any(word in lowered for word in ("setup", "unins", "uninstall")):
@@ -282,6 +342,14 @@ def main() -> int:
     if not ytdlp_input_dir:
         fail("YTDLP_INPUT_DIR is required for the pinned Windows yt-dlp inputs")
     ytdlp = media_tools.verify_windows_ytdlp_inputs(Path(ytdlp_input_dir))
+    ffmpeg_input_dir = os.environ.get("FFMPEG_INPUT_DIR", "").strip()
+    if not ffmpeg_input_dir:
+        fail("FFMPEG_INPUT_DIR is required for the pinned Windows ffmpeg inputs")
+    ffmpeg, ffprobe, ffmpeg_sha, ffprobe_sha = media_tools.verify_windows_ffmpeg_inputs(
+        Path(ffmpeg_input_dir)
+    )
+    env["FLUXDOWN_BUNDLED_FFMPEG_SHA256"] = ffmpeg_sha
+    env["FLUXDOWN_BUNDLED_FFPROBE_SHA256"] = ffprobe_sha
 
     common.run(
         [
@@ -320,6 +388,8 @@ def main() -> int:
     stage_crt(stage)
     (stage / "bin").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ytdlp, stage / "bin" / "yt-dlp.exe")
+    shutil.copy2(ffmpeg, stage / "bin" / "ffmpeg.exe")
+    shutil.copy2(ffprobe, stage / "bin" / "ffprobe.exe")
     (stage / "portable").write_bytes(b"")
     shutil.copy2(ROOT / "localization" / "WINDOWS-FILES.md", stage / "WINDOWS-FILES.md")
     shutil.copy2(ROOT / "LICENSE", stage / "LICENSE")
@@ -336,7 +406,9 @@ def main() -> int:
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             archive.writestr(info, path.read_bytes())
-    names = verify_extracted(zip_path, build_root / "extracted", program_version, env)
+    names = verify_extracted(
+        zip_path, build_root / "extracted", program_version, env, ffmpeg_sha, ffprobe_sha
+    )
 
     extra_lines = [
         f"- Artifact: `{zip_path.name}`",

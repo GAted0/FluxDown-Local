@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
-| P08 B | 部分完成（04-2 Windows yt-dlp 固定随包与验收已实施，待 CI 验证） | 03-12/03-13 已接入过期直链刷新、原子音视频更新和生命周期防护；04-2 将 Windows x64 `yt-dlp.exe` 固定为 `2026.12.12`，写入官方下载源、SHA-256、尺寸、发布签名清单、签名 URL、官方公钥和固定指纹；构建阶段隔离 GPG 验证签名与摘要、校验 PE x86_64，并打入 ZIP `bin/yt-dlp.exe`，解压后校验哈希、大小、架构、`--version` 与本地 HTTP 解析；Rust 新增随包 `bin/yt-dlp.exe` 固定 SHA 信任解析。FFmpeg/ffprobe、Linux yt-dlp、Docker 仍 pending/未做；同 SHA CI 与真实工具行为待验证；插件 resolve 全部重试语义未完成（G13） |
+| P08 B | 部分完成（04-3 Windows FFmpeg/ffprobe 固定随包实施，待 CI 验证） | 04-2 保留 Windows `bin/yt-dlp.exe` 固定版本/签名/摘要校验；04-3 新增 GyanD/codexffmpeg `9.1` 归档固定输入、安全 ZIP 成员校验、只提取 `bin/ffmpeg.exe`/`bin/ffprobe.exe`、PE x86_64 与独立 SHA 推导、构建期 `option_env!` 信任注入、最终 ZIP 解压后版本/哈希/lavfi 合并/ffprobe 验收；Local Build 新增独立归档获取步骤，Local Check 新增离线归档测试。Linux 与 Docker 仍 pending/未做，同 SHA CI 与真实 Windows runner 结果待验证；插件 resolve 全部重试语义未完成（G13） |
 | P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |

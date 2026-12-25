@@ -18,7 +18,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MANIFEST = ROOT / "localization" / "media-tools.json"
@@ -54,6 +55,14 @@ def validate_manifest(manifest: dict) -> list[str]:
                 issues.append(f"missing tool: {platform}/{tool}")
                 continue
             if entry.get("status") == "pending":
+                continue
+            if entry.get("status") == "verified-from-archive":
+                for key in ("version", "source", "archive_member", "license", "source_correspondence"):
+                    if not entry.get(key):
+                        issues.append(f"{platform}/{tool}: missing {key}")
+                source = entry.get("source")
+                if source and not str(source).startswith(SOURCE_PREFIXES):
+                    issues.append(f"{platform}/{tool}: untrusted source")
                 continue
             for key in ("version", "source", "sha256", "license", "source_correspondence"):
                 if not entry.get(key):
@@ -106,6 +115,92 @@ def _pe_machine(path: Path) -> int:
     if offset + 6 > len(header) or header[offset : offset + 4] != b"PE\0\0":
         raise MediaToolError(f"{path.name} has no PE signature")
     return int.from_bytes(header[offset + 4 : offset + 6], "little")
+
+
+def _safe_zip_files(archive: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
+    files: dict[str, zipfile.ZipInfo] = {}
+    seen: set[str] = set()
+    for info in archive.infolist():
+        normalized = info.filename.replace("\\", "/")
+        path = PurePosixPath(normalized)
+        if path.is_absolute() or any(part in ("", "..") for part in path.parts):
+            raise MediaToolError(f"unsafe archive path: {info.filename}")
+        if path.parts and ":" in path.parts[0]:
+            raise MediaToolError(f"absolute archive path: {info.filename}")
+        mode = (info.external_attr >> 16) & 0o170000
+        if mode == 0o120000:
+            raise MediaToolError(f"symlink archive member: {info.filename}")
+        if info.is_dir():
+            continue
+        key = path.as_posix().lower()
+        if key in seen:
+            raise MediaToolError(f"duplicate archive member: {info.filename}")
+        seen.add(key)
+        files[path.as_posix()] = info
+    return files
+
+
+def _unique_tool_member(files: dict[str, zipfile.ZipInfo], name: str) -> str:
+    matches = [
+        member
+        for member in files
+        if PurePosixPath(member).name.lower() == name.lower()
+        and len(PurePosixPath(member).parts) >= 2
+        and PurePosixPath(member).parts[-2].lower() == "bin"
+    ]
+    if len(matches) != 1:
+        raise MediaToolError(f"archive must contain exactly one bin/{name}")
+    return matches[0]
+
+
+def verify_windows_ffmpeg_inputs(
+    input_dir: Path, manifest: dict | None = None
+) -> tuple[Path, Path, str, str]:
+    """Verify the pinned Gyan archive and extract only ffmpeg/ffprobe."""
+    manifest = load_manifest() if manifest is None else manifest
+    issues = validate_manifest(manifest)
+    if issues:
+        raise MediaToolError("; ".join(issues))
+    archive_meta = manifest["platforms"]["windows-x64"].get("archive")
+    if not isinstance(archive_meta, dict):
+        raise MediaToolError("windows ffmpeg archive metadata missing")
+    if not input_dir.is_absolute():
+        raise MediaToolError("FFMPEG_INPUT_DIR must be an absolute path")
+    archive_path = input_dir / str(archive_meta["filename"])
+    if not archive_path.is_file():
+        raise MediaToolError(f"missing ffmpeg archive: {archive_path.name}")
+    if archive_path.stat().st_size != int(archive_meta["size"]):
+        raise MediaToolError("ffmpeg archive size mismatch")
+    if file_sha256(archive_path) != str(archive_meta["sha256"]).lower():
+        raise MediaToolError("ffmpeg archive sha256 mismatch")
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            files = _safe_zip_files(archive)
+            ffmpeg_member = _unique_tool_member(files, "ffmpeg.exe")
+            ffprobe_member = _unique_tool_member(files, "ffprobe.exe")
+            ffmpeg_parent = PurePosixPath(ffmpeg_member).parent
+            ffprobe_parent = PurePosixPath(ffprobe_member).parent
+            if ffmpeg_parent != ffprobe_parent:
+                raise MediaToolError("ffmpeg and ffprobe are not from the same release directory")
+            extracted = input_dir / "extracted"
+            if extracted.exists():
+                shutil.rmtree(extracted)
+            extracted.mkdir(parents=True)
+            ffmpeg = extracted / "ffmpeg.exe"
+            ffprobe = extracted / "ffprobe.exe"
+            ffmpeg.write_bytes(archive.read(files[ffmpeg_member]))
+            ffprobe.write_bytes(archive.read(files[ffprobe_member]))
+            for member, info in files.items():
+                path = PurePosixPath(member)
+                if path.parent != ffmpeg_parent:
+                    continue
+                if path.name.lower() in {"license", "license.txt", "readme.txt"}:
+                    (extracted / path.name).write_bytes(archive.read(info))
+    except zipfile.BadZipFile as error:
+        raise MediaToolError(f"invalid ffmpeg archive: {error}") from error
+    if _pe_machine(ffmpeg) != 0x8664 or _pe_machine(ffprobe) != 0x8664:
+        raise MediaToolError("ffmpeg/ffprobe are not x86_64 PE")
+    return ffmpeg, ffprobe, file_sha256(ffmpeg), file_sha256(ffprobe)
 
 
 def _valid_signing_keys(status_output: str) -> set[str]:
@@ -294,6 +389,96 @@ class MediaToolsTests(unittest.TestCase):
             entry["public_key_fingerprint"].upper(),
             "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
         )
+
+    def pe_bytes(self, machine: int = 0x8664) -> bytes:
+        data = bytearray(0x100)
+        data[:2] = b"MZ"
+        data[0x3C:0x40] = (0x80).to_bytes(4, "little")
+        data[0x80:0x84] = b"PE\0\0"
+        data[0x84:0x86] = machine.to_bytes(2, "little")
+        return bytes(data)
+
+    def write_zip(self, path: Path, members: dict[str, bytes]) -> None:
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in members.items():
+                archive.writestr(name, data)
+
+    def ffmpeg_manifest(self, archive: Path) -> dict:
+        manifest = self.manifest(False)
+        manifest["platforms"]["windows-x64"]["archive"] = {
+            "filename": archive.name,
+            "sha256": file_sha256(archive),
+            "size": archive.stat().st_size,
+        }
+        for tool in ("ffmpeg", "ffprobe"):
+            manifest["platforms"]["windows-x64"][tool].update(
+                {
+                    "status": "verified-from-archive",
+                    "archive_member": f"bin/{tool}.exe",
+                    "version": "9.1",
+                    "source": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+                    "license": "GPL-3.0-or-later",
+                    "source_correspondence": "https://github.com/FFmpeg/FFmpeg/commit/74e4393595",
+                }
+            )
+        return manifest
+
+    def test_ffmpeg_archive_extracts_unique_tools_from_unicode_path(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fluxdown ffmpeg 测试 ") as temp:
+            root = Path(temp)
+            archive = root / "ffmpeg-9.1-essentials_build.zip"
+            prefix = "ffmpeg-9.1-essentials_build"
+            self.write_zip(
+                archive,
+                {
+                    f"{prefix}/bin/ffmpeg.exe": self.pe_bytes(),
+                    f"{prefix}/bin/ffprobe.exe": self.pe_bytes() + b"ffprobe",
+                    f"{prefix}/bin/ffplay.exe": self.pe_bytes(),
+                    f"{prefix}/LICENSE": b"GPL",
+                },
+            )
+            ffmpeg, ffprobe, ffmpeg_sha, ffprobe_sha = verify_windows_ffmpeg_inputs(
+                root, self.ffmpeg_manifest(archive)
+            )
+            self.assertTrue(ffmpeg.is_file())
+            self.assertTrue(ffprobe.is_file())
+            self.assertNotEqual(ffmpeg_sha, ffprobe_sha)
+            self.assertEqual(ffmpeg_sha, file_sha256(ffmpeg))
+            self.assertEqual(ffprobe_sha, file_sha256(ffprobe))
+            self.assertFalse((root / "extracted" / "ffplay.exe").exists())
+
+    def test_ffmpeg_archive_rejects_escape_duplicate_missing_and_wrong_arch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bad_zip = root / "bad.zip"
+            self.write_zip(bad_zip, {"../evil": b"x"})
+            with self.assertRaises(MediaToolError):
+                verify_windows_ffmpeg_inputs(root, self.ffmpeg_manifest(bad_zip))
+            duplicate = root / "duplicate.zip"
+            self.write_zip(
+                duplicate,
+                {
+                    "a/bin/ffmpeg.exe": self.pe_bytes(),
+                    "b/bin/ffmpeg.exe": self.pe_bytes(),
+                    "a/bin/ffprobe.exe": self.pe_bytes(),
+                },
+            )
+            with self.assertRaises(MediaToolError):
+                verify_windows_ffmpeg_inputs(root, self.ffmpeg_manifest(duplicate))
+            missing = root / "missing.zip"
+            self.write_zip(missing, {"a/bin/ffmpeg.exe": self.pe_bytes()})
+            with self.assertRaises(MediaToolError):
+                verify_windows_ffmpeg_inputs(root, self.ffmpeg_manifest(missing))
+            wrong_arch = root / "wrong.zip"
+            self.write_zip(
+                wrong_arch,
+                {
+                    "a/bin/ffmpeg.exe": self.pe_bytes(0x14C),
+                    "a/bin/ffprobe.exe": self.pe_bytes(),
+                },
+            )
+            with self.assertRaises(MediaToolError):
+                verify_windows_ffmpeg_inputs(root, self.ffmpeg_manifest(wrong_arch))
 
     def test_verified_tools_stage_only_with_matching_sha(self) -> None:
         manifest = self.manifest(True)

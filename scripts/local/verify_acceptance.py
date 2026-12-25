@@ -40,6 +40,8 @@ WINDOWS_REQUIRED = [
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
     "bin/yt-dlp.exe",
+    "bin/ffmpeg.exe",
+    "bin/ffprobe.exe",
 ]
 EVIDENCE = ["SHA256SUMS.txt", "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"]
 FORBIDDEN_ARCHIVE_SUFFIXES = {".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
@@ -207,6 +209,10 @@ def check_windows(out: Path, program_version: str, mode: str, upstream: dict, re
                         ytdlp = zf.read("bin/yt-dlp.exe")
                         if pe_machine_from_bytes(ytdlp) != 0x8664:
                             report.bad("windows: bin/yt-dlp.exe is not x86_64 PE")
+                    for media_tool in ("bin/ffmpeg.exe", "bin/ffprobe.exe"):
+                        if media_tool in names:
+                            if pe_machine_from_bytes(zf.read(media_tool)) != 0x8664:
+                                report.bad(f"windows: {media_tool} is not x86_64 PE")
             except zipfile.BadZipFile as error:
                 report.bad(f"windows: invalid ZIP: {error}")
         verify_checksums(directory, [expected, "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"], report)
