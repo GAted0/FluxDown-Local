@@ -1492,11 +1492,7 @@ async fn execute_operation(
         ActorOperation::YtdlpResolve { url } => {
             let resolution = engine
                 .manager
-                .resolve_ytdlp_preview(
-                    &url,
-                    Default::default(),
-                    CancellationToken::new(),
-                )
+                .resolve_ytdlp_preview(&url, Default::default(), CancellationToken::new())
                 .await
                 .map_err(|error| ActorError::Operation(error.to_string()))?;
             return Ok(ActorResult::YtdlpResolution(resolution));
