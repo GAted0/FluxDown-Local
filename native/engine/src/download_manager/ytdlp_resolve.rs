@@ -220,11 +220,9 @@ impl DownloadManager {
                 audio_url: queue_item.audio_url,
                 file_name: queue_item.file_name.unwrap_or_default(),
             }),
-            BatchItemOutcome::Rejected(reason) => {
-                Err(YtdlpQueueError::QueueRejected(
-                    crate::components::sanitize_error_text(&reason.to_string()),
-                ))
-            }
+            BatchItemOutcome::Rejected(reason) => Err(YtdlpQueueError::QueueRejected(
+                crate::components::sanitize_error_text(&reason.to_string()),
+            )),
         }
     }
 }

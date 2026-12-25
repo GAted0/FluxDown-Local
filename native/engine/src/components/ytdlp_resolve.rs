@@ -43,15 +43,9 @@ impl std::fmt::Debug for YtdlpResolveOptions {
             .debug_struct("YtdlpResolveOptions")
             .field("timeout", &self.timeout)
             .field("max_output_bytes", &self.max_output_bytes)
-            .field(
-                "proxy",
-                &self.proxy.as_ref().map(|_| "<redacted>"),
-            )
+            .field("proxy", &self.proxy.as_ref().map(|_| "<redacted>"))
             .field("user_agent", &self.user_agent)
-            .field(
-                "cookies",
-                &self.cookies.as_ref().map(|_| "<redacted>"),
-            )
+            .field("cookies", &self.cookies.as_ref().map(|_| "<redacted>"))
             .field("playlist_item", &self.playlist_item)
             .finish()
     }
@@ -561,17 +555,16 @@ pub(crate) async fn resolve_with_ytdlp_binary(
             return Err(YtdlpResolveError::Timeout(options.timeout));
         }
     };
-    let status = match status
-        .map_err(|_| YtdlpResolveError::Internal("process task failed".to_owned()))?
-    {
-        Ok(status) => status,
-        Err(error) => {
-            stdout_task.abort();
-            stderr_task.abort();
-            cleanup_dir(&workdir).await;
-            return Err(YtdlpResolveError::Spawn(io_error_code(&error)));
-        }
-    };
+    let status =
+        match status.map_err(|_| YtdlpResolveError::Internal("process task failed".to_owned()))? {
+            Ok(status) => status,
+            Err(error) => {
+                stdout_task.abort();
+                stderr_task.abort();
+                cleanup_dir(&workdir).await;
+                return Err(YtdlpResolveError::Spawn(io_error_code(&error)));
+            }
+        };
     let stdout = stdout_task
         .await
         .map_err(|_| YtdlpResolveError::Internal("process task failed".to_owned()))?;
@@ -854,9 +847,7 @@ mod tests {
     #[test]
     fn options_debug_redacts_proxy_password_and_cookie() {
         let options = YtdlpResolveOptions {
-            proxy: Some(
-                "http://proxyuser:synthetic-proxy-password@proxy.example:8080".to_owned(),
-            ),
+            proxy: Some("http://proxyuser:synthetic-proxy-password@proxy.example:8080".to_owned()),
             cookies: Some("synthetic-cookie-value".to_owned()),
             ..YtdlpResolveOptions::default()
         };
