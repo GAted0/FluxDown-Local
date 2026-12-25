@@ -22,6 +22,27 @@ pub const CONFIG_FFMPEG_PATH: &str = "component.ffmpeg.path";
 /// config 键：托管安装的版本号（如 `7.1`；空/缺失 = 未安装托管版本）。
 pub const CONFIG_FFMPEG_MANAGED_VERSION: &str = "component.ffmpeg.managed_version";
 
+/// P08 C 固定版本及 SHA-256 校验清单的预留接口。当前没有已固定清单，
+/// 因此旧版本遗留的 `bin/` 托管文件一律不会被视为可信并自动执行。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BundledToolTrust {
+    pub version: &'static str,
+    pub sha256: &'static str,
+}
+
+static TRUSTED_BUNDLED_FFMPEG: Option<BundledToolTrust> = None;
+static TRUSTED_BUNDLED_FFPROBE: Option<BundledToolTrust> = None;
+
+fn bundled_tool_trust(binary_name: &str) -> Option<BundledToolTrust> {
+    if binary_name == ffmpeg_binary_name() {
+        TRUSTED_BUNDLED_FFMPEG
+    } else if binary_name == ffprobe_binary_name() {
+        TRUSTED_BUNDLED_FFPROBE
+    } else {
+        None
+    }
+}
+
 /// ffmpeg 组件状态快照（探测结果，供设置页展示）。
 #[derive(Debug, Clone)]
 pub struct FfmpegStatus {
@@ -116,13 +137,69 @@ fn trusted_manual_path(raw: &str, label: &str) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
-/// 本地随包/托管路径必须位于绝对数据目录的 `bin/` 下且是常规文件。
-fn validated_bundled_path(data_dir: &Path, binary_name: &str) -> Option<PathBuf> {
-    if !data_dir.is_absolute() {
+/// 校验随包工具：必须位于绝对数据目录的 `bin/` 下、是常规文件、不是
+/// 符号链接/目录联接且 canonical 路径不逃逸 `bin/`，并通过固定 SHA-256。
+fn verified_bundled_binary(
+    data_dir: &Path,
+    binary_name: &str,
+    trust: BundledToolTrust,
+) -> Option<PathBuf> {
+    if trust.version.is_empty() || trust.sha256.is_empty() || !data_dir.is_absolute() {
+        return None;
+    }
+    if data_dir
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let name = Path::new(binary_name);
+    let mut components = name.components();
+    if !matches!(components.next(), Some(std::path::Component::Normal(_)))
+        || components.next().is_some()
+    {
+        return None;
+    }
+    let bin_dir = data_dir.join("bin");
+    let bin_meta = std::fs::symlink_metadata(&bin_dir).ok()?;
+    if bin_meta.file_type().is_symlink() || !bin_meta.is_dir() {
         return None;
     }
     let candidate = data_dir.join("bin").join(binary_name);
-    candidate.is_file().then_some(candidate)
+    let meta = std::fs::symlink_metadata(&candidate).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return None;
+    }
+    let root = std::fs::canonicalize(data_dir).ok()?;
+    let bin = std::fs::canonicalize(&bin_dir).ok()?;
+    let path = std::fs::canonicalize(&candidate).ok()?;
+    if !bin.starts_with(&root) || path.parent() != Some(bin.as_path()) {
+        return None;
+    }
+    let digest = file_sha256(&candidate)?;
+    (digest == trust.sha256.to_ascii_lowercase()).then_some(candidate)
+}
+
+fn file_sha256(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).ok()?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Some(format!("{:x}", hasher.finalize()))
+}
+
+fn trusted_bundled_binary(data_dir: &Path, binary_name: &str) -> Option<PathBuf> {
+    let trust = bundled_tool_trust(binary_name)?;
+    verified_bundled_binary(data_dir, binary_name, trust)
 }
 
 /// 状态页与实际执行共用的 ffmpeg 来源解析；保证两处看到同一来源和路径。
@@ -133,7 +210,7 @@ async fn resolve_ffmpeg_source(db: &Db, data_dir: &Path) -> (ComponentSource, Op
     {
         return (ComponentSource::Manual, Some(manual));
     }
-    if let Some(managed) = validated_bundled_path(data_dir, ffmpeg_binary_name()) {
+    if let Some(managed) = trusted_bundled_binary(data_dir, ffmpeg_binary_name()) {
         return (ComponentSource::Managed, Some(managed));
     }
     if let Some(system) = find_system_ffmpeg() {
@@ -159,18 +236,19 @@ pub async fn resolve_ffprobe(db: &Db, data_dir: &Path) -> Option<PathBuf> {
     if let Ok(Some(p)) = db.get_config(CONFIG_FFMPEG_PATH).await
         && !p.trim().is_empty()
         && let Some(manual) = trusted_manual_path(&p, "ffmpeg")
+        && let Some(cand) = ffprobe_sibling(&manual)
     {
-        if let Some(dir) = manual.parent() {
-            let cand = dir.join(ffprobe_binary_name());
-            if cand.is_absolute() && cand.is_file() {
-                return Some(cand);
-            }
-        }
+        return Some(cand);
     }
-    if let Some(managed) = validated_bundled_path(data_dir, ffprobe_binary_name()) {
+    if let Some(managed) = trusted_bundled_binary(data_dir, ffprobe_binary_name()) {
         return Some(managed);
     }
     super::find_in_path(ffprobe_binary_name())
+}
+
+fn ffprobe_sibling(manual_ffmpeg: &Path) -> Option<PathBuf> {
+    let candidate = manual_ffmpeg.parent()?.join(ffprobe_binary_name());
+    trusted_manual_path(&candidate.to_string_lossy(), "ffprobe")
 }
 
 /// 运行 `<path> -version` 解析版本串（如 `7.1` / `n7.1-...` 原样 token）。
@@ -928,10 +1006,24 @@ mod install {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::{
-        ComponentSource, ffmpeg_binary_name, ffmpeg_status, managed_ffmpeg_path,
-        resolve_ffmpeg_source, trusted_manual_path, validated_bundled_path,
+        BundledToolTrust, CONFIG_FFMPEG_PATH, ComponentSource, ffmpeg_binary_name,
+        ffmpeg_status, ffprobe_binary_name, ffprobe_sibling, managed_ffmpeg_path,
+        resolve_ffmpeg, resolve_ffmpeg_source, resolve_ffprobe, trusted_bundled_binary,
+        trusted_manual_path, verified_bundled_binary,
     };
     use std::path::Path;
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(bytes))
+    }
+
+    fn trust_for(bytes: &[u8]) -> BundledToolTrust {
+        BundledToolTrust {
+            version: "test",
+            sha256: Box::leak(sha256_hex(bytes).into_boxed_str()),
+        }
+    }
 
     #[test]
     fn managed_path_layout() {
@@ -951,13 +1043,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("bin")).unwrap();
         let binary = root.join("bin").join(ffmpeg_binary_name());
-        std::fs::write(&binary, b"").unwrap();
+        let content = b"ffmpeg trusted fixture";
+        std::fs::write(&binary, content).unwrap();
+        let ffprobe = root.join("bin").join(ffprobe_binary_name());
+        std::fs::write(&ffprobe, content).unwrap();
+        let trust = trust_for(content);
 
+        assert!(trusted_bundled_binary(&root, ffmpeg_binary_name()).is_none());
+        assert!(verified_bundled_binary(&root, "../ffmpeg", trust).is_none());
         assert_eq!(
-            validated_bundled_path(&root, ffmpeg_binary_name()),
+            verified_bundled_binary(&root, ffmpeg_binary_name(), trust),
             Some(binary.clone())
         );
-        assert!(validated_bundled_path(Path::new("relative"), ffmpeg_binary_name()).is_none());
+        assert!(
+            verified_bundled_binary(Path::new("relative"), ffmpeg_binary_name(), trust).is_none()
+        );
+        assert_eq!(
+            verified_bundled_binary(&root, ffprobe_binary_name(), trust),
+            Some(ffprobe.clone())
+        );
         assert_eq!(trusted_manual_path("ffmpeg", "ffmpeg"), None);
         assert_eq!(
             trusted_manual_path(&binary.to_string_lossy(), "ffmpeg"),
@@ -967,19 +1071,58 @@ mod tests {
             trusted_manual_path(&root.join("missing-ffmpeg").to_string_lossy(), "ffmpeg"),
             None
         );
-        assert_eq!(
-            trusted_manual_path("definitely-missing-ffmpeg", "ffmpeg"),
-            None
-        );
+        assert_eq!(trusted_manual_path("definitely-missing-ffmpeg", "ffmpeg"), None);
+        assert_eq!(ffprobe_sibling(&binary), Some(ffprobe.clone()));
+        assert_eq!(ffprobe_sibling(&root.join("missing").join("ffmpeg")), None);
 
         let db = crate::db::Db::open(&root).await.expect("open test db");
         let (source, resolved) = resolve_ffmpeg_source(&db, &root).await;
-        assert_eq!(source, ComponentSource::Managed);
+        assert_ne!(source, ComponentSource::Managed);
+        assert_ne!(resolved, Some(binary.clone()));
+        db.set_config(CONFIG_FFMPEG_PATH, &binary.to_string_lossy())
+            .await
+            .expect("set manual ffmpeg");
+        let (source, resolved) = resolve_ffmpeg_source(&db, &root).await;
+        assert_eq!(source, ComponentSource::Manual);
         assert_eq!(resolved, Some(binary.clone()));
+        assert_eq!(resolve_ffmpeg(&db, &root).await, Some(binary.clone()));
+        assert_eq!(resolve_ffprobe(&db, &root).await, Some(ffprobe));
         let status = ffmpeg_status(&db, &root).await;
-        assert_eq!(status.source, ComponentSource::Managed);
+        assert_eq!(status.source, ComponentSource::Manual);
         assert_eq!(status.path, binary.to_string_lossy().into_owned());
         drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bundled_path_rejects_symlink_escape() {
+        let root =
+            std::env::temp_dir().join(format!("fluxdown ffmpeg 链接测试 {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let outside = root.join("outside-ffmpeg");
+        let content = b"outside fixture";
+        std::fs::write(&outside, content).unwrap();
+        std::os::unix::fs::symlink(&outside, bin.join(ffmpeg_binary_name())).unwrap();
+        assert!(
+            verified_bundled_binary(&root, ffmpeg_binary_name(), trust_for(content)).is_none()
+        );
+        let _ = std::fs::remove_dir_all(&root);
+
+        let root =
+            std::env::temp_dir().join(format!("fluxdown ffmpeg 链接目录 {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let data = root.join("data");
+        let outside = root.join("outside-bin");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join(ffmpeg_binary_name()), content).unwrap();
+        std::os::unix::fs::symlink(&outside, data.join("bin")).unwrap();
+        assert!(
+            verified_bundled_binary(&data, ffmpeg_binary_name(), trust_for(content)).is_none()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

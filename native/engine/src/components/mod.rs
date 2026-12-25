@@ -21,7 +21,7 @@ mod ytdlp;
 pub use ffmpeg::*;
 pub use ytdlp::*;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// 组件下载镜像基址的 config 键（675#1）：GitHub Release API 未认证匿名限流
 /// 60 请求/小时，公司网络/部分地区直连 `github.com`/`api.github.com` 也可能
@@ -137,12 +137,27 @@ fn find_in_fallback_path(binary_name: &str) -> Option<PathBuf> {
 }
 
 /// 按给定顺序在目录列表中查找第一个存在的 `dir/binary_name` 常规文件；
-/// 空目录项跳过。纯函数，不读环境变量，便于测试。
+/// 空/相对/当前工作目录项跳过，不读取 PATH 环境变量。
 fn find_in_dirs(dirs: impl IntoIterator<Item = PathBuf>, binary_name: &str) -> Option<PathBuf> {
     dirs.into_iter()
-        .filter(|dir| dir.is_absolute() && !dir.as_os_str().is_empty())
+        .filter(|dir| is_trusted_search_dir(dir))
         .map(|dir| dir.join(binary_name))
         .find(|candidate| candidate.is_file())
+}
+
+/// 只在绝对、存在且不等于当前工作目录的 PATH 目录中查找；即使 PATH
+/// 把当前工作目录写成绝对路径也拒绝，避免执行当前目录的同名假程序。
+fn is_trusted_search_dir(dir: &Path) -> bool {
+    if !dir.is_absolute() || dir.as_os_str().is_empty() {
+        return false;
+    }
+    let (Ok(cwd), Ok(dir)) = (std::env::current_dir(), std::fs::canonicalize(dir)) else {
+        return false;
+    };
+    let Ok(cwd) = std::fs::canonicalize(cwd) else {
+        return false;
+    };
+    dir != cwd
 }
 
 /// [`exec_probe`] 的失败原因。
@@ -589,6 +604,9 @@ mod tests {
         let name = "fluxdown-test-binary";
         assert!(super::find_in_dirs([PathBuf::from(".")], name).is_none());
         assert!(super::find_in_dirs([PathBuf::from("relative/bin")], name).is_none());
+        let cwd = std::env::current_dir().unwrap();
+        assert!(!super::is_trusted_search_dir(&cwd));
+        assert!(super::is_trusted_search_dir(&std::env::temp_dir()));
     }
 
     // 675#1：未配置镜像时原样返回。
