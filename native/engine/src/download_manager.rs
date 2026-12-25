@@ -57,6 +57,7 @@ mod resolve_route;
 mod retention_grace;
 mod task_properties;
 mod ytdlp_resolve;
+mod ytdlp_refresh;
 pub use boost::BoostError;
 #[cfg(feature = "bt")]
 pub use bt_storage_ops::{BtMoveJob, BtMoveOutcome, BtMoveStart};
@@ -4710,6 +4711,8 @@ pub struct DownloadManager {
     /// key = task_id，value = 已自动重试次数。
     /// 超过 `max_auto_retries` 后不再重试，保持 error 状态等用户手动恢复。
     auto_retry_counts: HashMap<String, u32>,
+    /// One-shot expired-link re-resolve budget per yt-dlp task failure round.
+    ytdlp_refresh_counts: HashMap<String, u32>,
     /// Process-local browser non-GET requests for resuming unfinished tasks.
     /// Removed on completion, deletion, or URL replacement; never persisted.
     replayable_requests: HashMap<String, ReplayableRequest>,
@@ -4995,6 +4998,7 @@ impl DownloadManager {
             priority_task_id: None,
             auto_paused_ids: Vec::new(),
             auto_retry_counts: HashMap::new(),
+            ytdlp_refresh_counts: HashMap::new(),
             replayable_requests: HashMap::new(),
             browser_hosted_tasks: HashMap::new(),
             pending_file_unlinks: HashMap::new(),
@@ -9438,6 +9442,12 @@ impl DownloadManager {
             // 一次机会，即使用户把 max_auto_retries 设为 0 或配额已耗尽。
             if !retry_pending
                 && max_retries != 0
+                && self.try_refresh_ytdlp_task(&task).await
+            {
+                retry_pending = true;
+            }
+            if !retry_pending
+                && max_retries != 0
                 && task.status == 4
                 && task.request_method.is_empty()
                 && is_retriable_error(&task.error_message)
@@ -9493,6 +9503,7 @@ impl DownloadManager {
                 self.retry_unschedule(task_id);
                 // 成功完成：结束本轮通用重试与一次性备用链路状态。
                 self.auto_retry_counts.remove(task_id);
+                self.ytdlp_refresh_counts.remove(task_id);
                 #[cfg(feature = "plugins")]
                 self.intercept_retry_counts.remove(task_id);
                 self.auto_failover_pending.remove(task_id);

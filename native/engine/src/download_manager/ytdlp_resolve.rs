@@ -88,7 +88,7 @@ fn default_file_name(title: &str, ext: &str) -> String {
 }
 
 impl DownloadManager {
-    fn prepare_ytdlp_options(
+    pub(super) fn prepare_ytdlp_options(
         &self,
         source_url: &str,
         mut options: YtdlpResolveOptions,
@@ -186,7 +186,7 @@ impl DownloadManager {
             ignore_tls_errors: false,
             extra_headers: std::collections::HashMap::from([(
                 crate::downloader::YTDLP_TARGET_POLICY_HEADER.to_owned(),
-                "public".to_owned(),
+                super::ytdlp_refresh::encode_task_meta(&format),
             )]),
             selected_file_indices: Vec::new(),
             unattended_selection: true,
