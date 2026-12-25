@@ -259,13 +259,19 @@ fn target_host_allowed(host: &str) -> bool {
 }
 
 fn http_url(raw: &str) -> Option<String> {
-    let parsed = url::Url::parse(raw).ok()?;
-    (matches!(parsed.scheme(), "http" | "https")
+    is_public_target_url(raw).then(|| raw.to_owned())
+}
+
+/// Target policy shared by yt-dlp output validation and downloader redirects.
+pub(crate) fn is_public_target_url(raw: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(raw) else {
+        return false;
+    };
+    matches!(parsed.scheme(), "http" | "https")
         && parsed.host_str().is_some()
         && parsed.username().is_empty()
         && parsed.password().is_none()
-        && parsed.host_str().is_some_and(target_host_allowed))
-    .then(|| raw.to_owned())
+        && parsed.host_str().is_some_and(target_host_allowed)
 }
 
 fn build_ytdlp_args(
@@ -686,6 +692,20 @@ mod tests {
             parse_resolution(b"not json"),
             Err(YtdlpResolveError::InvalidJson(_))
         ));
+    }
+
+    #[test]
+    fn target_policy_rejects_private_and_loopback_urls() {
+        for url in [
+            "http://127.0.0.1/video",
+            "http://localhost/video",
+            "http://[::1]/video",
+            "http://10.0.0.5/video",
+            "http://192.168.1.8/video",
+        ] {
+            assert!(!is_public_target_url(url), "{url}");
+        }
+        assert!(is_public_target_url("https://example.test/video"));
     }
 
     #[test]

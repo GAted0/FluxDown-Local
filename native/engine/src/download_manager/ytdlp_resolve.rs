@@ -184,7 +184,10 @@ impl DownloadManager {
             queue_id: request.queue_id,
             checksum: String::new(),
             ignore_tls_errors: false,
-            extra_headers: std::collections::HashMap::new(),
+            extra_headers: std::collections::HashMap::from([(
+                crate::downloader::YTDLP_TARGET_POLICY_HEADER.to_owned(),
+                "public".to_owned(),
+            )]),
             selected_file_indices: Vec::new(),
             unattended_selection: true,
             method: None,

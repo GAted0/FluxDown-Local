@@ -156,6 +156,10 @@ impl<'s> HttpRequest<'s> {
         let mut method = self.method.clone();
         let mut keeps_body = true;
         let mut previous: Option<Url> = None;
+        let restrict_public_redirects = self
+            .spec
+            .extra_headers
+            .contains_key(crate::downloader::YTDLP_TARGET_POLICY_HEADER);
         // 本条跳转链里服务器下发的 Cookie（下发方 URL, `name=value`）：只在本链内覆盖捕获值。
         let mut learned: Vec<(Url, String)> = Vec::new();
         let mut hops = 0;
@@ -199,6 +203,14 @@ impl<'s> HttpRequest<'s> {
                     next.scheme(),
                     next
                 )));
+            }
+            if restrict_public_redirects
+                && next.host_str() != url.host_str()
+                && !crate::components::is_public_target_url(next.as_str())
+            {
+                return Err(DownloadError::Other(
+                    "redirect target is not allowed by target policy".to_owned(),
+                ));
             }
             if hops == MAX_REDIRECTS {
                 return Err(DownloadError::Other(format!(
@@ -2099,6 +2111,60 @@ mod tests {
         assert_eq!(hops(&log).len(), MAX_REDIRECTS + 1);
         let ftp = send("/ftp").await.unwrap_err();
         assert!(ftp.to_string().contains("unsupported scheme"), "{ftp}");
+    }
+
+    #[tokio::test]
+    async fn ytdlp_target_policy_blocks_private_redirect_and_allows_same_host() {
+        fn route(seen: &Seen, port: u16) -> String {
+            match seen.path.as_str() {
+                "/same" => redirect("302 Found", "/file", ""),
+                "/private" => redirect(
+                    "302 Found",
+                    &format!("http://127.0.0.1:{port}/blocked"),
+                    "",
+                ),
+                "/file" => response("200 OK", "", "ok"),
+                _ => response("200 OK", "", "blocked"),
+            }
+        }
+        let (port, log) = serve(route).await;
+        let client = client(port, &["ytdlp.policy.test"]);
+        let mut spec = RequestSpec::empty_get();
+        spec.extra_headers.insert(
+            crate::downloader::YTDLP_TARGET_POLICY_HEADER.to_owned(),
+            "public".to_owned(),
+        );
+        let same = build_request(
+            &client,
+            &format!("http://ytdlp.policy.test:{port}/same"),
+            reqwest::Method::GET,
+            &spec,
+        )
+        .send()
+        .await
+        .unwrap();
+        assert_eq!(same.status(), 200);
+        let blocked = build_request(
+            &client,
+            &format!("http://ytdlp.policy.test:{port}/private"),
+            reqwest::Method::GET,
+            &spec,
+        )
+        .send()
+        .await;
+        assert!(
+            blocked
+                .unwrap_err()
+                .to_string()
+                .contains("target policy")
+        );
+        let seen = hops(&log);
+        assert!(seen.iter().all(|hop| hop.path != "/blocked"));
+        assert!(
+            seen.iter()
+                .all(|hop| hop.header("x-fluxdown-ytdlp-target-policy").is_none())
+        );
+        assert!(seen.iter().any(|hop| hop.path == "/file"));
     }
 
     /// 跨请求、跨任务时捕获（或插件刷新）的 Cookie 优先：先前响应下发的同名旧值不得盖掉它；

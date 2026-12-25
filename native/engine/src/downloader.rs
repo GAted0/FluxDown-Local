@@ -594,7 +594,9 @@ pub(crate) fn apply_extra_headers_where(
 
 /// 永不从外部输入（扩展捕获 / 插件改写）转发的请求头，由 HTTP 栈或下载引擎独占管理。
 /// 按小写比较（`HeaderName` 恒为小写）。
-pub(crate) const BLOCKED_REQUEST_HEADERS: [&str; 8] = [
+pub(crate) const YTDLP_TARGET_POLICY_HEADER: &str = "x-fluxdown-ytdlp-target-policy";
+
+pub(crate) const BLOCKED_REQUEST_HEADERS: [&str; 9] = [
     "accept-encoding",
     "content-encoding",
     "transfer-encoding",
@@ -603,6 +605,7 @@ pub(crate) const BLOCKED_REQUEST_HEADERS: [&str; 8] = [
     "connection",
     "range",
     "if-range",
+    YTDLP_TARGET_POLICY_HEADER,
 ];
 
 /// 一条按站点附加的请求头规则：只对 [`crate::auth::site_key`] 等于 `origin` 的请求生效。
