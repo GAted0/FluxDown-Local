@@ -14,6 +14,33 @@
 # 也可用 -e FLUXDOWN_TOKEN=... 预置，此时不生成口令）：
 #   docker run -d -p 17800:17800 -v fluxdown-data:/data fluxdown-server
 
+# ── Stage 0: 目标架构 Debian 13 运行时依赖与固定 FFmpeg/ffprobe ──
+FROM debian:trixie-slim AS runtime-deps
+ARG TARGETARCH
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl tini xz-utils \
+    && case "$TARGETARCH" in \
+         amd64) deb_arch=amd64; expected_sha=163a972a27fd8d268f6ffbaceca82fd3be0bcb47b1150fbdd0377867862384b3; expected_size=2031804 ;; \
+         arm64) deb_arch=arm64; expected_sha=9f4965c95dd5b9e4fab9d9ce4503146c150db8a4fafb67fc4af278b21351955c; expected_size=2018704 ;; \
+         *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+       esac \
+    && test "$(dpkg --print-architecture)" = "$deb_arch" \
+    && cd /tmp \
+    && apt-get download "ffmpeg=7:7.1.6-0+deb13u1" \
+    && deb="$(ls ffmpeg_*_${deb_arch}.deb)" \
+    && test "$(stat -c%s "$deb")" = "$expected_size" \
+    && test "$(sha256sum "$deb" | cut -d' ' -f1)" = "$expected_sha" \
+    && test "$(dpkg-deb -f "$deb" Package)" = "ffmpeg" \
+    && test "$(dpkg-deb -f "$deb" Version)" = "7:7.1.6-0+deb13u1" \
+    && test "$(dpkg-deb -f "$deb" Architecture)" = "$deb_arch" \
+    && apt-get install -y --no-install-recommends "ffmpeg=7:7.1.6-0+deb13u1" \
+    && test "$(dpkg-query -W -f='${Version}' ffmpeg)" = "7:7.1.6-0+deb13u1" \
+    && mkdir -p /trust \
+    && sha256sum /usr/bin/ffmpeg | cut -d' ' -f1 > /trust/ffmpeg.sha \
+    && sha256sum /usr/bin/ffprobe | cut -d' ' -f1 > /trust/ffprobe.sha \
+    && rm -f /tmp/ffmpeg_*_${deb_arch}.deb \
+    && rm -rf /var/lib/apt/lists/*
+
 # ── Stage 1: Web 前端（Vite SPA，bun 锁文件；产物架构无关，跑在构建机架构）──
 FROM --platform=$BUILDPLATFORM oven/bun:1 AS web
 WORKDIR /src/web
@@ -31,7 +58,7 @@ RUN bun run build
 # SQLite 和 TLS 兼容用的 OpenSSL 由 Cargo 静态构建；OpenSSL Configure 需要 Perl。
 # CI 构建 `--target server-check`（cargo check，无代码生成）在合入时暴露构建上下文缺失：
 # workspace 成员、[patch] 目录、include_bytes! 资源、build.rs 读取的文件。
-FROM --platform=$BUILDPLATFORM rust:1-bookworm AS server-src
+FROM --platform=$BUILDPLATFORM rust:1-trixie AS server-src
 ARG TARGETARCH
 WORKDIR /src
 # aarch64 交叉链接器 / cc（libsqlite3-sys 等 build script 用）
@@ -86,21 +113,24 @@ RUN --mount=type=cache,id=fluxdown-cargo-registry-$TARGETARCH,target=/usr/local/
 # ── Stage 2c: Rust 服务器（编译 fluxdown_agent(web-ui) + fluxdown_daemon，按 TARGETARCH 交叉编译）──
 FROM server-src AS server
 ARG TARGETARCH
+ARG FLUXDOWN_BUNDLED_YTDLP_SHA256
+COPY --from=runtime-deps /trust/ffmpeg.sha /trust/ffprobe.sha /tmp/
 RUN --mount=type=cache,id=fluxdown-cargo-registry-$TARGETARCH,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=fluxdown-cargo-target-$TARGETARCH,target=/src/target,sharing=locked \
+    FLUXDOWN_BUNDLED_FFMPEG_SHA256="$(cat /tmp/ffmpeg.sha)" \
+    FLUXDOWN_BUNDLED_FFPROBE_SHA256="$(cat /tmp/ffprobe.sha)" \
+    FLUXDOWN_BUNDLED_YTDLP_SHA256="$FLUXDOWN_BUNDLED_YTDLP_SHA256" \
     cargo build --release --locked -p fluxdown_agent --features web-ui --target "$(cat /rust-target)" \
     && cargo build --release --locked -p fluxdown_daemon --target "$(cat /rust-target)" \
     && cp "target/$(cat /rust-target)/release/fluxdown-agent" "target/$(cat /rust-target)/release/fluxdownd" /usr/local/bin/
 
-# ── Stage 3: 运行时（目标架构 debian-slim + ca-certificates，rustls 读系统根证书）──
-# xz-utils：托管 ffmpeg 组件在 Linux 上是 .tar.xz，components/ffmpeg.rs 走系统 `tar -xJf` 解压（#649）
-FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl tini xz-utils \
-    && rm -rf /var/lib/apt/lists/*
+# ── Stage 4: 最终运行时（继承已验证 Debian 13 依赖与工具层）──
+FROM runtime-deps AS runtime
 WORKDIR /app
 # fluxdownd 必须与 fluxdown-agent 同目录（agent 按同级路径拉起 daemon）
 COPY --from=server /usr/local/bin/fluxdown-agent /usr/local/bin/fluxdownd /app/
+COPY --from=ytdlp yt-dlp /app/bin/yt-dlp
+RUN chmod 0755 /app/bin/yt-dlp
 # FLUXDOWN_BIND / FLUXDOWN_DATABASE_URL / FLUXDOWN_DEMO / FLUXDOWN_LANG 等见 native/agent 的 server 模式说明
 # FLUXDOWN_INSTALL_SOURCE：容器内替换二进制会随重建丢失，应用内更新改为提示拉取新镜像。
 # MIMALLOC_PURGE_DELAY=0：释放的内存立即归还系统（mimalloc 只在启动时读取；daemon 继承）。

@@ -209,6 +209,21 @@ fn trusted_bundled_binary(data_dir: &Path, binary_name: &str) -> Option<PathBuf>
     verified_bundled_binary(data_dir, binary_name, trust)
 }
 
+#[cfg(target_os = "linux")]
+fn trusted_linux_tool(path: &str, sha: Option<&'static str>) -> Option<PathBuf> {
+    let sha = sha?;
+    let candidate = Path::new(path);
+    let meta = std::fs::symlink_metadata(candidate).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return None;
+    }
+    let canonical = std::fs::canonicalize(candidate).ok()?;
+    if canonical != candidate {
+        return None;
+    }
+    (file_sha256(&canonical)? == sha.to_ascii_lowercase()).then_some(canonical)
+}
+
 /// 状态页与实际执行共用的 ffmpeg 来源解析；保证两处看到同一来源和路径。
 async fn resolve_ffmpeg_source(db: &Db, data_dir: &Path) -> (ComponentSource, Option<PathBuf>) {
     if let Ok(Some(p)) = db.get_config(CONFIG_FFMPEG_PATH).await
@@ -216,6 +231,13 @@ async fn resolve_ffmpeg_source(db: &Db, data_dir: &Path) -> (ComponentSource, Op
         && let Some(manual) = trusted_manual_path(&p, "ffmpeg")
     {
         return (ComponentSource::Manual, Some(manual));
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(system) = trusted_linux_tool(
+        "/usr/bin/ffmpeg",
+        option_env!("FLUXDOWN_BUNDLED_FFMPEG_SHA256"),
+    ) {
+        return (ComponentSource::Managed, Some(system));
     }
     if let Some(managed) = trusted_bundled_binary(data_dir, ffmpeg_binary_name()) {
         return (ComponentSource::Managed, Some(managed));
@@ -246,6 +268,13 @@ pub async fn resolve_ffprobe(db: &Db, data_dir: &Path) -> Option<PathBuf> {
         && let Some(cand) = ffprobe_sibling(&manual)
     {
         return Some(cand);
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(system) = trusted_linux_tool(
+        "/usr/bin/ffprobe",
+        option_env!("FLUXDOWN_BUNDLED_FFPROBE_SHA256"),
+    ) {
+        return Some(system);
     }
     if let Some(managed) = trusted_bundled_binary(data_dir, ffprobe_binary_name()) {
         return Some(managed);

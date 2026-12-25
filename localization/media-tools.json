@@ -51,12 +51,38 @@
     "linux-amd64": {
       "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
       "ffprobe": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
-      "yt-dlp": { "version": null, "source": null, "sha256": null, "license": "Unlicense", "source_correspondence": null, "status": "pending" }
+      "yt-dlp": {
+        "version": "2026.12.12",
+        "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux",
+        "sha256": "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",
+        "size": 41443808,
+        "asset_name": "yt-dlp_linux",
+        "license": "Unlicense for yt-dlp; standalone binary includes third-party components, see yt-dlp THIRD_PARTY_LICENSES.txt and source correspondence",
+        "source_correspondence": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12",
+        "checksums_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS",
+        "signature_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS.sig",
+        "public_key_url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/public.key",
+        "public_key_fingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
+        "status": "verified"
+      }
     },
     "linux-arm64": {
       "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
       "ffprobe": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
-      "yt-dlp": { "version": null, "source": null, "sha256": null, "license": "Unlicense", "source_correspondence": null, "status": "pending" }
+      "yt-dlp": {
+        "version": "2026.12.12",
+        "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux_aarch64",
+        "sha256": "13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a",
+        "size": 40853744,
+        "asset_name": "yt-dlp_linux_aarch64",
+        "license": "Unlicense for yt-dlp; standalone binary includes third-party components, see yt-dlp THIRD_PARTY_LICENSES.txt and source correspondence",
+        "source_correspondence": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12",
+        "checksums_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS",
+        "signature_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS.sig",
+        "public_key_url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/public.key",
+        "public_key_fingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
+        "status": "verified"
+      }
     }
   }
 }

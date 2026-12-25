@@ -12,11 +12,15 @@ import argparse
 import json
 import os
 import platform
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common as common  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import media_tools  # noqa: E402
 
 ROOT = common.ROOT
 IMAGE_REPO = "fluxdown-server"
@@ -59,13 +63,23 @@ def main() -> int:
 
     env = dict(os.environ)
     env["DOCKER_BUILDKIT"] = "1"
-    # No official cloud/analytics keys are injected; explicit empty build args.
-    common.run(
-        [
+    ytdlp_dir = env.get("YTDLP_LINUX_INPUT_DIR", "").strip()
+    if not ytdlp_dir:
+        fail("YTDLP_LINUX_INPUT_DIR is required for the pinned Linux yt-dlp input")
+    ytdlp = media_tools.verify_linux_ytdlp_inputs(Path(ytdlp_dir), arch)
+    ytdlp_sha = media_tools.load_manifest()["platforms"][f"linux-{arch}"]["yt-dlp"]["sha256"]
+    with tempfile.TemporaryDirectory(prefix="fluxdown-docker-ytdlp-") as ytdlp_context:
+        shutil.copy2(ytdlp, Path(ytdlp_context) / "yt-dlp")
+        ytdlp_context_path = Path(ytdlp_context)
+        # No official cloud/analytics keys are injected; explicit empty build args.
+        common.run(
+            [
             "docker",
             "build",
             "--platform",
             f"linux/{arch}",
+            "--build-context",
+            f"ytdlp={ytdlp_context_path}",
             "--file",
             "docker/server.Dockerfile",
             "--tag",
@@ -76,10 +90,12 @@ def main() -> int:
             "FLUXDOWN_ANALYTICS_APP_KEY=",
             "--build-arg",
             "FLUXCLOUD_BASE_URL=",
+            "--build-arg",
+            f"FLUXDOWN_BUNDLED_YTDLP_SHA256={ytdlp_sha}",
             ".",
-        ],
-        env=env,
-    )
+            ],
+            env=env,
+        )
     inspect = common.run(["docker", "image", "inspect", image_ref], capture=True)
     details = json.loads(inspect.stdout)[0]
     actual_arch = details.get("Architecture")
@@ -96,6 +112,33 @@ def main() -> int:
             image_ref,
             "-c",
             "test -x /app/fluxdown-agent && test -x /app/fluxdownd && test -d /data && echo OK",
+        ]
+    )
+    common.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--entrypoint",
+            "/bin/sh",
+            image_ref,
+            "-c",
+            "set -eu; . /etc/os-release; test \"$ID\" = debian; test \"$VERSION_ID\" = 13; "
+            "test \"$VERSION_CODENAME\" = trixie; "
+            "test \"$(dpkg --print-architecture)\" = \"$0\"; "
+            "test \"$(dpkg-query -W -f='${Version}' ffmpeg)\" = '7:7.1.6-0+deb13u1'; "
+            "test -x /usr/bin/ffmpeg && test -x /usr/bin/ffprobe && test -x /app/bin/yt-dlp; "
+            "ffmpeg -version >/dev/null; ffprobe -version >/dev/null; "
+            "YTDLP_NO_PLUGINS=1 /app/bin/yt-dlp --ignore-config --no-plugin-dirs --no-js-runtimes --version | grep -Fx '2026.12.12'; "
+            "d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; "
+            "ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=black:s=64x64:d=1 -an -c:v mpeg4 \"$d/v.mp4\"; "
+            "ffmpeg -y -hide_banner -loglevel error -f lavfi -i sine=frequency=1000:duration=1 -vn -c:a aac \"$d/a.m4a\"; "
+            "ffmpeg -y -hide_banner -loglevel error -i \"$d/v.mp4\" -i \"$d/a.m4a\" -map 0:v:0 -map 1:a:0 -c copy \"$d/m.mp4\"; "
+            "ffprobe -v error -show_streams -show_format -of json \"$d/m.mp4\" > \"$d/p.json\"; "
+            "test \"$(grep -c '\"codec_type\": \"video\"' \"$d/p.json\")\" -eq 1; "
+            "test \"$(grep -c '\"codec_type\": \"audio\"' \"$d/p.json\")\" -eq 1; "
+            "ffprobe -v error -show_entries format=duration -of csv=p=0 \"$d/m.mp4\" | awk 'BEGIN{exit !($1+0>0)}'",
+            arch,
         ]
     )
     image_tar = out_dir / "image.tar"

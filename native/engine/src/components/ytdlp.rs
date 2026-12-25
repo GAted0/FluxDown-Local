@@ -24,14 +24,29 @@ pub const CONFIG_YTDLP_PATH: &str = "component.ytdlp.path";
 /// config 键：托管安装的版本 tag（如 `2026.07.04`；空/缺失 = 未安装托管版本）。
 pub const CONFIG_YTDLP_MANAGED_VERSION: &str = "component.ytdlp.managed_version";
 
-static TRUSTED_BUNDLED_YTDLP: Option<BundledToolTrust> = Some(BundledToolTrust {
-    version: "2026.12.12",
-    sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
-});
+fn bundled_ytdlp_trust() -> Option<BundledToolTrust> {
+    #[cfg(windows)]
+    {
+        return Some(BundledToolTrust {
+            version: "2026.12.12",
+            sha256: "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        let sha = option_env!("FLUXDOWN_BUNDLED_YTDLP_SHA256")?;
+        (sha.len() == 64 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| {
+            BundledToolTrust {
+                version: "2026.12.12",
+                sha256: sha,
+            }
+        })
+    }
+}
 
 fn bundled_ytdlp_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    verified_bundled_binary(exe.parent()?, ytdlp_binary_name(), TRUSTED_BUNDLED_YTDLP?)
+    verified_bundled_binary(exe.parent()?, ytdlp_binary_name(), bundled_ytdlp_trust()?)
 }
 
 /// yt-dlp 组件状态快照（探测结果，供设置页展示）。字段语义同
@@ -617,7 +632,7 @@ mod install {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{TRUSTED_BUNDLED_YTDLP, managed_ytdlp_path, platform_asset};
+    use super::{bundled_ytdlp_trust, managed_ytdlp_path, platform_asset};
     use std::path::Path;
 
     #[test]
@@ -645,9 +660,12 @@ mod tests {
 
     #[test]
     fn bundled_ytdlp_trust_is_pinned() {
-        let trust = TRUSTED_BUNDLED_YTDLP.expect("trust");
-        assert_eq!(trust.version, "2026.12.12");
-        assert_eq!(trust.sha256.len(), 64);
-        assert!(trust.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        if let Some(trust) = bundled_ytdlp_trust() {
+            assert_eq!(trust.version, "2026.12.12");
+            assert_eq!(trust.sha256.len(), 64);
+            assert!(trust.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        } else {
+            assert!(!cfg!(windows), "Windows bundled yt-dlp trust must be pinned");
+        }
     }
 }

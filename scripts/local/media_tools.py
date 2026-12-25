@@ -304,6 +304,56 @@ def verify_windows_ytdlp_inputs(input_dir: Path) -> Path:
     return asset
 
 
+def _elf_machine(path: Path) -> int:
+    header = path.read_bytes()[:20]
+    if len(header) < 20 or header[:4] != b"\x7fELF":
+        raise MediaToolError(f"{path.name} is not an ELF file")
+    return int.from_bytes(header[18:20], "little")
+
+
+def verify_linux_ytdlp_inputs(input_dir: Path, arch: str) -> Path:
+    platform = f"linux-{arch}"
+    manifest = load_manifest()
+    issues = validate_manifest(manifest)
+    if issues:
+        raise MediaToolError("; ".join(issues))
+    entry = manifest["platforms"][platform]["yt-dlp"]
+    if not input_dir.is_absolute():
+        raise MediaToolError("YTDLP_LINUX_INPUT_DIR must be an absolute path")
+    asset = input_dir / entry["asset_name"]
+    sums = input_dir / "SHA2-256SUMS"
+    signature = input_dir / "SHA2-256SUMS.sig"
+    public_key = input_dir / "public.key"
+    for path in (asset, sums, signature, public_key):
+        if not path.is_file():
+            raise MediaToolError(f"missing linux yt-dlp input: {path.name}")
+    if asset.stat().st_size != int(entry["size"]):
+        raise MediaToolError("linux yt-dlp size mismatch")
+    with tempfile.TemporaryDirectory(prefix="fluxdown-ytdlp-gnupg-") as temp_home:
+        home = Path(temp_home)
+        if _gpg(home, "--import", str(public_key)).returncode != 0:
+            raise MediaToolError("yt-dlp public key import failed")
+        listed = _gpg(home, "--with-colons", "--fingerprint", "--list-keys")
+        fingerprints = {
+            line.split(":")[9].replace(" ", "").upper()
+            for line in listed.stdout.splitlines()
+            if line.startswith("fpr:")
+        }
+        expected = str(entry["public_key_fingerprint"]).upper()
+        if expected not in fingerprints:
+            raise MediaToolError("yt-dlp public key fingerprint mismatch")
+        verified = _gpg(home, "--status-fd", "1", "--verify", str(signature), str(sums))
+        if verified.returncode != 0 or expected not in _valid_signing_keys(verified.stdout):
+            raise MediaToolError("yt-dlp signature is not from the pinned primary key")
+    signed = _checksum_from_sums(sums.read_text(encoding="utf-8"), entry["asset_name"])
+    if signed != str(entry["sha256"]).lower() or file_sha256(asset) != signed:
+        raise MediaToolError("linux yt-dlp checksum mismatch")
+    expected_machine = {"amd64": 0x3E, "arm64": 0xB7}.get(arch)
+    if expected_machine is None or _elf_machine(asset) != expected_machine:
+        raise MediaToolError("linux yt-dlp ELF architecture mismatch")
+    return asset
+
+
 def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:

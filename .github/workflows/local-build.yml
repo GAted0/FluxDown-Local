@@ -267,6 +267,23 @@ jobs:
         env:
           MESSAGE: '> 原版对照（UPSTREAM BASELINE）：手动 baseline 构建，保持上游原版版本与目录，不作发布/PR 门槛。'
         run: printf '%s\n' "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch pinned Linux yt-dlp release inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YTDLP_LINUX_INPUT_DIR: ${{ runner.temp }}/fluxdown-ytdlp-linux
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$YTDLP_LINUX_INPUT_DIR"
+          asset='yt-dlp_linux'
+          if [ "$ARCH" = 'arm64' ]; then asset='yt-dlp_linux_aarch64'; fi
+          gh release download 2026.12.12 --repo yt-dlp/yt-dlp \
+            --pattern "$asset" --pattern 'SHA2-256SUMS' \
+            --pattern 'SHA2-256SUMS.sig' --dir "$YTDLP_LINUX_INPUT_DIR"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            'repos/yt-dlp/yt-dlp/contents/public.key?ref=master' \
+            > "$YTDLP_LINUX_INPUT_DIR/public.key"
       - name: Build Docker image via P03 contract
         shell: bash
         env:
@@ -278,6 +295,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           OUT_DIR: dist/docker/${{ matrix.arch }}
+          YTDLP_LINUX_INPUT_DIR: ${{ runner.temp }}/fluxdown-ytdlp-linux
         run: >-
           python3 scripts/local/platform_build.py
           --platform docker --arch "$ARCH" --mode "$LOCAL_MODE"
