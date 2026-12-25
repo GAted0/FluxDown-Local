@@ -11,9 +11,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use super::DownloadManager;
-use crate::components::{
-    YtdlpFormatOption, YtdlpResolution, resolve_with_ytdlp,
-};
+use crate::components::{YtdlpFormatOption, YtdlpResolution, resolve_with_ytdlp};
 use crate::model::TaskInfo;
 
 pub(crate) const YTDLP_TASK_META_VERSION: u32 = 1;
@@ -235,8 +233,16 @@ mod tests {
     #[test]
     fn only_explicit_expiry_evidence_triggers_one_refresh() {
         let meta = meta(&format("137", "video.mp4", 100));
-        assert!(should_refresh(Some(&meta), "HTTP 403 ... expired signed url", 0));
-        assert!(!should_refresh(Some(&meta), "HTTP 403 ... expired signed url", 1));
+        assert!(should_refresh(
+            Some(&meta),
+            "HTTP 403 ... expired signed url",
+            0
+        ));
+        assert!(!should_refresh(
+            Some(&meta),
+            "HTTP 403 ... expired signed url",
+            1
+        ));
         assert!(!should_refresh(Some(&meta), "HTTP 401 unauthorized", 0));
         assert!(!should_refresh(Some(&meta), "TLS certificate error", 0));
         assert!(!should_refresh(Some(&meta), "proxy policy rejected", 0));

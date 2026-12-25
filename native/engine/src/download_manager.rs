@@ -56,8 +56,8 @@ mod group_dirs;
 mod resolve_route;
 mod retention_grace;
 mod task_properties;
-mod ytdlp_resolve;
 mod ytdlp_refresh;
+mod ytdlp_resolve;
 pub use boost::BoostError;
 #[cfg(feature = "bt")]
 pub use bt_storage_ops::{BtMoveJob, BtMoveOutcome, BtMoveStart};
@@ -9440,10 +9440,7 @@ impl DownloadManager {
 
             // 通用自动重试只在备用链路没有接管本轮时参与。备用链路始终有
             // 一次机会，即使用户把 max_auto_retries 设为 0 或配额已耗尽。
-            if !retry_pending
-                && max_retries != 0
-                && self.try_refresh_ytdlp_task(&task).await
-            {
+            if !retry_pending && max_retries != 0 && self.try_refresh_ytdlp_task(&task).await {
                 retry_pending = true;
             }
             if !retry_pending
