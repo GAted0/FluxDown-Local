@@ -1006,10 +1006,10 @@ mod install {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::{
-        BundledToolTrust, CONFIG_FFMPEG_PATH, ComponentSource, ffmpeg_binary_name,
-        ffmpeg_status, ffprobe_binary_name, ffprobe_sibling, managed_ffmpeg_path,
-        resolve_ffmpeg, resolve_ffmpeg_source, resolve_ffprobe, trusted_bundled_binary,
-        trusted_manual_path, verified_bundled_binary,
+        BundledToolTrust, CONFIG_FFMPEG_PATH, ComponentSource, ffmpeg_binary_name, ffmpeg_status,
+        ffprobe_binary_name, ffprobe_sibling, managed_ffmpeg_path, resolve_ffmpeg,
+        resolve_ffmpeg_source, resolve_ffprobe, trusted_bundled_binary, trusted_manual_path,
+        verified_bundled_binary,
     };
     use std::path::Path;
 
@@ -1071,7 +1071,10 @@ mod tests {
             trusted_manual_path(&root.join("missing-ffmpeg").to_string_lossy(), "ffmpeg"),
             None
         );
-        assert_eq!(trusted_manual_path("definitely-missing-ffmpeg", "ffmpeg"), None);
+        assert_eq!(
+            trusted_manual_path("definitely-missing-ffmpeg", "ffmpeg"),
+            None
+        );
         assert_eq!(ffprobe_sibling(&binary), Some(ffprobe.clone()));
         assert_eq!(ffprobe_sibling(&root.join("missing").join("ffmpeg")), None);
 
@@ -1106,9 +1109,7 @@ mod tests {
         let content = b"outside fixture";
         std::fs::write(&outside, content).unwrap();
         std::os::unix::fs::symlink(&outside, bin.join(ffmpeg_binary_name())).unwrap();
-        assert!(
-            verified_bundled_binary(&root, ffmpeg_binary_name(), trust_for(content)).is_none()
-        );
+        assert!(verified_bundled_binary(&root, ffmpeg_binary_name(), trust_for(content)).is_none());
         let _ = std::fs::remove_dir_all(&root);
 
         let root =
@@ -1120,9 +1121,7 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join(ffmpeg_binary_name()), content).unwrap();
         std::os::unix::fs::symlink(&outside, data.join("bin")).unwrap();
-        assert!(
-            verified_bundled_binary(&data, ffmpeg_binary_name(), trust_for(content)).is_none()
-        );
+        assert!(verified_bundled_binary(&data, ffmpeg_binary_name(), trust_for(content)).is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
