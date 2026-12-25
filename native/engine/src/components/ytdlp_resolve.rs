@@ -267,12 +267,19 @@ fn build_ytdlp_args(
             "playlist selection is not supported by the native resolver yet".to_owned(),
         ));
     }
+    // External plugin discovery is disabled both by the documented environment
+    // switch and by ignoring all plugin directories. JS runtimes (and therefore
+    // remote JS challenge components) are disabled by `--no-js-runtimes`; no
+    // version-specific remote-component switch is assumed before P08 C pins
+    // the supported yt-dlp release. An older binary that rejects
+    // `--no-plugin-dirs` fails with the normal explicit Exit error.
     let mut args = vec![
         "--ignore-config".to_owned(),
         "--no-warnings".to_owned(),
         "--no-progress".to_owned(),
         "--no-cache-dir".to_owned(),
         "--no-playlist".to_owned(),
+        "--no-plugin-dirs".to_owned(),
         "--no-js-runtimes".to_owned(),
         "--skip-download".to_owned(),
         "--dump-single-json".to_owned(),
@@ -475,6 +482,7 @@ pub(crate) async fn resolve_with_ytdlp_binary(
     crate::proc::no_console_window(&mut command);
     command
         .current_dir(&workdir)
+        .env("YTDLP_NO_PLUGINS", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -561,6 +569,15 @@ mod tests {
         assert!(args.contains(&"--no-cache-dir".to_owned()));
         assert!(args.contains(&"--no-js-runtimes".to_owned()));
         assert_eq!(args.iter().filter(|arg| *arg == "--proxy").count(), 1);
+        assert!(args.contains(&"--no-plugin-dirs".to_owned()));
+        assert!(!args.iter().any(|arg| arg == "--plugin-dirs"));
+        assert_eq!(
+            args.iter()
+                .position(|arg| arg == "--")
+                .and_then(|index| args.get(index + 1))
+                .map(String::as_str),
+            Some("https://example.test/watch?v=1")
+        );
         assert_eq!(args[args.len() - 2], "--");
         assert_eq!(args[args.len() - 1], "https://example.test/watch?v=1");
         assert!(args.iter().all(|arg| !arg.contains(' ')));
@@ -720,6 +737,43 @@ mod tests {
             task.await.expect("join"),
             Err(YtdlpResolveError::Cancelled)
         ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn subprocess_receives_plugin_isolation_env_and_args() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("fluxdown-ytdlp-env-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let capture = dir.join("capture.txt");
+        let fake = dir.join("fake-yt-dlp");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$YTDLP_NO_PLUGINS\" > '{}'\nprintf '%s\\n' \"$@\" >> '{}'\nprintf '%s' '{{\"title\":\"Env\",\"formats\":[{{\"format_id\":\"18\",\"format\":\"360p\",\"ext\":\"mp4\",\"url\":\"https://cdn.example.test/v\",\"vcodec\":\"avc1\",\"acodec\":\"mp4a\"}}]}}'\n",
+            capture.display(),
+            capture.display()
+        );
+        std::fs::write(&fake, script).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let result = resolve_with_ytdlp_binary(
+            Some(&fake),
+            "https://example.test/watch?v=1",
+            YtdlpResolveOptions::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .expect("fake resolve");
+        assert_eq!(result.title, "Env");
+        let captured = std::fs::read_to_string(&capture).unwrap();
+        let mut lines = captured.lines();
+        assert_eq!(lines.next(), Some("1"), "YTDLP_NO_PLUGINS must be set");
+        let args: Vec<&str> = lines.collect();
+        assert!(args.contains(&"--no-plugin-dirs"));
+        assert!(args.contains(&"--ignore-config"));
+        assert!(args.contains(&"--no-js-runtimes"));
+        assert!(!args.contains(&"--plugin-dirs"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
