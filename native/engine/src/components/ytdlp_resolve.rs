@@ -219,20 +219,12 @@ fn build_ytdlp_args(
             "only credential-free http/https URLs are accepted".to_owned(),
         ));
     }
-    if options
-        .cookies
-        .as_deref()
-        .is_some_and(|value| !value.trim().is_empty())
-    {
+    if options.cookies.as_deref().is_some_and(|value| !value.trim().is_empty()) {
         return Err(YtdlpResolveError::Unsupported(
             "cookie material is not passed to yt-dlp yet".to_owned(),
         ));
     }
-    if options
-        .playlist_item
-        .as_deref()
-        .is_some_and(|value| !value.trim().is_empty())
-    {
+    if options.playlist_item.as_deref().is_some_and(|value| !value.trim().is_empty()) {
         return Err(YtdlpResolveError::Unsupported(
             "playlist selection is not supported by the native resolver yet".to_owned(),
         ));
@@ -285,9 +277,7 @@ fn parse_resolution(bytes: &[u8]) -> Result<YtdlpResolution, YtdlpResolveError> 
     let raw: RawInfo = serde_json::from_slice(bytes)
         .map_err(|error| YtdlpResolveError::InvalidJson(error.to_string()))?;
     let mut formats: Vec<RawFormat> = raw.formats;
-    if formats.is_empty()
-        && let Some(url) = raw.url
-    {
+    if formats.is_empty() && let Some(url) = raw.url {
         formats.push(RawFormat {
             format_id: raw.format_id.unwrap_or_default(),
             format: String::new(),
@@ -333,12 +323,9 @@ fn parse_resolution(bytes: &[u8]) -> Result<YtdlpResolution, YtdlpResolveError> 
         } else if !format.format_id.is_empty() {
             format.format_id.clone()
         } else {
-            format!("{ext} media".to_owned())
+            format!("{ext} media")
         };
-        let total_bytes = format
-            .filesize
-            .or(format.filesize_approx)
-            .filter(|value| *value > 0);
+        let total_bytes = format.filesize.or(format.filesize_approx).filter(|value| *value > 0);
         let bandwidth = format.tbr.unwrap_or(0.0).max(0.0) as i64 * 1000;
         options.push(YtdlpFormatOption {
             format_id: format.format_id,
@@ -487,8 +474,7 @@ pub(crate) async fn resolve_with_ytdlp_binary(
         .await
         .map_err(|error| YtdlpResolveError::Internal(error.to_string()))?;
     cleanup_dir(&workdir).await;
-    let (stdout, truncated) =
-        stdout.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
+    let (stdout, truncated) = stdout.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
     let (stderr, _) = stderr.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
     if truncated {
         return Err(YtdlpResolveError::OutputTooLarge(max_output));
@@ -590,6 +576,21 @@ mod tests {
             parse_resolution(b"not json"),
             Err(YtdlpResolveError::InvalidJson(_))
         ));
+    }
+
+    #[test]
+    fn default_labels_prefer_format_then_id_then_ext() {
+        let fixture = br#"{
+            "formats": [
+                {"format_id": "id1", "format": "Nice label", "ext": "mp4", "url": "https://cdn.example.test/1", "vcodec": "avc1", "acodec": "mp4a"},
+                {"format_id": "id2", "format": "", "ext": "webm", "url": "https://cdn.example.test/2", "vcodec": "avc1", "acodec": "mp4a"},
+                {"format_id": "", "format": "", "ext": "mkv", "url": "https://cdn.example.test/3", "vcodec": "avc1", "acodec": "mp4a"},
+                {"format_id": "", "format": "", "ext": "", "url": "https://cdn.example.test/4", "vcodec": "avc1", "acodec": "mp4a"}
+            ]
+        }"#;
+        let result = parse_resolution(fixture).expect("parsed");
+        let labels: Vec<&str> = result.formats.iter().map(|item| item.label.as_str()).collect();
+        assert_eq!(labels, ["Nice label", "id2", "mkv media", "bin media"]);
     }
 
     #[tokio::test]
