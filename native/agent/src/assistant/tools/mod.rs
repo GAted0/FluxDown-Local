@@ -713,7 +713,8 @@ mod tests {
             .await;
             assert!(out.is_error, "{name}");
             assert!(
-                out.output.contains(&format!("unknown client tool '{name}'")),
+                out.output
+                    .contains(&format!("unknown client tool '{name}'")),
                 "{name}: {}",
                 out.output
             );

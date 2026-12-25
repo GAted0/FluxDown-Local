@@ -27,9 +27,9 @@ use fluxdown_protocol::{
     APP_VERSION, AgentPreferencesDto, ComponentKind, ComponentStatusDto, ComponentVersions,
     DAEMON_CONFIG_FIELDS, DaemonConfigSnapshot, DaemonRuntimeStatsDto, DiagnosticLevel,
     DiagnosticsReportDto, NetInterfacesDto, NetMeasureParams, NetMeasureResultDto,
-    NetRouteMeasureDto, PROTOCOL_VERSION, QueueDto, SYNC_SETTING_SPECS, ServiceHello,
-    SettingOwner, SystemProxyDto, UpdateStatusDto, daemon_config_default, daemon_config_field,
-    method, setting_spec,
+    NetRouteMeasureDto, PROTOCOL_VERSION, QueueDto, SYNC_SETTING_SPECS, ServiceHello, SettingOwner,
+    SystemProxyDto, UpdateStatusDto, daemon_config_default, daemon_config_field, method,
+    setting_spec,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
