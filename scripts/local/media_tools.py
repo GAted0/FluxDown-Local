@@ -117,7 +117,7 @@ class MediaToolsTests(unittest.TestCase):
         entry = {
             "version": "test-1",
             "source": "https://github.com/example/release/tool",
-            "sha256": None,
+            "sha256": "0" * 64 if verified else None,
             "license": "MIT",
             "source_correspondence": "https://github.com/example/release/tag",
             "status": "verified" if verified else "pending",
