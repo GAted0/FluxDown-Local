@@ -4541,7 +4541,10 @@ impl Db {
                 "ed2k_server_sub_urls",
                 "https://upd.emule-security.org/server.met\nhttps://www.shortypower.org/server.met",
             ),
-            ("ed2k_nodes_dat_url", "https://upd.emule-security.org/nodes.dat"),
+            (
+                "ed2k_nodes_dat_url",
+                "https://upd.emule-security.org/nodes.dat",
+            ),
         ] {
             sqlx::query("UPDATE config SET value = '' WHERE key = $1 AND value = $2")
                 .bind(key)
@@ -10979,7 +10982,10 @@ mod tests {
                 "ed2k_server_sub_urls",
                 "https://upd.emule-security.org/server.met\nhttps://www.shortypower.org/server.met",
             ),
-            ("ed2k_nodes_dat_url", "https://upd.emule-security.org/nodes.dat"),
+            (
+                "ed2k_nodes_dat_url",
+                "https://upd.emule-security.org/nodes.dat",
+            ),
         ] {
             db.set_config(key, value).await.expect("seed legacy key");
         }
@@ -11001,11 +11007,23 @@ mod tests {
             "bt_guard_cloud_enabled",
             "bt_guard_report_enabled",
         ] {
-            assert!(!config.contains_key(key), "legacy key must be removed: {key}");
+            assert!(
+                !config.contains_key(key),
+                "legacy key must be removed: {key}"
+            );
         }
-        assert_eq!(config.get("bt_tracker_sub_urls").map(String::as_str), Some(""));
-        assert_eq!(config.get("ed2k_server_sub_urls").map(String::as_str), Some(""));
-        assert_eq!(config.get("ed2k_nodes_dat_url").map(String::as_str), Some(""));
+        assert_eq!(
+            config.get("bt_tracker_sub_urls").map(String::as_str),
+            Some("")
+        );
+        assert_eq!(
+            config.get("ed2k_server_sub_urls").map(String::as_str),
+            Some("")
+        );
+        assert_eq!(
+            config.get("ed2k_nodes_dat_url").map(String::as_str),
+            Some("")
+        );
         close_test_db(&db, dir).await;
     }
 
