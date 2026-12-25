@@ -2118,11 +2118,9 @@ mod tests {
         fn route(seen: &Seen, port: u16) -> String {
             match seen.path.as_str() {
                 "/same" => redirect("302 Found", "/file", ""),
-                "/private" => redirect(
-                    "302 Found",
-                    &format!("http://127.0.0.1:{port}/blocked"),
-                    "",
-                ),
+                "/private" => {
+                    redirect("302 Found", &format!("http://127.0.0.1:{port}/blocked"), "")
+                }
                 "/file" => response("200 OK", "", "ok"),
                 _ => response("200 OK", "", "blocked"),
             }
@@ -2152,12 +2150,7 @@ mod tests {
         )
         .send()
         .await;
-        assert!(
-            blocked
-                .unwrap_err()
-                .to_string()
-                .contains("target policy")
-        );
+        assert!(blocked.unwrap_err().to_string().contains("target policy"));
         let seen = hops(&log);
         assert!(seen.iter().all(|hop| hop.path != "/blocked"));
         assert!(

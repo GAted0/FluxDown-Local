@@ -237,11 +237,16 @@ impl RawFormat {
 }
 
 fn target_host_allowed(host: &str) -> bool {
+    let host = host.trim_end_matches('.');
     let host = host
-        .trim_matches(|ch| ch == '[' || ch == ']')
-        .trim_end_matches('.')
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host)
         .to_ascii_lowercase();
     if host == "localhost" || host.ends_with(".localhost") {
+        return false;
+    }
+    if host == "::1" || host == "0:0:0:0:0:0:0:1" {
         return false;
     }
     match host.parse::<IpAddr>() {

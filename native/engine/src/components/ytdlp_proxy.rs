@@ -35,9 +35,7 @@ impl TargetPolicy {
         if self.allow_loopback
             && (host.eq_ignore_ascii_case("localhost")
                 || host.ends_with(".localhost")
-                || host
-                    .parse::<IpAddr>()
-                    .is_ok_and(|ip| ip.is_loopback()))
+                || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()))
         {
             return true;
         }
@@ -179,9 +177,8 @@ async fn connect_target(
     port: u16,
     upstream: Option<&UpstreamProxy>,
 ) -> std::io::Result<TcpStream> {
-    let (connect_host, connect_port) = upstream.map_or((host, port), |proxy| {
-        (proxy.host.as_str(), proxy.port)
-    });
+    let (connect_host, connect_port) =
+        upstream.map_or((host, port), |proxy| (proxy.host.as_str(), proxy.port));
     match tokio::time::timeout(
         CONNECT_TIMEOUT,
         TcpStream::connect((connect_host, connect_port)),
@@ -238,8 +235,7 @@ async fn handle(
                 Ok(reply) => reply,
                 Err(_) => return rejected(client, "502 Bad Gateway").await,
             };
-            let ok = std::str::from_utf8(&reply)
-                .is_ok_and(|text| text.starts_with("HTTP/1.1 200"));
+            let ok = std::str::from_utf8(&reply).is_ok_and(|text| text.starts_with("HTTP/1.1 200"));
             if !ok {
                 return rejected(client, "502 Bad Gateway").await;
             }
@@ -255,9 +251,7 @@ async fn handle(
         return rejected(client, "400 Bad Request").await;
     };
     if !matches!(url.scheme(), "http" | "https")
-        || !url
-            .host_str()
-            .is_some_and(|host| policy.allows(host))
+        || !url.host_str().is_some_and(|host| policy.allows(host))
     {
         return rejected(client, "403 Forbidden").await;
     }
@@ -273,7 +267,10 @@ async fn handle(
         let mut forwarded = head.clone();
         if let Some(auth) = &proxy.authorization {
             let insert = format!("Proxy-Authorization: {auth}\r\n");
-            if let Some(end) = forwarded.windows(4).position(|window| window == b"\r\n\r\n") {
+            if let Some(end) = forwarded
+                .windows(4)
+                .position(|window| window == b"\r\n\r\n")
+            {
                 forwarded.splice(end..end, insert.bytes());
             }
         }
@@ -287,7 +284,9 @@ async fn handle(
         let _absolute = parts.next().unwrap_or("/");
         let version = parts.next().unwrap_or("HTTP/1.1");
         let path = url.path();
-        let query = url.query().map_or_else(String::new, |query| format!("?{query}"));
+        let query = url
+            .query()
+            .map_or_else(String::new, |query| format!("?{query}"));
         let rewritten = format!("{verb} {path}{query} {version}\r\n");
         server.write_all(rewritten.as_bytes()).await?;
         for line in lines {
