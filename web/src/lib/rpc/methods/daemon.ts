@@ -148,6 +148,10 @@ import type {
   WebhookTestResponse,
   EditTaskParams,
   TaskEditSnapshot,
+  YtdlpEnqueueParams,
+  YtdlpEnqueueResponse,
+  YtdlpResolveParams,
+  YtdlpResolveResponse,
 } from '../protocol';
 
 /** 服务端逐源串行拉取镜像（每源 20s），最坏远超默认 30s。 */
@@ -472,6 +476,19 @@ const diagnostics = {
   prepareLogExport: () => call<PrepareLogExportResult>(METHOD.DAEMON_DIAGNOSTICS_PREPARE_LOG_EXPORT),
 };
 
+const ytdlp = {
+  resolve: (params: YtdlpResolveParams, signal?: AbortSignal) =>
+    call<YtdlpResolveResponse>(METHOD.DAEMON_YTDLP_RESOLVE, params, {
+      timeoutMs: 120_000,
+      signal,
+    }),
+  enqueue: (params: YtdlpEnqueueParams, signal?: AbortSignal) =>
+    call<YtdlpEnqueueResponse>(METHOD.DAEMON_YTDLP_ENQUEUE, params, {
+      timeoutMs: 120_000,
+      signal,
+    }),
+};
+
 export const daemon = {
   link,
   task,
@@ -489,4 +506,5 @@ export const daemon = {
   bt,
   ed2k,
   diagnostics,
+  ytdlp,
 };

@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
-| P08 B | 部分完成（03-10 Windows GPUI 媒体解析入口已实施，待 CI/实际界面验证） | 已有原生解析、队列、共享协议、鉴权、取消、插件隔离、脱敏与目标过滤；03-10 在新建下载表单加入显式“解析媒体”按钮，经已认证 `DownloadsCommand::YtdlpResolve` 调用预览、显示状态与格式列表、手选格式后经 `YtdlpEnqueue` 创建真实任务；普通粘贴/确认/浏览器捕获不自动解析。新增纯状态模型测试覆盖默认格式、切换格式、空结果、工具缺失、取消和迟到响应；GPUI 编译与 Windows 实际界面交互待同 SHA CI/人工验证。Web 入口、插件 resolve 全部重试语义和 P08 C 仍未完成（G13） |
+| P08 B | 部分完成（03-11 Docker Web 新建下载媒体解析入口已实施，待 CI/浏览器验证） | 已有原生解析、队列、共享协议、鉴权、取消、插件隔离、脱敏与目标过滤；03-11 Web 新建下载加入显式“解析媒体”面板，使用已认证 WebSocket RPC 调用 `daemon.ytdlp.resolve` / `daemon.ytdlp.enqueue`，支持格式选择、取消、重复确认保护、错误分类和任务列表事件刷新；Web RPC 新增可中止调用并向服务端发送 `system.cancel`。新增前端纯状态交互测试；Web 类型检查、构建、Docker amd64/arm64 镜像及真实浏览器验证待同 SHA CI/运行验证。插件 resolve 全部重试语义和 P08 C 仍未完成（G13） |
 | P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |

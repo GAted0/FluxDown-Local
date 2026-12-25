@@ -56,6 +56,8 @@ const GAP_STREAK_WINDOW_MS = 30_000
 export interface CallOptions {
   /** 请求超时（ms），默认 30s。安装类长任务请调大。 */
   timeoutMs?: number
+  /** 中止请求时同时发送 `system.cancel { id }`，让服务端停止慢调用。 */
+  signal?: AbortSignal
 }
 
 interface Pending {
@@ -163,7 +165,13 @@ class RpcConnection {
   }
 
   call<R>(method: string, params?: object, options?: CallOptions): Promise<R> {
-    return this.request<R>(method, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS, false)
+    return this.request<R>(
+      method,
+      params,
+      options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      false,
+      options?.signal,
+    )
   }
 
   // ---- 连接生命周期 -------------------------------------------------------
@@ -672,7 +680,13 @@ class RpcConnection {
 
   // ---- 请求/响应 ---------------------------------------------------------
 
-  private request<R>(method: string, params: object | undefined, timeoutMs: number, handshake: boolean): Promise<R> {
+  private request<R>(
+    method: string,
+    params: object | undefined,
+    timeoutMs: number,
+    handshake: boolean,
+    signal?: AbortSignal,
+  ): Promise<R> {
     const ws = this.ws
     if (!ws || ws.readyState !== WebSocket.OPEN || (!handshake && !this.helloDone)) {
       return Promise.reject(transportError('not connected', 'unavailable', method))
@@ -691,6 +705,17 @@ class RpcConnection {
         clearTimeout(timer)
         this.pending.delete(id)
         reject(transportError(errorMessage(error), 'unavailable', method))
+      }
+      if (signal) {
+        const abort = () => {
+          if (!this.pending.has(id)) return
+          clearTimeout(timer)
+          this.pending.delete(id)
+          reject(transportError('request cancelled', 'cancelled', method))
+          void this.request('system.cancel', { id }, 5_000, false).catch(() => undefined)
+        }
+        if (signal.aborted) abort()
+        else signal.addEventListener('abort', abort, { once: true })
       }
     })
   }

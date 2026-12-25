@@ -54,11 +54,15 @@ export class RpcError extends Error {
   }
 }
 
-export function transportError(message: string, appCode: 'unavailable' | 'timeout', method?: string): RpcError {
+export function transportError(
+  message: string,
+  appCode: 'unavailable' | 'timeout' | 'cancelled',
+  method?: string,
+): RpcError {
   return new RpcError({
     code: TRANSPORT_ERROR_CODE,
     message,
-    data: { code: appCode, retryable: true },
+    data: { code: appCode, retryable: appCode !== 'cancelled' },
     method,
   })
 }

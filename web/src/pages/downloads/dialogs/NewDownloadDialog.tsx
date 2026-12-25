@@ -38,6 +38,7 @@ import type { NewDownloadSession } from './store'
 import { isTorrentFile, submitTorrentFiles } from './torrents'
 import { SaveDirCombo } from './SaveDirCombo'
 import { CategoryPicker } from './CategoryPicker'
+import { MediaResolvePanel } from './MediaResolvePanel'
 import {
   CATEGORY_SAVE_DIR_HISTORY_PREF,
   SAVE_DIR_HISTORY_ENABLED_PREF,
@@ -964,6 +965,12 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
             ) : null}
             {parsed.rangeLimitExceeded ? <FieldError>{t('urlRangeLimit')}</FieldError> : null}
             {!parsed.rangeLimitExceeded && text.trim() !== '' && count === 0 ? <FieldError>{t('newDownloadNoValidUrl')}</FieldError> : null}
+            <MediaResolvePanel
+              url={count === 1 && firstEntry && isHttpUrl(firstEntry.url) ? firstEntry.url : ''}
+              saveDir={saveDir}
+              queueId={context.queueId}
+              disabled={busy || target !== null || count !== 1 || !localReady}
+            />
             {duplicateHint ? (
               <div role="status" className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/8 px-3 py-2 text-sm text-warning">
                 <Icon icon={TriangleAlert} size="md" className="shrink-0" />
