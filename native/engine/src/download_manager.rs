@@ -14041,6 +14041,7 @@ impl DownloadManager {
         // 用户手动恢复开启新一轮重试预算。若备用链路已排程但尚未回流，
         // 保留其目标与单次守卫；否则允许新的手动周期再换路一次。
         self.auto_retry_counts.remove(task_id);
+        self.ytdlp_refresh_counts.remove(task_id);
         #[cfg(feature = "plugins")]
         self.intercept_retry_counts.remove(task_id);
         if !self.auto_failover_pending.contains_key(task_id) {

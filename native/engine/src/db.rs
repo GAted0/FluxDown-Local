@@ -6545,6 +6545,33 @@ impl Db {
         Ok(())
     }
 
+    /// Atomically replace main and audio media URLs for an expired yt-dlp
+    /// task. The conditional WHERE refuses stale refreshes after pause,
+    /// resume, delete, user URL change, or another refresh already updated it.
+    pub async fn update_task_media_urls_if_refreshable(
+        &self,
+        task_id: &str,
+        expected_url: &str,
+        expected_audio_url: &str,
+        url: &str,
+        audio_url: &str,
+    ) -> Result<u64, DbError> {
+        let result = sqlx::query(
+            "UPDATE tasks
+             SET url = $1, audio_url = $2, source_changed = 1, request_method = ''
+             WHERE id = $3 AND status = 4 AND url = $4
+               AND COALESCE(audio_url, '') = $5",
+        )
+        .bind(url)
+        .bind(audio_url)
+        .bind(task_id)
+        .bind(expected_url)
+        .bind(expected_audio_url)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     /// 任务是否带未结算的换源标记（见 [`Self::settle_source_change`]）；任务不存在为 `false`。
     pub async fn task_source_changed(&self, task_id: &str) -> Result<bool, DbError> {
         let flag: Option<i32> =
@@ -6928,6 +6955,71 @@ mod tests {
         insert_task(&db, "after").await;
         assert!(db.load_task_by_id("before").await.expect("read").is_some());
         assert!(db.load_task_by_id("after").await.expect("read").is_some());
+        close_test_db(&db, dir).await;
+    }
+
+    #[tokio::test]
+    async fn refresh_media_urls_update_is_atomic_and_conditional() {
+        let (db, dir) = open_test_db().await;
+        insert_task(&db, "ytdlp-refresh").await;
+        db.update_task_status("ytdlp-refresh", 4, "expired signed url")
+            .await
+            .expect("error status");
+        db.update_task_url("ytdlp-refresh", "http://old.example/video")
+            .await
+            .expect("old url");
+        db.save_audio_url("ytdlp-refresh", "http://old.example/audio")
+            .await
+            .expect("old audio");
+        let rows = db
+            .update_task_media_urls_if_refreshable(
+                "ytdlp-refresh",
+                "http://old.example/video",
+                "http://old.example/audio",
+                "http://new.example/video",
+                "",
+            )
+            .await
+            .expect("refresh update");
+        assert_eq!(rows, 1);
+        let task = db
+            .load_task_by_id("ytdlp-refresh")
+            .await
+            .expect("load")
+            .expect("task");
+        assert_eq!(task.url, "http://new.example/video");
+        assert_eq!(
+            db.load_audio_url("ytdlp-refresh").await.expect("audio"),
+            None,
+            "single-track refresh must clear the old audio URL"
+        );
+        let stale = db
+            .update_task_media_urls_if_refreshable(
+                "ytdlp-refresh",
+                "http://old.example/video",
+                "http://old.example/audio",
+                "http://late.example/video",
+                "http://late.example/audio",
+            )
+            .await
+            .expect("stale update");
+        assert_eq!(stale, 0);
+        insert_task(&db, "ytdlp-paused").await;
+        db.update_task_status("ytdlp-paused", 2, "").await.expect("pause");
+        db.update_task_url("ytdlp-paused", "http://old.example/video")
+            .await
+            .expect("paused url");
+        let paused = db
+            .update_task_media_urls_if_refreshable(
+                "ytdlp-paused",
+                "http://old.example/video",
+                "",
+                "http://new.example/video",
+                "",
+            )
+            .await
+            .expect("paused update");
+        assert_eq!(paused, 0);
         close_test_db(&db, dir).await;
     }
 

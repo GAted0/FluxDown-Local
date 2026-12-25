@@ -149,6 +149,10 @@ impl DownloadManager {
         if !should_refresh(Some(&meta), &task.error_message, previous) {
             return false;
         }
+        let Ok(old_audio) = self.db.load_audio_url(&task.task_id).await else {
+            return false;
+        };
+        let old_audio = old_audio.unwrap_or_default();
         self.ytdlp_refresh_counts
             .insert(task.task_id.clone(), previous + 1);
         let source_url = if referrer.trim().is_empty() {
@@ -178,19 +182,26 @@ impl DownloadManager {
         if has_partial && !identity_compatible(&meta, &format) {
             return false;
         }
-        let audio = format.audio_url.clone();
-        if self
-            .db
-            .update_task_url(&task.task_id, &format.url)
-            .await
-            .is_err()
-        {
+        if self.active_tasks.contains_key(&task.task_id) {
             return false;
         }
-        let _ = self
+        let audio = format.audio_url.clone().unwrap_or_default();
+        let Ok(rows) = self
             .db
-            .save_audio_url(&task.task_id, audio.as_deref().unwrap_or(""))
-            .await;
+            .update_task_media_urls_if_refreshable(
+                &task.task_id,
+                &task.url,
+                &old_audio,
+                &format.url,
+                &audio,
+            )
+            .await
+        else {
+            return false;
+        };
+        if rows != 1 {
+            return false;
+        }
         let delay = self.auto_retry_delay_secs.max(1);
         let tx = self.retry_tx.clone();
         let id = task.task_id.clone();
