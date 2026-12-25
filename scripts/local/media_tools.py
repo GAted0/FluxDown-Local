@@ -89,7 +89,8 @@ def _gpg(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     if not gpg:
         raise MediaToolError("gpg is required for yt-dlp checksum signature verification")
     return subprocess.run(
-        [gpg, "--homedir", str(home), "--batch", "--no-tty", *args],
+        [gpg, "--homedir", ".", "--batch", "--no-tty", *args],
+        cwd=str(home),
         capture_output=True,
         text=True,
         check=False,
