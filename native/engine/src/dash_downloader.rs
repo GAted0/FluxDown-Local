@@ -361,9 +361,10 @@ pub(crate) async fn run_dash_download_with_identity(
     }
 }
 
-/// mux 使用的 ffmpeg 路径：manager 解析注入的组件路径，缺省回退 PATH 名。
-pub(crate) fn effective_ffmpeg(p: &DownloadParams) -> &Path {
-    p.ffmpeg_path.as_deref().unwrap_or(Path::new("ffmpeg"))
+/// mux 使用的 ffmpeg 路径：只使用 manager 经可信本地解析注入的路径。
+/// `None` 时不得回退裸 `ffmpeg` 命令或工作目录。
+pub(crate) fn effective_ffmpeg(p: &DownloadParams) -> Option<&Path> {
+    p.ffmpeg_path.as_deref()
 }
 
 /// `ffmpeg -version` 能在 5 秒内正常退出即视为可用。
@@ -421,7 +422,10 @@ async fn finish_output(
     let mut ffmpeg: Option<Option<&Path>> = None;
     let candidate = effective_ffmpeg(p);
     if wants_stage {
-        ffmpeg = Some(ffmpeg_usable(candidate).await.then_some(candidate));
+        ffmpeg = Some(match candidate {
+            Some(path) if ffmpeg_usable(path).await => Some(path),
+            _ => None,
+        });
     }
 
     let plan = match crate::media_output::plugin_stage(
@@ -465,7 +469,10 @@ async fn finish_output(
         .any(|s| matches!(s, crate::media_output::Step::Ffmpeg(_)));
     let ffmpeg = match ffmpeg {
         Some(probed) => probed,
-        None if needs_ffmpeg => ffmpeg_usable(candidate).await.then_some(candidate),
+        None if needs_ffmpeg => match candidate {
+            Some(path) if ffmpeg_usable(path).await => Some(path),
+            _ => None,
+        },
         None => None,
     };
     if ffmpeg.is_none() && needs_ffmpeg {
@@ -499,6 +506,13 @@ async fn finish_output(
                 p.task_id,
                 error
             );
+            crate::media_output::record_warning(
+                p,
+                format!(
+                    "ffmpeg is required to merge audio and video ({error}); original video and audio tracks were kept"
+                ),
+            )
+            .await;
             return Ok((dest.to_path_buf(), false));
         }
         Err(error) => return Err(error),

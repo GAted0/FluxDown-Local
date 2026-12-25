@@ -1,9 +1,9 @@
 //! ffmpeg 组件：宿主侧受控二进制，服务 DASH/轨对任务的音视频 mux。
 //!
 //! 路径解析优先级（[`resolve_ffmpeg`]）：
-//! 1. 手动指定（config `component.ffmpeg.path`，用户显式覆盖，最高优先）
-//! 2. 托管安装（数据目录 `bin/ffmpeg[.exe]`，用户在组件页主动安装的版本）
-//! 3. 系统 PATH（默认探测；多数 Linux 发行版经包管理器安装）
+//! 1. 手动指定（config `component.ffmpeg.path`，只接受用户显式选择的绝对路径）
+//! 2. 本地随包/托管安装（绝对数据目录下的 `bin/ffmpeg[.exe]`）
+//! 3. 系统 PATH 中的绝对目录（相对 PATH 项与工作目录永不作为可信来源）
 //!
 //! 托管安装（`install_ffmpeg`，`components` feature 门控）从
 //! FFmpeg-Builds/FFmpeg-Builds（原 BtbN/FFmpeg-Builds，已整仓迁移）的 GitHub
@@ -90,35 +90,64 @@ fn managed_install_supported() -> bool {
     ))
 }
 
-/// 扫描系统 PATH 寻找 ffmpeg 可执行文件。
+/// 扫描系统 PATH 寻找 ffmpeg 可执行文件（只接受绝对目录，拒绝工作目录/相对项）。
 pub fn find_system_ffmpeg() -> Option<PathBuf> {
     super::find_in_path(ffmpeg_binary_name())
+}
+
+/// 用户显式指定的绝对路径才可信；相对路径、工作目录和裸命令一律拒绝。
+fn trusted_manual_path(raw: &str, label: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path = Path::new(trimmed);
+    if !path.is_absolute() {
+        crate::log_info!("[components] {label} manual path must be absolute; ignored");
+        return None;
+    }
+    if !path.is_file() {
+        crate::log_info!(
+            "[components] {label} manual path is not a file; ignored: {}",
+            path.display()
+        );
+        return None;
+    }
+    Some(path.to_path_buf())
+}
+
+/// 本地随包/托管路径必须位于绝对数据目录的 `bin/` 下且是常规文件。
+fn validated_bundled_path(data_dir: &Path, binary_name: &str) -> Option<PathBuf> {
+    if !data_dir.is_absolute() {
+        return None;
+    }
+    let candidate = data_dir.join("bin").join(binary_name);
+    candidate.is_file().then_some(candidate)
+}
+
+/// 状态页与实际执行共用的 ffmpeg 来源解析；保证两处看到同一来源和路径。
+async fn resolve_ffmpeg_source(db: &Db, data_dir: &Path) -> (ComponentSource, Option<PathBuf>) {
+    if let Ok(Some(p)) = db.get_config(CONFIG_FFMPEG_PATH).await
+        && !p.trim().is_empty()
+        && let Some(manual) = trusted_manual_path(&p, "ffmpeg")
+    {
+        return (ComponentSource::Manual, Some(manual));
+    }
+    if let Some(managed) = validated_bundled_path(data_dir, ffmpeg_binary_name()) {
+        return (ComponentSource::Managed, Some(managed));
+    }
+    if let Some(system) = find_system_ffmpeg() {
+        return (ComponentSource::System, Some(system));
+    }
+    (ComponentSource::None, None)
 }
 
 /// 解析生效的 ffmpeg 路径（manual → managed → system）。
 ///
 /// 供下载链路（mux）低成本调用：只做存在性检查，不探测版本。
-/// 返回 `None` 时调用方可回退 `Command::new("ffmpeg")` 保持旧行为。
+/// 返回 `None` 时调用方不得回退裸 `ffmpeg` 命令或工作目录。
 pub async fn resolve_ffmpeg(db: &Db, data_dir: &Path) -> Option<PathBuf> {
-    if let Ok(Some(p)) = db.get_config(CONFIG_FFMPEG_PATH).await
-        && !p.trim().is_empty()
-    {
-        let manual = PathBuf::from(p.trim());
-        if manual.is_file() {
-            return Some(manual);
-        }
-        // 手动路径失效：不静默回退到其它来源之外，仅记录（用户显式指定优先，
-        // 但坏路径不该让 mux 彻底失能）。
-        crate::log_info!(
-            "[components] manual ffmpeg path invalid, falling back: {}",
-            manual.display()
-        );
-    }
-    let managed = managed_ffmpeg_path(data_dir);
-    if managed.is_file() {
-        return Some(managed);
-    }
-    find_system_ffmpeg()
+    resolve_ffmpeg_source(db, data_dir).await.1
 }
 
 /// 解析生效的 ffprobe 路径（手动 ffmpeg 同目录 → 托管 → 系统 PATH）。
@@ -129,18 +158,16 @@ pub async fn resolve_ffmpeg(db: &Db, data_dir: &Path) -> Option<PathBuf> {
 pub async fn resolve_ffprobe(db: &Db, data_dir: &Path) -> Option<PathBuf> {
     if let Ok(Some(p)) = db.get_config(CONFIG_FFMPEG_PATH).await
         && !p.trim().is_empty()
+        && let Some(manual) = trusted_manual_path(&p, "ffmpeg")
     {
-        // 用户手动指定 ffmpeg 时，同目录通常也有 ffprobe。
-        let manual = PathBuf::from(p.trim());
         if let Some(dir) = manual.parent() {
             let cand = dir.join(ffprobe_binary_name());
-            if cand.is_file() {
+            if cand.is_absolute() && cand.is_file() {
                 return Some(cand);
             }
         }
     }
-    let managed = managed_ffprobe_path(data_dir);
-    if managed.is_file() {
+    if let Some(managed) = validated_bundled_path(data_dir, ffprobe_binary_name()) {
         return Some(managed);
     }
     super::find_in_path(ffprobe_binary_name())
@@ -162,21 +189,8 @@ pub async fn ffmpeg_status(db: &Db, data_dir: &Path) -> FfmpegStatus {
         .flatten()
         .unwrap_or_default();
     let system = find_system_ffmpeg();
-    let manual = match db.get_config(CONFIG_FFMPEG_PATH).await {
-        Ok(Some(p)) if !p.trim().is_empty() => Some(PathBuf::from(p.trim())),
-        _ => None,
-    };
-    let managed = managed_ffmpeg_path(data_dir);
-
-    let (source, path) = if let Some(m) = manual.filter(|m| m.is_file()) {
-        (ComponentSource::Manual, m)
-    } else if managed.is_file() {
-        (ComponentSource::Managed, managed)
-    } else if let Some(s) = system.clone() {
-        (ComponentSource::System, s)
-    } else {
-        (ComponentSource::None, PathBuf::new())
-    };
+    let (source, resolved) = resolve_ffmpeg_source(db, data_dir).await;
+    let path = resolved.unwrap_or_default();
 
     let version = if source == ComponentSource::None {
         String::new()
@@ -913,7 +927,10 @@ mod install {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::managed_ffmpeg_path;
+    use super::{
+        ComponentSource, ffmpeg_binary_name, ffmpeg_status, managed_ffmpeg_path,
+        resolve_ffmpeg_source, trusted_manual_path, validated_bundled_path,
+    };
     use std::path::Path;
 
     #[test]
@@ -925,5 +942,43 @@ mod tests {
             "ffmpeg"
         };
         assert!(p.ends_with(Path::new("bin").join(expected)));
+    }
+
+    #[tokio::test]
+    async fn local_paths_support_spaces_chinese_and_ignore_relative_entries() {
+        let root = std::env::temp_dir().join(format!(
+            "fluxdown ffmpeg 测试 {}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        let binary = root.join("bin").join(ffmpeg_binary_name());
+        std::fs::write(&binary, b"").unwrap();
+
+        assert_eq!(
+            validated_bundled_path(&root, ffmpeg_binary_name()),
+            Some(binary.clone())
+        );
+        assert!(validated_bundled_path(Path::new("relative"), ffmpeg_binary_name()).is_none());
+        assert_eq!(trusted_manual_path("ffmpeg", "ffmpeg"), None);
+        assert_eq!(
+            trusted_manual_path(&binary.to_string_lossy(), "ffmpeg"),
+            Some(binary.clone())
+        );
+        assert_eq!(
+            trusted_manual_path(&root.join("missing-ffmpeg").to_string_lossy(), "ffmpeg"),
+            None
+        );
+        assert_eq!(trusted_manual_path("definitely-missing-ffmpeg", "ffmpeg"), None);
+
+        let db = crate::db::Db::open(&root).await.expect("open test db");
+        let (source, resolved) = resolve_ffmpeg_source(&db, &root).await;
+        assert_eq!(source, ComponentSource::Managed);
+        assert_eq!(resolved, Some(binary.clone()));
+        let status = ffmpeg_status(&db, &root).await;
+        assert_eq!(status.source, ComponentSource::Managed);
+        assert_eq!(status.path, binary.to_string_lossy().into_owned());
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

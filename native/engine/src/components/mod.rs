@@ -140,7 +140,7 @@ fn find_in_fallback_path(binary_name: &str) -> Option<PathBuf> {
 /// 空目录项跳过。纯函数，不读环境变量，便于测试。
 fn find_in_dirs(dirs: impl IntoIterator<Item = PathBuf>, binary_name: &str) -> Option<PathBuf> {
     dirs.into_iter()
-        .filter(|dir| !dir.as_os_str().is_empty())
+        .filter(|dir| dir.is_absolute() && !dir.as_os_str().is_empty())
         .map(|dir| dir.join(binary_name))
         .find(|candidate| candidate.is_file())
 }
@@ -582,6 +582,13 @@ mod tests {
 
         assert_eq!(found, Some(root.join("second").join(name)));
         assert_eq!(none, None);
+    }
+
+    #[test]
+    fn find_in_dirs_ignores_relative_path_entries() {
+        let name = "fluxdown-test-binary";
+        assert!(super::find_in_dirs([PathBuf::from(".")], name).is_none());
+        assert!(super::find_in_dirs([PathBuf::from("relative/bin")], name).is_none());
     }
 
     // 675#1：未配置镜像时原样返回。

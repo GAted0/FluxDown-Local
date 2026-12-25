@@ -1557,9 +1557,10 @@ async fn run_hls_download_inner(
 
     // 独立音轨需要 ffmpeg 合并；TS→MP4 也优先用它流复制。
     let candidate = effective_ffmpeg(p);
-    let ffmpeg = ffmpeg_usable(candidate)
-        .await
-        .then(|| candidate.to_path_buf());
+    let ffmpeg = match candidate {
+        Some(path) if ffmpeg_usable(path).await => Some(path.to_path_buf()),
+        _ => None,
+    };
     run_hls_download_with_ffmpeg(p, ffmpeg, discard, active_identity).await
 }
 

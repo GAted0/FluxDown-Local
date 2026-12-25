@@ -472,8 +472,8 @@ pub struct DownloadParams {
     /// "迟到写落到重建后段行"的静默空洞。单流路径不使用。
     pub spawn_gen: i64,
     /// mux（DASH/轨对）使用的 ffmpeg 路径，由 manager 经
-    /// `components::resolve_ffmpeg` 解析注入（manual → managed → system）。
-    /// `None` = 未解析到，dash 下载器回退 `Command::new("ffmpeg")` 走 PATH。
+    /// `components::resolve_ffmpeg` 可信本地解析注入（manual → managed → system）。
+    /// `None` = 无可信本地 ffmpeg；调用方不得回退裸命令或工作目录。
     pub ffmpeg_path: Option<std::path::PathBuf>,
     /// 多 CDN 节点聚合的任务级输入（manager 按全局设置与任务上下文折算，
     /// 见 [`crate::cdn::CdnTaskInput`]）。`enabled == false`（默认）时多段

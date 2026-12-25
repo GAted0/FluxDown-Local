@@ -1299,4 +1299,38 @@ mod tests {
         }
         std::fs::remove_dir_all(&root).unwrap();
     }
+
+    #[tokio::test]
+    async fn missing_ffmpeg_pair_reports_actionable_error() {
+        let root = std::env::temp_dir().join(format!(
+            "fd-media-output-no-ffmpeg-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let video = root.join("video.mp4");
+        let audio = root.join("audio.m4a");
+        std::fs::write(&video, b"v").unwrap();
+        std::fs::write(&audio, b"a").unwrap();
+        let plan = OutputPlan::global("mp4");
+        let steps = plan_steps(&plan, &plan, SourceFormat::Mp4, true, false);
+        assert!(steps.is_empty());
+        let cancel = CancellationToken::new();
+        let error = produce(
+            &MuxInputs {
+                task_id: "t",
+                video: &video,
+                audio: Some(&audio),
+                work_dir: &root,
+                stem: "out",
+                ffmpeg: None,
+                expected_bytes: 0,
+                cancel: &cancel,
+            },
+            &steps,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("需要 ffmpeg"), "{error}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
