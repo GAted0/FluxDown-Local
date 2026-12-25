@@ -58,24 +58,8 @@ jobs:
           VERSION_JSON: ${{ runner.temp }}/local-check-version.json
         run: python3 scripts/local/version.py --mode full --out-json "$VERSION_JSON"
       - name: Rust formatting
-        id: rustfmt_check
         shell: bash
         run: cargo fmt --all --check
-      - name: Generate rustfmt fix patch
-        id: rustfmt_patch
-        if: failure() && steps.rustfmt_check.outcome == 'failure'
-        shell: bash
-        env:
-          RUSTFMT_FIX_OUT: ${{ runner.temp }}/rustfmt-fix
-        run: python3 scripts/local/rustfmt_fix.py --out-dir "$RUSTFMT_FIX_OUT"
-      - name: Upload rustfmt fix artifact
-        if: always() && steps.rustfmt_patch.outputs.generated == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: rustfmt-fix-${{ steps.rustfmt_patch.outputs.sha }}
-          path: ${{ runner.temp }}/rustfmt-fix
-          if-no-files-found: error
-          retention-days: 14
 
   rust-core:
     name: Rust compile checks (actual crates and features)
