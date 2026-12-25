@@ -17,9 +17,11 @@ mod segmented;
 #[cfg(windows)]
 mod windows_path;
 mod ytdlp;
+mod ytdlp_resolve;
 
 pub use ffmpeg::*;
 pub use ytdlp::*;
+pub use ytdlp_resolve::*;
 
 use std::path::{Path, PathBuf};
 
