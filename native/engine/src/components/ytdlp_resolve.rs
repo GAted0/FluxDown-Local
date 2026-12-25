@@ -208,8 +208,8 @@ fn build_ytdlp_args(
     url: &str,
     options: &YtdlpResolveOptions,
 ) -> Result<Vec<String>, YtdlpResolveError> {
-    let parsed = url::Url::parse(url)
-        .map_err(|error| YtdlpResolveError::InvalidUrl(error.to_string()))?;
+    let parsed =
+        url::Url::parse(url).map_err(|error| YtdlpResolveError::InvalidUrl(error.to_string()))?;
     if !matches!(parsed.scheme(), "http" | "https")
         || parsed.host_str().is_none()
         || !parsed.username().is_empty()
@@ -219,12 +219,20 @@ fn build_ytdlp_args(
             "only credential-free http/https URLs are accepted".to_owned(),
         ));
     }
-    if options.cookies.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+    if options
+        .cookies
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
         return Err(YtdlpResolveError::Unsupported(
             "cookie material is not passed to yt-dlp yet".to_owned(),
         ));
     }
-    if options.playlist_item.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+    if options
+        .playlist_item
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
         return Err(YtdlpResolveError::Unsupported(
             "playlist selection is not supported by the native resolver yet".to_owned(),
         ));
@@ -243,7 +251,10 @@ fn build_ytdlp_args(
         let parsed = url::Url::parse(proxy).map_err(|error| {
             YtdlpResolveError::InvalidUrl(format!("invalid proxy URL: {error}"))
         })?;
-        if !matches!(parsed.scheme(), "http" | "https" | "socks4" | "socks5" | "socks5h") {
+        if !matches!(
+            parsed.scheme(),
+            "http" | "https" | "socks4" | "socks5" | "socks5h"
+        ) {
             return Err(YtdlpResolveError::InvalidUrl(
                 "proxy URL must use http/https/socks4/socks5".to_owned(),
             ));
@@ -277,7 +288,9 @@ fn parse_resolution(bytes: &[u8]) -> Result<YtdlpResolution, YtdlpResolveError> 
     let raw: RawInfo = serde_json::from_slice(bytes)
         .map_err(|error| YtdlpResolveError::InvalidJson(error.to_string()))?;
     let mut formats: Vec<RawFormat> = raw.formats;
-    if formats.is_empty() && let Some(url) = raw.url {
+    if formats.is_empty()
+        && let Some(url) = raw.url
+    {
         formats.push(RawFormat {
             format_id: raw.format_id.unwrap_or_default(),
             format: String::new(),
@@ -325,7 +338,10 @@ fn parse_resolution(bytes: &[u8]) -> Result<YtdlpResolution, YtdlpResolveError> 
         } else {
             format!("{ext} media")
         };
-        let total_bytes = format.filesize.or(format.filesize_approx).filter(|value| *value > 0);
+        let total_bytes = format
+            .filesize
+            .or(format.filesize_approx)
+            .filter(|value| *value > 0);
         let bandwidth = format.tbr.unwrap_or(0.0).max(0.0) as i64 * 1000;
         options.push(YtdlpFormatOption {
             format_id: format.format_id,
@@ -474,7 +490,8 @@ pub(crate) async fn resolve_with_ytdlp_binary(
         .await
         .map_err(|error| YtdlpResolveError::Internal(error.to_string()))?;
     cleanup_dir(&workdir).await;
-    let (stdout, truncated) = stdout.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
+    let (stdout, truncated) =
+        stdout.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
     let (stderr, _) = stderr.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
     if truncated {
         return Err(YtdlpResolveError::OutputTooLarge(max_output));
@@ -558,7 +575,10 @@ mod tests {
         assert_eq!(result.selected_index, 0);
         let selected = result.selected().expect("selected");
         assert_eq!(selected.height, 1080);
-        assert_eq!(selected.audio_url.as_deref(), Some("https://cdn.example.test/a"));
+        assert_eq!(
+            selected.audio_url.as_deref(),
+            Some("https://cdn.example.test/a")
+        );
         assert_eq!(selected.url, "https://cdn.example.test/v1080");
     }
 
@@ -589,7 +609,11 @@ mod tests {
             ]
         }"#;
         let result = parse_resolution(fixture).expect("parsed");
-        let labels: Vec<&str> = result.formats.iter().map(|item| item.label.as_str()).collect();
+        let labels: Vec<&str> = result
+            .formats
+            .iter()
+            .map(|item| item.label.as_str())
+            .collect();
         assert_eq!(labels, ["Nice label", "id2", "mkv media", "bin media"]);
     }
 
