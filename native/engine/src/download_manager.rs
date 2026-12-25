@@ -56,10 +56,14 @@ mod group_dirs;
 mod resolve_route;
 mod retention_grace;
 mod task_properties;
+mod ytdlp_resolve;
 pub use boost::BoostError;
 #[cfg(feature = "bt")]
 pub use bt_storage_ops::{BtMoveJob, BtMoveOutcome, BtMoveStart};
 pub use task_properties::{TaskEditJob, TaskEditOutcome, TaskEditSession, TaskEditStep};
+pub use ytdlp_resolve::{
+    YtdlpQueueError, YtdlpQueueRequest, YtdlpQueueResult,
+};
 #[cfg(test)]
 mod egress_tests;
 #[cfg(test)]

@@ -11,6 +11,7 @@
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
+use std::net::IpAddr;
 
 use serde::Deserialize;
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -195,12 +196,36 @@ impl RawFormat {
     }
 }
 
+fn target_host_allowed(host: &str) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    if host == "localhost" || host.ends_with(".localhost") {
+        return false;
+    }
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => {
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_broadcast())
+        }
+        Ok(IpAddr::V6(ip)) => {
+            !(ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_unicast_link_local()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00)
+        }
+        Err(_) => true,
+    }
+}
+
 fn http_url(raw: &str) -> Option<String> {
     let parsed = url::Url::parse(raw).ok()?;
     (matches!(parsed.scheme(), "http" | "https")
         && parsed.host_str().is_some()
         && parsed.username().is_empty()
-        && parsed.password().is_none())
+        && parsed.password().is_none()
+        && parsed.host_str().is_some_and(target_host_allowed))
     .then(|| raw.to_owned())
 }
 
@@ -214,6 +239,7 @@ fn build_ytdlp_args(
         || parsed.host_str().is_none()
         || !parsed.username().is_empty()
         || parsed.password().is_some()
+        || !parsed.host_str().is_some_and(target_host_allowed)
     {
         return Err(YtdlpResolveError::InvalidUrl(
             "only credential-free http/https URLs are accepted".to_owned(),
