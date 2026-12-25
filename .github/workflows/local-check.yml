@@ -46,6 +46,9 @@ jobs:
       - name: Localization rules regression
         shell: bash
         run: python3 scripts/local/check_local_rules.py
+      - name: Media tool manifest self-test
+        shell: bash
+        run: python3 scripts/local/media_tools.py --self-test
       - name: P04 contract fixtures and static checks
         shell: bash
         run: |

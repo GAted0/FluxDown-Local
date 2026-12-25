@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "status": "pending-independent-verification",
+  "note": "No bundled media tools are shipped until every platform entry has a pinned version and an independently verified SHA-256. Runtime installation/downloading remains disabled.",
+  "platforms": {
+    "windows-x64": {
+      "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
+      "ffprobe": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
+      "yt-dlp": { "version": null, "source": null, "sha256": null, "license": "Unlicense", "source_correspondence": null, "status": "pending" }
+    },
+    "linux-amd64": {
+      "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
+      "ffprobe": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
+      "yt-dlp": { "version": null, "source": null, "sha256": null, "license": "Unlicense", "source_correspondence": null, "status": "pending" }
+    },
+    "linux-arm64": {
+      "ffmpeg": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
+      "ffprobe": { "version": null, "source": null, "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": null, "status": "pending" },
+      "yt-dlp": { "version": null, "source": null, "sha256": null, "license": "Unlicense", "source_correspondence": null, "status": "pending" }
+    }
+  }
+}
