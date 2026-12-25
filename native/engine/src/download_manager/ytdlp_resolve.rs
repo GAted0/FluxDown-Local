@@ -63,7 +63,9 @@ fn selected_format<'a>(
             .formats
             .iter()
             .find(|format| format.format_id == id)
-            .ok_or_else(|| YtdlpQueueError::InvalidFormat(id.to_owned())),
+            .ok_or_else(|| {
+                YtdlpQueueError::InvalidFormat(crate::components::sanitize_error_text(id))
+            }),
         None => resolution
             .selected()
             .ok_or_else(|| YtdlpQueueError::InvalidFormat("default".to_owned())),
@@ -200,7 +202,11 @@ impl DownloadManager {
         let outcomes = self
             .create_tasks_batch(&batch_id, vec![spec])
             .await
-            .map_err(|error| YtdlpQueueError::QueueRejected(error.to_string()))?;
+            .map_err(|error| {
+                YtdlpQueueError::QueueRejected(crate::components::sanitize_error_text(
+                    &error.to_string(),
+                ))
+            })?;
         let outcome = outcomes
             .into_iter()
             .next()
@@ -215,7 +221,9 @@ impl DownloadManager {
                 file_name: queue_item.file_name.unwrap_or_default(),
             }),
             BatchItemOutcome::Rejected(reason) => {
-                Err(YtdlpQueueError::QueueRejected(reason.to_string()))
+                Err(YtdlpQueueError::QueueRejected(
+                    crate::components::sanitize_error_text(&reason.to_string()),
+                ))
             }
         }
     }

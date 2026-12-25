@@ -22,6 +22,7 @@ mod ytdlp_resolve;
 pub use ffmpeg::*;
 pub use ytdlp::*;
 pub use ytdlp_resolve::*;
+pub(crate) use ytdlp_resolve::sanitize_error_text;
 
 use std::path::{Path, PathBuf};
 

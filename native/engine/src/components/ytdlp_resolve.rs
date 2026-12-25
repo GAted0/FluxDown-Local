@@ -11,6 +11,7 @@
 use std::net::IpAddr;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -21,7 +22,7 @@ use super::resolve_ytdlp;
 use crate::db::Db;
 
 /// Resolver limits and explicitly supplied request context.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct YtdlpResolveOptions {
     pub timeout: Duration,
     pub max_output_bytes: usize,
@@ -34,6 +35,26 @@ pub struct YtdlpResolveOptions {
     pub cookies: Option<String>,
     /// Playlist selection is not part of this single-video resolver yet.
     pub playlist_item: Option<String>,
+}
+
+impl std::fmt::Debug for YtdlpResolveOptions {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("YtdlpResolveOptions")
+            .field("timeout", &self.timeout)
+            .field("max_output_bytes", &self.max_output_bytes)
+            .field(
+                "proxy",
+                &self.proxy.as_ref().map(|_| "<redacted>"),
+            )
+            .field("user_agent", &self.user_agent)
+            .field(
+                "cookies",
+                &self.cookies.as_ref().map(|_| "<redacted>"),
+            )
+            .field("playlist_item", &self.playlist_item)
+            .finish()
+    }
 }
 
 impl Default for YtdlpResolveOptions {
@@ -132,6 +153,26 @@ pub enum YtdlpResolveError {
     EmptyResult,
     #[error("yt-dlp resolver internal error: {0}")]
     Internal(String),
+}
+
+static URL_REDACT: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r#"(?i)\b(?:https?|ftp)://[^\s\]\[{}<>"']+"#)
+        .expect("valid yt-dlp URL redaction regex")
+});
+
+/// Sanitize a bounded external error before it reaches logs or RPC clients.
+pub(crate) fn sanitize_error_text(raw: &str) -> String {
+    let redacted = crate::logger::sanitize_log_str(raw);
+    let redacted = URL_REDACT.replace_all(&redacted, "[URL]");
+    redacted
+        .replace(['\r', '\n'], " ")
+        .chars()
+        .take(512)
+        .collect()
+}
+
+fn io_error_code(error: &std::io::Error) -> String {
+    format!("{:?}", error.kind())
 }
 
 #[derive(Debug, Deserialize)]
@@ -237,8 +278,8 @@ fn build_ytdlp_args(
     url: &str,
     options: &YtdlpResolveOptions,
 ) -> Result<Vec<String>, YtdlpResolveError> {
-    let parsed =
-        url::Url::parse(url).map_err(|error| YtdlpResolveError::InvalidUrl(error.to_string()))?;
+    let parsed = url::Url::parse(url)
+        .map_err(|error| YtdlpResolveError::InvalidUrl(sanitize_error_text(&error.to_string())))?;
     if !matches!(parsed.scheme(), "http" | "https")
         || parsed.host_str().is_none()
         || !parsed.username().is_empty()
@@ -286,7 +327,9 @@ fn build_ytdlp_args(
     ];
     if let Some(proxy) = options.proxy.as_deref() {
         let parsed = url::Url::parse(proxy).map_err(|error| {
-            YtdlpResolveError::InvalidUrl(format!("invalid proxy URL: {error}"))
+            YtdlpResolveError::InvalidUrl(sanitize_error_text(&format!(
+                "invalid proxy URL: {error}"
+            )))
         })?;
         if !matches!(
             parsed.scheme(),
@@ -323,7 +366,7 @@ fn build_ytdlp_args(
 
 fn parse_resolution(bytes: &[u8]) -> Result<YtdlpResolution, YtdlpResolveError> {
     let raw: RawInfo = serde_json::from_slice(bytes)
-        .map_err(|error| YtdlpResolveError::InvalidJson(error.to_string()))?;
+        .map_err(|error| YtdlpResolveError::InvalidJson(sanitize_error_text(&error.to_string())))?;
     let mut formats: Vec<RawFormat> = raw.formats;
     if formats.is_empty()
         && let Some(url) = raw.url
@@ -477,7 +520,7 @@ pub(crate) async fn resolve_with_ytdlp_binary(
     ));
     tokio::fs::create_dir_all(&workdir)
         .await
-        .map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
+        .map_err(|error| YtdlpResolveError::Spawn(io_error_code(&error)))?;
     let mut command = tokio::process::Command::new(binary);
     crate::proc::no_console_window(&mut command);
     command
@@ -492,7 +535,7 @@ pub(crate) async fn resolve_with_ytdlp_binary(
         Ok(child) => child,
         Err(error) => {
             cleanup_dir(&workdir).await;
-            return Err(YtdlpResolveError::Spawn(error.to_string()));
+            return Err(YtdlpResolveError::Spawn(io_error_code(&error)));
         }
     };
     let max_output = options.max_output_bytes.max(1024);
@@ -518,31 +561,32 @@ pub(crate) async fn resolve_with_ytdlp_binary(
             return Err(YtdlpResolveError::Timeout(options.timeout));
         }
     };
-    let status = match status.map_err(|error| YtdlpResolveError::Internal(error.to_string()))? {
+    let status = match status
+        .map_err(|_| YtdlpResolveError::Internal("process task failed".to_owned()))?
+    {
         Ok(status) => status,
         Err(error) => {
             stdout_task.abort();
             stderr_task.abort();
             cleanup_dir(&workdir).await;
-            return Err(YtdlpResolveError::Spawn(error.to_string()));
+            return Err(YtdlpResolveError::Spawn(io_error_code(&error)));
         }
     };
     let stdout = stdout_task
         .await
-        .map_err(|error| YtdlpResolveError::Internal(error.to_string()))?;
+        .map_err(|_| YtdlpResolveError::Internal("process task failed".to_owned()))?;
     let stderr = stderr_task
         .await
-        .map_err(|error| YtdlpResolveError::Internal(error.to_string()))?;
+        .map_err(|_| YtdlpResolveError::Internal("process task failed".to_owned()))?;
     cleanup_dir(&workdir).await;
     let (stdout, truncated) =
-        stdout.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
-    let (stderr, _) = stderr.map_err(|error| YtdlpResolveError::Spawn(error.to_string()))?;
+        stdout.map_err(|error| YtdlpResolveError::Spawn(io_error_code(&error)))?;
+    let (stderr, _) = stderr.map_err(|error| YtdlpResolveError::Spawn(io_error_code(&error)))?;
     if truncated {
         return Err(YtdlpResolveError::OutputTooLarge(max_output));
     }
     if !status.success() {
-        let stderr = String::from_utf8_lossy(&stderr);
-        let stderr: String = stderr.chars().take(1024).collect();
+        let stderr = sanitize_error_text(&String::from_utf8_lossy(&stderr));
         return Err(YtdlpResolveError::Exit {
             code: status
                 .code()
@@ -774,5 +818,51 @@ mod tests {
         assert!(args.contains(&"--no-js-runtimes"));
         assert!(!args.contains(&"--plugin-dirs"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn error_text_redacts_sensitive_values_and_bounds_output() {
+        let raw = concat!(
+            "ERROR https://user:synthetic-password@host.example/watch?v=SYNTH_QUERY&token=SYNTH_TOKEN#SYNTH_FRAG\n",
+            "Authorization: synthetic-auth-value\n",
+            "Cookie: synthetic-cookie-value\n",
+            "proxy_password=synthetic-proxy-value\n",
+            "C:\\Users\\alice\\secret.txt\n",
+            "https://cdn.example.test/path?sig=SYNTH_SIG\n",
+            "SYNTH_MULTILINE\n",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        );
+        let out = sanitize_error_text(raw);
+        for marker in [
+            "synthetic-password",
+            "SYNTH_QUERY",
+            "SYNTH_TOKEN",
+            "SYNTH_FRAG",
+            "synthetic-auth-value",
+            "synthetic-cookie-value",
+            "synthetic-proxy-value",
+            "SYNTH_SIG",
+            "alice",
+        ] {
+            assert!(!out.contains(marker), "{marker} leaked: {out}");
+        }
+        assert!(out.chars().count() <= 512);
+        assert!(!out.contains('\n'));
+        assert!(out.contains("[URL]"));
+    }
+
+    #[test]
+    fn options_debug_redacts_proxy_password_and_cookie() {
+        let options = YtdlpResolveOptions {
+            proxy: Some(
+                "http://proxyuser:synthetic-proxy-password@proxy.example:8080".to_owned(),
+            ),
+            cookies: Some("synthetic-cookie-value".to_owned()),
+            ..YtdlpResolveOptions::default()
+        };
+        let debug = format!("{options:?}");
+        assert!(!debug.contains("synthetic-proxy-password"), "{debug}");
+        assert!(!debug.contains("synthetic-cookie-value"), "{debug}");
+        assert!(debug.contains("<redacted>"), "{debug}");
     }
 }

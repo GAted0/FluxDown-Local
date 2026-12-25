@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
-| P08 B | 部分完成（03-7 yt-dlp 外部插件隔离已实施，待 CI 验证） | 已有原生解析、队列、共享协议、daemon RPC、鉴权与取消；03-7 在子进程级设置 `YTDLP_NO_PLUGINS=1`、`--no-plugin-dirs`，保留 `--ignore-config`、`--no-cache-dir`、`--no-js-runtimes`、参数分离及代理策略，新增环境/参数传递离线测试。真实 yt-dlp 的插件/配置/远程组件行为留待 P08 C 固定版本后在 Actions 验证；GPUI/Web 界面、插件 resolve 全部重试语义和 P08 C 仍未完成（G13） |
+| P08 B | 部分完成（03-8 yt-dlp 错误/日志脱敏已实施，待 CI 验证） | 已有原生解析、队列、共享协议、鉴权、取消与插件隔离；03-8 新增 `sanitize_error_text()`，对 stderr/错误文本叠加日志规则、URL 整体替换、换行清理和长度上限；子进程 I/O 错误仅保留错误类别；`YtdlpResolveOptions` 的 Debug 遮盖代理与 Cookie；队列格式错误/拒绝原因同步脱敏；新增合成标记和 Debug 脱敏测试。GPUI/Web 界面、插件 resolve 全部重试语义和 P08 C 仍未完成（G13） |
 | P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
