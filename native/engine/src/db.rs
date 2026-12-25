@@ -7005,7 +7005,9 @@ mod tests {
             .expect("stale update");
         assert_eq!(stale, 0);
         insert_task(&db, "ytdlp-paused").await;
-        db.update_task_status("ytdlp-paused", 2, "").await.expect("pause");
+        db.update_task_status("ytdlp-paused", 2, "")
+            .await
+            .expect("pause");
         db.update_task_url("ytdlp-paused", "http://old.example/video")
             .await
             .expect("paused url");
