@@ -261,13 +261,30 @@ impl DaemonService {
         is_local_agent: bool,
         request: RpcRequest,
     ) -> RpcResponse {
+        self.call_with_cancel(
+            connection_id,
+            is_local_agent,
+            request,
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+    }
+
+    pub async fn call_with_cancel(
+        &self,
+        connection_id: &str,
+        is_local_agent: bool,
+        request: RpcRequest,
+        cancel: tokio_util::sync::CancellationToken,
+    ) -> RpcResponse {
         let id = request.id.clone();
         match self
-            .call_inner(
+            .call_inner_with_cancel(
                 connection_id,
                 is_local_agent,
                 &request.method,
                 request.params,
+                cancel,
             )
             .await
         {
@@ -282,6 +299,24 @@ impl DaemonService {
         is_local_agent: bool,
         method_name: &str,
         params: Option<Value>,
+    ) -> Result<Value, RpcErrorObject> {
+        self.call_inner_with_cancel(
+            connection_id,
+            is_local_agent,
+            method_name,
+            params,
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+    }
+
+    pub(crate) async fn call_inner_with_cancel(
+        &self,
+        connection_id: &str,
+        is_local_agent: bool,
+        method_name: &str,
+        params: Option<Value>,
+        cancel: tokio_util::sync::CancellationToken,
     ) -> Result<Value, RpcErrorObject> {
         match method_name {
             method::SYSTEM_PING => Ok(json!({ "ok": true })),
@@ -916,7 +951,10 @@ impl DaemonService {
                 self.demo_guard(&request.url)?;
                 match self
                     .actor
-                    .execute(ActorOperation::YtdlpResolve { url: request.url })
+                    .execute(ActorOperation::YtdlpResolve {
+                        url: request.url,
+                        cancel: cancel.clone(),
+                    })
                     .await
                 {
                     Ok(ActorResult::YtdlpResolution(resolution)) => {
@@ -931,7 +969,10 @@ impl DaemonService {
                 self.demo_guard(&request.url)?;
                 match self
                     .actor
-                    .execute(ActorOperation::YtdlpEnqueue { request })
+                    .execute(ActorOperation::YtdlpEnqueue {
+                        request,
+                        cancel: cancel.clone(),
+                    })
                     .await
                 {
                     Ok(ActorResult::YtdlpQueued(result)) => {

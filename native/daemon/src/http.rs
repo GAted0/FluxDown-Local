@@ -390,7 +390,13 @@ async fn run_socket(
                         let reply = match session.accept(&text) {
                             Step::Reply(reply) => reply,
                             Step::Call(call) if call.is_slow() => {
-                                match slow.spawn(call.id(), call.is_cancellable(), call.run()) {
+                                let cancel = CancellationToken::new();
+                                match slow.spawn_with_cancel(
+                                    call.id(),
+                                    call.is_cancellable(),
+                                    cancel.clone(),
+                                    call.run_with_cancel(cancel),
+                                ) {
                                     Ok(()) => continue,
                                     Err(rejection) => SessionReply::reply(*rejection),
                                 }

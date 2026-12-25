@@ -345,9 +345,11 @@ pub enum ActorOperation {
     },
     YtdlpResolve {
         url: String,
+        cancel: CancellationToken,
     },
     YtdlpEnqueue {
         request: fluxdown_protocol::YtdlpEnqueueParams,
+        cancel: CancellationToken,
     },
     PauseGroup {
         group_id: String,
@@ -1489,15 +1491,15 @@ async fn execute_operation(
                 .ok_or_else(|| ActorError::Operation("failed to persist task".to_owned()))?;
             return Ok(ActorResult::Created(task_id));
         }
-        ActorOperation::YtdlpResolve { url } => {
+        ActorOperation::YtdlpResolve { url, cancel } => {
             let resolution = engine
                 .manager
-                .resolve_ytdlp_preview(&url, Default::default(), CancellationToken::new())
+                .resolve_ytdlp_preview(&url, Default::default(), cancel)
                 .await
                 .map_err(|error| ActorError::Operation(error.to_string()))?;
             return Ok(ActorResult::YtdlpResolution(resolution));
         }
-        ActorOperation::YtdlpEnqueue { request } => {
+        ActorOperation::YtdlpEnqueue { request, cancel } => {
             let save_dir = resolve_save_dir(&engine.db, request.save_dir).await?;
             let queue_id = resolve_queue_id(&engine.db, request.queue_id).await?;
             let result = engine
@@ -1509,7 +1511,7 @@ async fn execute_operation(
                     queue_id,
                     format_id: request.format_id,
                     options: Default::default(),
-                    cancel: CancellationToken::new(),
+                    cancel,
                     start_paused: request.start_paused,
                 })
                 .await

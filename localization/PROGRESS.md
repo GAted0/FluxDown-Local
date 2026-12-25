@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
-| P08 B | 部分完成（03-5 两个 RPC 的真实鉴权边界与端到端测试已补，待 CI 验证） | 已有原生解析、真实队列接入、共享协议和 daemon RPC；03-4 统一预览/入队代理策略；03-5 新增带真实 HTTP/WebSocket 鉴权门、真实 Engine actor、受控假 yt-dlp 的端到端测试：两个方法分别覆盖错误凭据 401、缺少凭据 Unauthorized 且无任务副作用，以及有效凭据下 resolve 不入队、enqueue 真实创建任务、重复 batch 不重复创建。GPUI/Web 界面入口、RPC 取消、插件 resolve 全部重试语义和 P08 C 仍未完成（G13） |
+| P08 B | 部分完成（03-6 yt-dlp 解析接入现有 system.cancel，待 CI 验证） | 已有原生解析、真实队列接入、共享协议、daemon RPC、鉴权边界测试；03-6 将 `daemon.ytdlp.resolve` / `daemon.ytdlp.enqueue` 加入可取消慢方法，经 connection-local `SlowCalls` 的 CancellationToken 传入 actor 与解析器，取消时终止子进程并清理临时目录；新增真实 WebSocket 取消端到端测试，组件超时/输出限制既有测试保留。GPUI/Web 界面入口、插件 resolve 全部重试语义和 P08 C 仍未完成（G13） |
 | P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |

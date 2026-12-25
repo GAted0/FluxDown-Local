@@ -13,6 +13,7 @@ use fluxdown_protocol::{
     RpcResponse, ServiceRole, method, validate_first_request,
 };
 use tokio::task::{AbortHandle, Id as TaskId, JoinSet};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::service::DaemonService;
@@ -332,8 +333,17 @@ impl PreparedCall {
     }
 
     pub async fn run(self) -> RpcResponse {
+        self.run_with_cancel(CancellationToken::new()).await
+    }
+
+    pub async fn run_with_cancel(self, cancel: CancellationToken) -> RpcResponse {
         self.service
-            .call(&self.connection_id, self.is_local_agent, self.request)
+            .call_with_cancel(
+                &self.connection_id,
+                self.is_local_agent,
+                self.request,
+                cancel,
+            )
             .await
     }
 }
@@ -498,7 +508,7 @@ impl RpcSession {
 pub struct SlowCalls {
     tasks: JoinSet<RpcResponse>,
     ids: HashMap<TaskId, RequestId>,
-    handles: HashMap<RequestId, AbortHandle>,
+    handles: HashMap<RequestId, (AbortHandle, CancellationToken)>,
     limit: usize,
 }
 
@@ -529,6 +539,19 @@ impl SlowCalls {
     where
         F: Future<Output = RpcResponse> + Send + 'static,
     {
+        self.spawn_with_cancel(id, cancellable, CancellationToken::new(), call)
+    }
+
+    pub fn spawn_with_cancel<F>(
+        &mut self,
+        id: RequestId,
+        cancellable: bool,
+        cancel: CancellationToken,
+        call: F,
+    ) -> Result<(), Box<RpcResponse>>
+    where
+        F: Future<Output = RpcResponse> + Send + 'static,
+    {
         if self.tasks.len() >= self.limit {
             return Err(Box::new(RpcResponse::failure(
                 id,
@@ -541,7 +564,7 @@ impl SlowCalls {
         let handle = self.tasks.spawn(call);
         self.ids.insert(handle.id(), id.clone());
         if cancellable {
-            self.handles.insert(id, handle);
+            self.handles.insert(id, (handle, cancel));
         }
         Ok(())
     }
@@ -550,7 +573,8 @@ impl SlowCalls {
     /// 可中止目标。被中止的调用随后经 [`Self::next`] 以 `cancelled` 错误回应。
     pub fn cancel(&mut self, id: &RequestId) -> bool {
         match self.handles.remove(id) {
-            Some(handle) => {
+            Some((handle, cancel)) => {
+                cancel.cancel();
                 handle.abort();
                 true
             }

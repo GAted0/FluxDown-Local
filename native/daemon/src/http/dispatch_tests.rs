@@ -450,6 +450,80 @@ async fn ytdlp_rpc_auth_boundary_and_real_queue_path() {
         assert_eq!(task.url, "https://cdn.example.test/v360.mp4");
         assert_eq!(task.queue_id, "main");
 
+        let slow = directory.join("slow-yt-dlp");
+        let started = directory.join("started.marker");
+        let finished = directory.join("finished.marker");
+        let slow_script = format!(
+            "#!/bin/sh\necho started > '{}'\nsleep 1\necho done > '{}'\n",
+            started.display(),
+            finished.display()
+        );
+        std::fs::write(&slow, slow_script).unwrap();
+        std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+        db.set_config(
+            fluxdown_engine::components::CONFIG_YTDLP_PATH,
+            &slow.to_string_lossy(),
+        )
+        .await
+        .expect("set slow ytdlp path");
+        write_request(
+            &mut socket,
+            5,
+            method::DAEMON_YTDLP_RESOLVE,
+            json!({ "url": "https://example.test/watch?v=1" }),
+        )
+        .await;
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if started.exists() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("fake yt-dlp started");
+        write_request(
+            &mut socket,
+            6,
+            method::SYSTEM_CANCEL,
+            json!({ "id": 5 }),
+        )
+        .await;
+        let mut cancel_reply = None;
+        let mut cancelled_reply = None;
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while cancel_reply.is_none() || cancelled_reply.is_none() {
+                let message = read_message(&mut socket).await;
+                if message["method"] == method::SERVICE_EVENT {
+                    continue;
+                }
+                if message["id"] == 6 {
+                    cancel_reply = Some(message);
+                } else if message["id"] == 5 {
+                    cancelled_reply = Some(message);
+                }
+            }
+        })
+        .await
+        .expect("cancel response");
+        assert_eq!(cancel_reply.unwrap()["result"]["cancelled"], true);
+        let failed: RpcResponse =
+            serde_json::from_value(cancelled_reply.unwrap()).expect("cancel failure");
+        let RpcResponse::Failure(failure) = failed else {
+            panic!("cancelled resolve must fail");
+        };
+        assert_eq!(
+            failure.error.data.expect("cancel error data").code,
+            ApplicationErrorCode::Cancelled
+        );
+        assert_eq!(db.load_all_tasks().await.unwrap().len(), 1);
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        assert!(
+            !finished.exists(),
+            "cancelled yt-dlp subprocess must not run to completion"
+        );
+
         drop(socket);
         cancel.cancel();
         server.await.expect("join server").expect("server shutdown");
