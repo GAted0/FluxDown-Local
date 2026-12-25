@@ -32,8 +32,12 @@ pub(crate) struct BundledToolTrust {
 
 fn bundled_trust(version: &'static str, sha: Option<&'static str>) -> Option<BundledToolTrust> {
     let sha = sha?;
-    (sha.len() == 64 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .then_some(BundledToolTrust { version, sha256: sha })
+    (sha.len() == 64 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(
+        BundledToolTrust {
+            version,
+            sha256: sha,
+        },
+    )
 }
 
 fn bundled_tool_trust(binary_name: &str) -> Option<BundledToolTrust> {
