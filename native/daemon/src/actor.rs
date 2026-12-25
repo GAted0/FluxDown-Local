@@ -1490,15 +1490,15 @@ async fn execute_operation(
             return Ok(ActorResult::Created(task_id));
         }
         ActorOperation::YtdlpResolve { url } => {
-            let resolution = fluxdown_engine::components::resolve_with_ytdlp(
-                &engine.db,
-                &engine.data_dir,
-                &url,
-                Default::default(),
-                CancellationToken::new(),
-            )
-            .await
-            .map_err(|error| ActorError::Operation(error.to_string()))?;
+            let resolution = engine
+                .manager
+                .resolve_ytdlp_preview(
+                    &url,
+                    Default::default(),
+                    CancellationToken::new(),
+                )
+                .await
+                .map_err(|error| ActorError::Operation(error.to_string()))?;
             return Ok(ActorResult::YtdlpResolution(resolution));
         }
         ActorOperation::YtdlpEnqueue { request } => {

@@ -86,6 +86,52 @@ fn default_file_name(title: &str, ext: &str) -> String {
 }
 
 impl DownloadManager {
+    fn prepare_ytdlp_options(
+        &self,
+        source_url: &str,
+        mut options: YtdlpResolveOptions,
+    ) -> Result<YtdlpResolveOptions, YtdlpQueueError> {
+        if options.proxy.is_some() {
+            return Ok(options);
+        }
+        if self
+            .proxy_config
+            .rules
+            .as_ref()
+            .is_some_and(|rules| rules.first_match(source_url).is_some())
+        {
+            return Err(YtdlpQueueError::ProxyPolicy);
+        }
+        match &self.proxy_config.mode {
+            ProxyMode::None => {}
+            ProxyMode::Manual => {
+                options.proxy = Some(
+                    self.proxy_config
+                        .to_proxy_url()
+                        .ok_or(YtdlpQueueError::ProxyPolicy)?,
+                );
+            }
+            ProxyMode::System | ProxyMode::Auto => {
+                return Err(YtdlpQueueError::ProxyPolicy);
+            }
+        }
+        Ok(options)
+    }
+
+    /// Read-only native preview used by the authenticated resolve RPC. It uses
+    /// the same egress policy as the enqueue path and never creates a task.
+    pub async fn resolve_ytdlp_preview(
+        &self,
+        source_url: &str,
+        options: YtdlpResolveOptions,
+        cancel: CancellationToken,
+    ) -> Result<YtdlpResolution, YtdlpQueueError> {
+        let options = self.prepare_ytdlp_options(source_url, options)?;
+        resolve_with_ytdlp(&self.db, &self.data_dir, source_url, options, cancel)
+            .await
+            .map_err(YtdlpQueueError::from)
+    }
+
     /// Resolve a user-submitted URL and create a real task through the normal
     /// persisted queue path. This method is the only native yt-dlp enqueue
     /// entry point; it is never called by ordinary URL downloads.
@@ -93,31 +139,7 @@ impl DownloadManager {
         &mut self,
         request: YtdlpQueueRequest,
     ) -> Result<YtdlpQueueResult, YtdlpQueueError> {
-        let mut options = request.options;
-        let explicit_proxy = options.proxy.is_some();
-        if !explicit_proxy {
-            if self
-                .proxy_config
-                .rules
-                .as_ref()
-                .is_some_and(|rules| rules.first_match(&request.source_url).is_some())
-            {
-                return Err(YtdlpQueueError::ProxyPolicy);
-            }
-            match &self.proxy_config.mode {
-                ProxyMode::None => {}
-                ProxyMode::Manual => {
-                    let proxy = self
-                        .proxy_config
-                        .to_proxy_url()
-                        .ok_or(YtdlpQueueError::ProxyPolicy)?;
-                    options.proxy = Some(proxy);
-                }
-                ProxyMode::System | ProxyMode::Auto => {
-                    return Err(YtdlpQueueError::ProxyPolicy);
-                }
-            }
-        }
+        let options = self.prepare_ytdlp_options(&request.source_url, request.options)?;
         let proxy_url = options.proxy.clone().unwrap_or_default();
         let user_agent = options.user_agent.clone().unwrap_or_default();
         let resolution = resolve_with_ytdlp(
@@ -211,7 +233,7 @@ mod tests {
     use crate::db::Db;
     use crate::download_manager::DownloadManagerConfig;
     use crate::events::EventSink;
-    use crate::proxy_config::ProxyConfig;
+    use crate::proxy_config::{ProxyConfig, ProxyMode};
     use crate::{NoopSelection, NoopSink};
 
     fn temp_root(tag: &str) -> PathBuf {
@@ -424,6 +446,24 @@ mod tests {
         assert!(db.load_audio_url(&task_id).await.unwrap().is_none());
         assert_eq!(db.load_all_tasks().await.unwrap().len(), 1);
         drop(mgr);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn preview_rejects_unresolved_system_proxy_egress() {
+        let root = temp_root("proxy-policy");
+        let (db, mut mgr) = manager(&root).await;
+        mgr.proxy_config.mode = ProxyMode::System;
+        let error = mgr
+            .resolve_ytdlp_preview(
+                "https://example.test/watch?v=1",
+                YtdlpResolveOptions::default(),
+                CancellationToken::new(),
+            )
+            .await;
+        assert!(matches!(error, Err(YtdlpQueueError::ProxyPolicy)));
+        drop(mgr);
+        drop(db);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
