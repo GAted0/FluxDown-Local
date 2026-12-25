@@ -234,6 +234,10 @@ pub const DAEMON_PLUGIN_INVOKE: &str = "daemon.plugin.invoke";
 /// 按无人值守规则把链接交插件解析成最终的单个来源（`ResolvePreviewRequest` →
 /// `ResolveSourceResponse`），不建任务、不写库，供云端离线下载在提交前使用。慢方法。
 pub const DAEMON_PLUGIN_RESOLVE_SOURCE: &str = "daemon.plugin.resolveSource";
+/// 主动解析用户提交的网页地址（`YtdlpResolveParams` → `YtdlpResolveResponse`）。慢方法。
+pub const DAEMON_YTDLP_RESOLVE: &str = "daemon.ytdlp.resolve";
+/// 按用户确认的解析结果创建真实下载任务（`YtdlpEnqueueParams` → `YtdlpEnqueueResponse`）。慢方法。
+pub const DAEMON_YTDLP_ENQUEUE: &str = "daemon.ytdlp.enqueue";
 /// 页面脚本调用插件处理器（`PluginPageInvokeParams` → `PluginPageInvokeResultDto`）：只命中以
 /// `{ page: true }` 注册的处理器，且插件须已授权 `pageScripts`。慢方法。
 pub const DAEMON_PLUGIN_PAGE_INVOKE: &str = "daemon.plugin.pageInvoke";
@@ -729,6 +733,8 @@ pub const ALL_METHODS: &[&str] = &[
     DAEMON_PLUGIN_COMMAND,
     DAEMON_PLUGIN_INVOKE,
     DAEMON_PLUGIN_RESOLVE_SOURCE,
+    DAEMON_YTDLP_RESOLVE,
+    DAEMON_YTDLP_ENQUEUE,
     DAEMON_PLUGIN_PAGE_INVOKE,
     DAEMON_COMPONENT_GET,
     DAEMON_COMPONENT_LIST_VERSIONS,
@@ -938,6 +944,8 @@ pub const SLOW_DAEMON_METHODS: &[&str] = &[
     DAEMON_PLUGIN_COMMAND,
     DAEMON_PLUGIN_INVOKE,
     DAEMON_PLUGIN_RESOLVE_SOURCE,
+    DAEMON_YTDLP_RESOLVE,
+    DAEMON_YTDLP_ENQUEUE,
     DAEMON_PLUGIN_PAGE_INVOKE,
     DAEMON_GROUP_RESOLVE_PREVIEW,
     DAEMON_RSS_VALIDATE,

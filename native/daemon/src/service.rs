@@ -911,6 +911,36 @@ impl DaemonService {
                     Err(unsupported_error("resolve source requires plugins"))
                 }
             }
+            method::DAEMON_YTDLP_RESOLVE => {
+                let request = parse_params::<fluxdown_protocol::YtdlpResolveParams>(params)?;
+                self.demo_guard(&request.url)?;
+                match self
+                    .actor
+                    .execute(ActorOperation::YtdlpResolve { url: request.url })
+                    .await
+                {
+                    Ok(ActorResult::YtdlpResolution(resolution)) => {
+                        to_value(ytdlp_resolve_response(resolution))
+                    }
+                    Ok(_) => Err(internal_error("unexpected actor result".to_owned())),
+                    Err(error) => Err(actor_error(error)),
+                }
+            }
+            method::DAEMON_YTDLP_ENQUEUE => {
+                let request = parse_params::<fluxdown_protocol::YtdlpEnqueueParams>(params)?;
+                self.demo_guard(&request.url)?;
+                match self
+                    .actor
+                    .execute(ActorOperation::YtdlpEnqueue { request })
+                    .await
+                {
+                    Ok(ActorResult::YtdlpQueued(result)) => {
+                        to_value(ytdlp_enqueue_response(result))
+                    }
+                    Ok(_) => Err(internal_error("unexpected actor result".to_owned())),
+                    Err(error) => Err(actor_error(error)),
+                }
+            }
             method::DAEMON_GROUP_CREATE => {
                 let request = parse_params::<CreateGroupRequest>(params)?;
                 self.demo_guard(&request.source_url)?;
@@ -2961,6 +2991,49 @@ fn resolve_source_response(
     }
 }
 
+fn ytdlp_resolve_response(
+    resolution: fluxdown_engine::components::YtdlpResolution,
+) -> fluxdown_protocol::YtdlpResolveResponse {
+    fluxdown_protocol::YtdlpResolveResponse {
+        title: resolution.title,
+        webpage_url: resolution.webpage_url,
+        default_index: resolution.selected_index,
+        formats: resolution
+            .formats
+            .into_iter()
+            .map(|format| fluxdown_protocol::YtdlpFormatDto {
+                format_id: format.format_id,
+                label: format.label,
+                ext: format.ext,
+                url: format.url,
+                audio_url: format.audio_url,
+                file_name: format.file_name,
+                total_bytes: format.total_bytes,
+                bandwidth: format.bandwidth,
+                width: format.width,
+                height: format.height,
+                has_video: format.has_video,
+                has_audio: format.has_audio,
+                video_codec: format.video_codec,
+                audio_codec: format.audio_codec,
+            })
+            .collect(),
+    }
+}
+
+fn ytdlp_enqueue_response(
+    result: fluxdown_engine::download_manager::YtdlpQueueResult,
+) -> fluxdown_protocol::YtdlpEnqueueResponse {
+    fluxdown_protocol::YtdlpEnqueueResponse {
+        task_id: result.task_id,
+        format_id: result.format_id,
+        label: result.label,
+        url: result.url,
+        audio_url: result.audio_url,
+        file_name: result.file_name,
+    }
+}
+
 #[cfg(feature = "plugins")]
 fn manifest_item_to_preview_dto(
     item: fluxdown_engine::model::ManifestItemInfo,
@@ -3547,6 +3620,54 @@ mod tests {
         DaemonService, QueueScheduleParams, match_site_auth, validate_create_tasks,
         validate_queue_schedule, validate_queue_stop,
     };
+
+    #[test]
+    fn ytdlp_dto_conversion_keeps_track_and_format_fields() {
+        let resolution = fluxdown_engine::components::YtdlpResolution {
+            title: "Demo".to_owned(),
+            webpage_url: "https://example.test/watch?v=1".to_owned(),
+            selected_index: 1,
+            formats: vec![fluxdown_engine::components::YtdlpFormatOption {
+                format_id: "137".to_owned(),
+                label: "1080p mp4".to_owned(),
+                ext: "mp4".to_owned(),
+                url: "https://cdn.example.test/v1080.mp4".to_owned(),
+                audio_url: Some("https://cdn.example.test/a.m4a".to_owned()),
+                file_name: Some("Demo.mp4".to_owned()),
+                total_bytes: Some(1000),
+                bandwidth: 3000,
+                width: 1920,
+                height: 1080,
+                has_video: true,
+                has_audio: false,
+                video_codec: Some("avc1".to_owned()),
+                audio_codec: Some("none".to_owned()),
+            }],
+        };
+        let response = super::ytdlp_resolve_response(resolution);
+        assert_eq!(response.default_index, 1);
+        assert_eq!(response.formats.len(), 1);
+        assert!(response.formats[0].has_video);
+        assert!(!response.formats[0].has_audio);
+        assert_eq!(
+            response.formats[0].audio_url.as_deref(),
+            Some("https://cdn.example.test/a.m4a")
+        );
+        let queued = fluxdown_engine::download_manager::YtdlpQueueResult {
+            task_id: "task-1".to_owned(),
+            format_id: "137".to_owned(),
+            label: "1080p mp4".to_owned(),
+            url: "https://cdn.example.test/v1080.mp4".to_owned(),
+            audio_url: Some("https://cdn.example.test/a.m4a".to_owned()),
+            file_name: "Demo.mp4".to_owned(),
+        };
+        let response = super::ytdlp_enqueue_response(queued);
+        assert_eq!(response.task_id, "task-1");
+        assert_eq!(
+            response.audio_url.as_deref(),
+            Some("https://cdn.example.test/a.m4a")
+        );
+    }
 
     #[test]
     fn rss_order_only_uses_explicit_synced_position() {

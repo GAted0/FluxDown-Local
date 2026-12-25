@@ -343,6 +343,12 @@ pub enum ActorOperation {
     CreateGroup {
         spec: Box<CreateGroupSpec>,
     },
+    YtdlpResolve {
+        url: String,
+    },
+    YtdlpEnqueue {
+        request: fluxdown_protocol::YtdlpEnqueueParams,
+    },
     PauseGroup {
         group_id: String,
     },
@@ -414,6 +420,8 @@ pub enum ActorResult {
     GroupCreated(fluxdown_engine::download_manager::GroupCreation),
     /// 与 `CreateTasks` 的 `items` 逐条同序的结果。
     CreatedMany(Vec<CreateTaskOutcome>),
+    YtdlpResolution(fluxdown_engine::components::YtdlpResolution),
+    YtdlpQueued(fluxdown_engine::download_manager::YtdlpQueueResult),
     Boolean(bool),
     Task(Box<fluxdown_protocol::TaskDto>),
     ProxyLatency(i64),
@@ -1480,6 +1488,37 @@ async fn execute_operation(
                 .await
                 .ok_or_else(|| ActorError::Operation("failed to persist task".to_owned()))?;
             return Ok(ActorResult::Created(task_id));
+        }
+        ActorOperation::YtdlpResolve { url } => {
+            let resolution = fluxdown_engine::components::resolve_with_ytdlp(
+                &engine.db,
+                &engine.data_dir,
+                &url,
+                Default::default(),
+                CancellationToken::new(),
+            )
+            .await
+            .map_err(|error| ActorError::Operation(error.to_string()))?;
+            return Ok(ActorResult::YtdlpResolution(resolution));
+        }
+        ActorOperation::YtdlpEnqueue { request } => {
+            let save_dir = resolve_save_dir(&engine.db, request.save_dir).await?;
+            let queue_id = resolve_queue_id(&engine.db, request.queue_id).await?;
+            let result = engine
+                .manager
+                .resolve_and_enqueue_ytdlp(fluxdown_engine::download_manager::YtdlpQueueRequest {
+                    batch_id: request.batch_id,
+                    source_url: request.url,
+                    save_dir,
+                    queue_id,
+                    format_id: request.format_id,
+                    options: Default::default(),
+                    cancel: CancellationToken::new(),
+                    start_paused: request.start_paused,
+                })
+                .await
+                .map_err(|error| ActorError::Operation(error.to_string()))?;
+            return Ok(ActorResult::YtdlpQueued(result));
         }
         ActorOperation::BrowserDownloadStart { params } => {
             let params = *params;

@@ -180,6 +180,8 @@ pub use daemon::{
     TaskVerifyStatus, TokenResponse, TorrentShareDto, TrackerSubRefreshResponse,
     UpdateQueueRequest, WebhookDeliveriesResponse, WebhookDeliveryDto, WebhookPresetDto,
     WebhookSimulateResponse, WebhookTestRequest, WebhookTestResponse, WsClientMsg, WsServerMsg,
+    YtdlpEnqueueParams, YtdlpEnqueueResponse, YtdlpFormatDto, YtdlpResolveParams,
+    YtdlpResolveResponse,
 };
 pub use daemon_config::{
     BT_GUARD_DOWNLOADING_ACTIONS, BT_GUARD_MODES, BT_MSE_MODES, BT_PIECE_ORDERS,

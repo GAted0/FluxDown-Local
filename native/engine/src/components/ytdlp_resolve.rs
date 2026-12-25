@@ -62,6 +62,10 @@ pub struct YtdlpFormatOption {
     pub bandwidth: i64,
     pub width: i64,
     pub height: i64,
+    pub has_video: bool,
+    pub has_audio: bool,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
 }
 
 /// Structured result of a user-initiated yt-dlp resolve.
@@ -352,6 +356,8 @@ fn parse_resolution(bytes: &[u8]) -> Result<YtdlpResolution, YtdlpResolveError> 
         } else {
             None
         };
+        let has_video = format.vcodec.as_deref() != Some("none");
+        let has_audio = format.acodec.as_deref() != Some("none");
         let ext = if format.ext.is_empty() {
             "bin".to_owned()
         } else {
@@ -380,6 +386,10 @@ fn parse_resolution(bytes: &[u8]) -> Result<YtdlpResolution, YtdlpResolveError> 
             bandwidth,
             width: format.width.unwrap_or(0).max(0),
             height: format.height.unwrap_or(0).max(0),
+            has_video,
+            has_audio,
+            video_codec: format.vcodec,
+            audio_codec: format.acodec,
         });
     }
     if options.is_empty() {

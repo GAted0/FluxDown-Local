@@ -3169,6 +3169,88 @@ pub enum ResolveSourceUnsupported {
     Unknown,
 }
 
+/// `daemon.ytdlp.resolve` 参数：用户主动提交的网页地址。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpResolveParams {
+    pub url: String,
+}
+
+/// [`YtdlpResolveParams`] 的单个可选格式。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpFormatDto {
+    pub format_id: String,
+    pub label: String,
+    pub ext: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<i64>,
+    #[serde(default)]
+    pub bandwidth: i64,
+    #[serde(default)]
+    pub width: i64,
+    #[serde(default)]
+    pub height: i64,
+    #[serde(default)]
+    pub has_video: bool,
+    #[serde(default)]
+    pub has_audio: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_codec: Option<String>,
+}
+
+/// `daemon.ytdlp.resolve` 的只读解析结果，不创建任务。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpResolveResponse {
+    pub title: String,
+    pub webpage_url: String,
+    pub formats: Vec<YtdlpFormatDto>,
+    pub default_index: usize,
+}
+
+/// `daemon.ytdlp.enqueue` 参数：用户确认后按解析结果创建真实下载任务。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpEnqueueParams {
+    /// 防止重复确认重复入队的幂等键。
+    pub batch_id: String,
+    pub url: String,
+    pub save_dir: String,
+    #[serde(default)]
+    pub queue_id: String,
+    /// 为空 = 解析器默认格式；非空必须匹配本次解析结果中的 formatId。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_id: Option<String>,
+    #[serde(default)]
+    pub start_paused: bool,
+}
+
+/// `daemon.ytdlp.enqueue` 的结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpEnqueueResponse {
+    pub task_id: String,
+    pub format_id: String,
+    pub label: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_url: Option<String>,
+    pub file_name: String,
+}
+
 /// [`ResolvePreviewResponse::items`] 的单个清单条目。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
