@@ -745,8 +745,7 @@ mod tests {
     async fn subprocess_receives_plugin_isolation_env_and_args() {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir =
-            std::env::temp_dir().join(format!("fluxdown-ytdlp-env-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("fluxdown-ytdlp-env-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let capture = dir.join("capture.txt");
         let fake = dir.join("fake-yt-dlp");
