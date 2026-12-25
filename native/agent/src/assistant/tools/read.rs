@@ -9,7 +9,6 @@
 //! - `fd_get_settings`:`daemon.config.get` + agent 事件投影里的偏好;
 //! - `fd_get_runtime_stats`:`daemon.runtime.stats` + `daemon.config.get` + 事件投影里的队列;
 //! - `fd_get_network_status`:`daemon.config.get` + `daemon.config.systemProxy` + 事件投影;
-//! - `fd_list_plugins`:`daemon.plugin.list`;
 //! - `fd_list_components`:`daemon.component.get` + `daemon.component.listVersions`;
 //! - `fd_run_diagnostics`:`agent.diagnostics.run`;
 //! - `fd_get_net_interfaces`:`daemon.net.interfaces`;
@@ -28,7 +27,7 @@ use fluxdown_protocol::{
     APP_VERSION, AgentPreferencesDto, ComponentKind, ComponentStatusDto, ComponentVersions,
     DAEMON_CONFIG_FIELDS, DaemonConfigSnapshot, DaemonRuntimeStatsDto, DiagnosticLevel,
     DiagnosticsReportDto, NetInterfacesDto, NetMeasureParams, NetMeasureResultDto,
-    NetRouteMeasureDto, PROTOCOL_VERSION, PluginDto, QueueDto, SYNC_SETTING_SPECS, ServiceHello,
+    NetRouteMeasureDto, PROTOCOL_VERSION, QueueDto, SYNC_SETTING_SPECS, ServiceHello,
     SettingOwner, SystemProxyDto, UpdateStatusDto, daemon_config_default, daemon_config_field,
     method, setting_spec,
 };
@@ -69,8 +68,6 @@ const MAX_SETTING_KEY_CHARS: usize = 256;
 const MAX_PREFERENCE_TEXT_CHARS: usize = 512;
 const MAX_SITE_RULES: usize = 20;
 const MAX_RULE_TEXT_CHARS: usize = 120;
-const MAX_PLUGINS: usize = 200;
-const MAX_PLUGIN_RESOLVER_URLS: usize = 8;
 const MAX_DIAGNOSTIC_DETAIL_CHARS: usize = 400;
 const MAX_ERROR_TEXT_CHARS: usize = 300;
 /// 查询托管组件的最新版本(走用户自己的出口访问发布源)的单次时限。
@@ -522,62 +519,6 @@ pub(super) async fn network_status(ctx: &ToolContext, args: Value) -> Result<Val
             },
             "note": "use fd_run_diagnostics for service / port / environment checks and fd_measure_routes for real throughput",
         },
-    }))
-}
-
-// ───────────────────────── fd_list_plugins ─────────────────────────
-
-/// 插件来源:开发模式 → `dev`;FluxCloud 私有商店 → `private`;其余(公开市场 / 本机包)→ `market`。
-fn plugin_source(plugin: &PluginDto) -> &'static str {
-    if plugin.dev_mode {
-        "dev"
-    } else if plugin.source == "private" {
-        "private"
-    } else {
-        "market"
-    }
-}
-
-fn plugin_json(plugin: &PluginDto) -> Result<Value, ToolError> {
-    let disabled_reason = match plugin.disabled_reason.as_str() {
-        "" | "None" => Value::Null,
-        other => Value::String(other.to_owned()),
-    };
-    let resolver_urls: Vec<String> = plugin
-        .resolver_urls
-        .iter()
-        .take(MAX_PLUGIN_RESOLVER_URLS)
-        .map(|url| truncate_chars(url, MAX_RULE_TEXT_CHARS))
-        .collect();
-    Ok(json!({
-        "id": plugin.identity,
-        "name": plugin.name,
-        "version": plugin.version,
-        "enabled": plugin.enabled,
-        "disabledReason": disabled_reason,
-        "source": plugin_source(plugin),
-        "loadStatus": plugin.load_status,
-        "lastError": short_text(&plugin.load_error),
-        "errorDetail": to_json("plugin load detail", &plugin.load_detail)?,
-        "permissions": plugin.permissions,
-        "risk": plugin.risk,
-        "resolverUrls": resolver_urls,
-        "loginSupported": plugin.auth_supported,
-    }))
-}
-
-pub(super) async fn plugins(ctx: &ToolContext, args: Value) -> Result<Value, ToolError> {
-    expect_no_args(args)?;
-    let plugins: Vec<PluginDto> = ctx.call_as(method::DAEMON_PLUGIN_LIST, json!({})).await?;
-    let items = plugins
-        .iter()
-        .take(MAX_PLUGINS)
-        .map(plugin_json)
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(json!({
-        "total": plugins.len(),
-        "returned": items.len(),
-        "plugins": items,
     }))
 }
 

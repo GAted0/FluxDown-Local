@@ -1,7 +1,7 @@
 //! 待确认写工具的人话预览:确认卡片据此显示「会动哪些任务 / 设置从什么改成什么 / 访问哪些地址」,
 //! 并标出删除、重新下载这类不可撤销的动作(`destructive`)。
 //!
-//! 只用 agent 事件投影里的本机数据(任务显示名)与快速 RPC(`daemon.config.get`、`daemon.plugin.list`),
+//! 只用 agent 事件投影里的本机数据(任务显示名)与快速 RPC(`daemon.config.get`),
 //! 不做联网 / 慢操作;参数解析失败、工具未知时返回 `preview: None`(执行时同样会以参数错误收场)。
 //! 地址一律经 [`display_url`] 脱敏(去账号 / 令牌 / 查询串),文本值再过一遍日志脱敏规则。
 //! `action` 取值固定,见 `AssistantToolPreviewDto::action`。
@@ -9,18 +9,17 @@
 use std::collections::HashSet;
 
 use fluxdown_protocol::{
-    ASSISTANT_PREVIEW_MAX_ITEMS, AssistantSettingChangeDto, AssistantToolPreviewDto, PluginDto,
-    method,
+    ASSISTANT_PREVIEW_MAX_ITEMS, AssistantSettingChangeDto, AssistantToolPreviewDto,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::admin::{ComponentArgs, PluginArgs, QueueAction, QueueArgs, RepairArgs, component_name};
+use super::admin::{ComponentArgs, QueueAction, QueueArgs, RepairArgs, component_name};
 use super::output::{MAX_OUTPUT_BYTES, display_path, display_url, finalize_text, truncate_chars};
 use super::read_tasks::file_priority_label;
 use super::settings;
 use super::task_ops::{self, SeedLimits};
-use super::tasks::{CreateArgs, EditArgs, ManageAction, ManageArgs, ToolRpc, rpc_json};
+use super::tasks::{CreateArgs, EditArgs, ManageAction, ManageArgs, ToolRpc};
 use super::{ToolCall, ToolContext, ToolPreview};
 
 /// 预览里单个任务名 / 设置值的字符上限。
@@ -55,7 +54,6 @@ pub(super) async fn build(env: &impl PreviewEnv, call: &ToolCall) -> ToolPreview
         "fd_update_settings" => update_settings(env, args).await,
         "fd_manage_queues" => queues(env, args),
         "fd_install_component" => component(args),
-        "fd_set_plugin_enabled" => plugin(env, args).await,
         "fd_repair" => repair(args),
         "fd_measure_routes" => measure(env, args),
         _ => None,
@@ -361,39 +359,6 @@ fn component(args: &Value) -> Option<ToolPreview> {
     )
 }
 
-// ───────────────────────── fd_set_plugin_enabled ─────────────────────────
-
-async fn plugin(env: &impl PreviewEnv, args: &Value) -> Option<ToolPreview> {
-    let args: PluginArgs = parse(args)?;
-    let identity = args.identity.trim();
-    let onoff = |enabled: bool| String::from(if enabled { "on" } else { "off" });
-    let found = rpc_json::<Vec<PluginDto>>(env, method::DAEMON_PLUGIN_LIST, json!({}))
-        .await
-        .ok()
-        .and_then(|plugins| {
-            plugins
-                .into_iter()
-                .find(|plugin| plugin.identity == identity)
-        });
-    let mut details = Vec::new();
-    if let Some(plugin) = found.as_ref().filter(|plugin| !plugin.name.is_empty()) {
-        details.push(text(&plugin.name));
-    }
-    ready(
-        AssistantToolPreviewDto {
-            action: "setPluginEnabled".to_owned(),
-            settings: vec![change(
-                &text(identity),
-                found.as_ref().map(|plugin| onoff(plugin.enabled)),
-                onoff(args.enabled),
-            )],
-            details,
-            ..AssistantToolPreviewDto::default()
-        },
-        false,
-    )
-}
-
 // ───────────────────────── fd_repair ─────────────────────────
 
 fn repair(args: &Value) -> Option<ToolPreview> {
@@ -491,12 +456,7 @@ mod tests {
     }
 
     fn env() -> Env {
-        let mut rpc = MockRpc::new(|name, _| match name {
-            method::DAEMON_PLUGIN_LIST => Ok(json!([
-                { "identity": "demo.plugin", "name": "Demo", "version": "1", "enabled": true, "devMode": false, "settings": [], "settingsValues": {}, "disabledReason": "None" },
-            ])),
-            _ => Ok(json!({})),
-        });
+        let mut rpc = MockRpc::new(|_, _| Ok(json!({})));
         rpc.config.revision = 1;
         rpc.config
             .values
@@ -670,6 +630,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn removed_plugin_tools_have_no_preview_and_do_not_query_plugins() {
+        let env = env();
+        for (name, args) in [
+            ("fd_list_plugins", json!({})),
+            (
+                "fd_set_plugin_enabled",
+                json!({ "identity": "demo.plugin", "enabled": false }),
+            ),
+        ] {
+            let out = build(&env, &call(name, args)).await;
+            assert!(out.preview.is_none(), "{name}");
+            assert!(!out.destructive, "{name}");
+            assert!(
+                env.rpc.calls_of("daemon.plugin.list").is_empty(),
+                "{name} must not query plugins during preview"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn create_lists_sanitized_urls_and_options() {
         let items: Vec<Value> = (0..22)
             .map(|i| json!({ "url": format!("https://user:pw@h.example/f{i}.zip?sig=abc") }))
@@ -767,7 +747,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn queue_component_plugin_repair_and_measure_previews() {
+    async fn queue_component_repair_and_measure_previews() {
         let start = preview_of(
             "fd_manage_queues",
             json!({ "action": "start", "queue": "Night" }),
@@ -798,23 +778,6 @@ mod tests {
         .await;
         assert_eq!(dto(&comp).action, "installComponent");
         assert_eq!(dto(&comp).details, ["ytdlp", "2025.01.01"]);
-
-        let plugin = preview_of(
-            "fd_set_plugin_enabled",
-            json!({ "identity": "demo.plugin", "enabled": false }),
-        )
-        .await;
-        let change = &dto(&plugin).settings[0];
-        assert_eq!(dto(&plugin).action, "setPluginEnabled");
-        assert_eq!(
-            (
-                change.key.as_str(),
-                change.from.as_deref(),
-                change.to.as_str()
-            ),
-            ("demo.plugin", Some("on"), "off")
-        );
-        assert_eq!(dto(&plugin).details, ["Demo"]);
 
         let fix = preview_of(
             "fd_repair",

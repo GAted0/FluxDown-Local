@@ -1,22 +1,21 @@
-//! 管理类写工具:`fd_manage_queues`、`fd_install_component`、`fd_set_plugin_enabled`、`fd_repair`。
+//! 管理类写工具:`fd_manage_queues`、`fd_install_component`、`fd_repair`。
 //!
 //! RPC 对应:
 //! - `fd_manage_queues`:`daemon.queue.list`(解析队列名)+ `daemon.queue.start` / `daemon.queue.stop` /
 //!   `daemon.queue.reorder`(重排前用 `daemon.task.get` 核对任务确实排在该队列里);
 //! - `fd_install_component`:`daemon.component.install`(安装 / 更新 ffmpeg、yt-dlp,会联网下载);
-//! - `fd_set_plugin_enabled`:`daemon.plugin.list` + `daemon.plugin.setEnabled`;
 //! - `fd_repair`:`agent.diagnostics.repair`,只开放体检报告里的修复动作(不含打开窗口 / 发测试通知)。
 
 use std::collections::HashSet;
 
-use fluxdown_protocol::{ComponentKind, MAIN_QUEUE_ID, PluginDto, method};
+use fluxdown_protocol::{ComponentKind, MAIN_QUEUE_ID, method};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ToolError;
 use super::tasks::{
     MAX_URL_CHARS, STATUS_PENDING, ToolRpc, check_max, check_no_control, fetch_task, invalid,
-    resolve_queue, rpc_json,
+    resolve_queue,
 };
 use crate::diagnostics::{
     ACTION_ENABLE_AUTOSTART, ACTION_ENABLE_SERVICE, ACTION_FIX_COMPONENT, ACTION_FIX_COMSPEC,
@@ -27,7 +26,6 @@ use crate::diagnostics::{
 const MAX_QUEUE_CHARS: usize = 128;
 const MAX_REORDER_IDS: usize = 200;
 const MAX_ID_CHARS: usize = 128;
-const MAX_IDENTITY_CHARS: usize = 200;
 const MAX_VERSION_CHARS: usize = 64;
 const MAX_TARGET_CHARS: usize = 1024;
 
@@ -202,48 +200,6 @@ pub(super) async fn install_component(rpc: &impl ToolRpc, args: Value) -> Result
     }))
 }
 
-// ───────────────────────── fd_set_plugin_enabled ─────────────────────────
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct PluginArgs {
-    pub(super) identity: String,
-    pub(super) enabled: bool,
-}
-
-pub(super) async fn set_plugin_enabled(
-    rpc: &impl ToolRpc,
-    args: Value,
-) -> Result<Value, ToolError> {
-    let args: PluginArgs = super::parse_args(args)?;
-    let identity = args.identity.trim();
-    if identity.is_empty() {
-        return Err(invalid("identity must not be empty"));
-    }
-    check_max("identity", identity, MAX_IDENTITY_CHARS)?;
-    let plugins: Vec<PluginDto> = rpc_json(rpc, method::DAEMON_PLUGIN_LIST, json!({})).await?;
-    let plugin = plugins
-        .iter()
-        .find(|plugin| plugin.identity == identity)
-        .ok_or_else(|| ToolError::Rpc(format!("no installed plugin with identity '{identity}'")))?;
-    if args.enabled && plugin.disabled_reason == "Revoked" {
-        return Err(ToolError::Refused(
-            "this plugin was revoked and cannot be enabled".to_owned(),
-        ));
-    }
-    if plugin.enabled == args.enabled {
-        return Ok(
-            json!({ "ok": true, "changed": false, "identity": identity, "enabled": args.enabled }),
-        );
-    }
-    rpc.call(
-        method::DAEMON_PLUGIN_SET_ENABLED,
-        json!({ "identity": identity, "enabled": args.enabled }),
-    )
-    .await?;
-    Ok(json!({ "ok": true, "changed": true, "identity": identity, "enabled": args.enabled }))
-}
-
 // ───────────────────────── fd_repair ─────────────────────────
 
 #[derive(Debug, Deserialize)]
@@ -303,11 +259,6 @@ mod tests {
                     _ => json!({ "taskId": id, "queueId": "main", "status": 0 }),
                 })
             }
-            method::DAEMON_PLUGIN_LIST => Ok(json!([
-                { "identity": "a@x", "name": "A", "version": "1", "enabled": false, "devMode": false, "settings": [], "settingsValues": {}, "disabledReason": "Manual" },
-                { "identity": "r@x", "name": "R", "version": "1", "enabled": false, "devMode": false, "settings": [], "settingsValues": {}, "disabledReason": "Revoked" },
-                { "identity": "on@x", "name": "On", "version": "1", "enabled": true, "devMode": false, "settings": [], "settingsValues": {}, "disabledReason": "None" },
-            ])),
             _ => Ok(json!({ "ok": true })),
         })
     }
@@ -397,29 +348,6 @@ mod tests {
                 "{bad}"
             );
         }
-    }
-
-    #[tokio::test]
-    async fn plugin_toggle_checks_existence_state_and_revocation() {
-        let mock = rpc();
-        let on = set_plugin_enabled(&mock, json!({ "identity": "a@x", "enabled": true }))
-            .await
-            .expect("ok");
-        assert_eq!(on["changed"], true);
-        assert_eq!(
-            mock.calls_of(method::DAEMON_PLUGIN_SET_ENABLED)[0],
-            json!({ "identity": "a@x", "enabled": true })
-        );
-        let noop = set_plugin_enabled(&mock, json!({ "identity": "on@x", "enabled": true }))
-            .await
-            .expect("ok");
-        assert_eq!(noop["changed"], false);
-        assert_eq!(mock.calls_of(method::DAEMON_PLUGIN_SET_ENABLED).len(), 1);
-        let revoked =
-            set_plugin_enabled(&mock, json!({ "identity": "r@x", "enabled": true })).await;
-        assert!(matches!(revoked, Err(ToolError::Refused(_))));
-        let missing = set_plugin_enabled(&mock, json!({ "identity": "zz", "enabled": true })).await;
-        assert!(matches!(missing, Err(ToolError::Rpc(_))));
     }
 
     #[tokio::test]

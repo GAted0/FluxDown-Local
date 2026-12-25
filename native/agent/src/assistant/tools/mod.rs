@@ -6,10 +6,10 @@
 //! 非只读工具的用户确认在调用方的状态机里完成,执行器只负责执行与策略校验。
 //!
 //! 工具与本机 RPC 的对应关系见各实现模块:
-//! - `read`:应用 / 设置 / 运行时 / 网络 / 插件 / 组件 / 体检 / 网卡 / 测速;
+//! - `read`:应用 / 设置 / 运行时 / 网络 / 组件 / 体检 / 网卡 / 测速;
 //! - `read_tasks`:任务列表与详情、BT 状态(含文件表);
 //! - `read_logs`:日志;
-//! - `tasks`、`task_ops`、`settings`、`admin`:写工具(任务 / 队列 / 设置 / 组件 / 插件 / 体检修复);
+//! - `tasks`、`task_ops`、`settings`、`admin`:写工具(任务 / 队列 / 设置 / 组件 / 体检修复);
 //! - `preview`:待确认写工具的人话预览(任务名、设置新旧值、脱敏地址、危险标记)。
 //!
 //! 写类工具一经用户批准就不再随取消半途丢弃:取消时已发出的 daemon 请求继续在后台跑完(结果写日志),
@@ -205,7 +205,6 @@ impl ToolContext {
             ToolId::GetBtStatus => read_tasks::bt_status(self, args, false, limit).await,
             ToolId::GetBtStatusV2 => read_tasks::bt_status(self, args, true, limit).await,
             ToolId::GetNetworkStatus => read::network_status(self, args).await,
-            ToolId::ListPlugins => read::plugins(self, args).await,
             ToolId::ListComponents => read::components(self, args).await,
             ToolId::RunDiagnostics => read::diagnostics(self, args).await,
             ToolId::GetLogs => read_logs::logs(self, args, limit).await,
@@ -217,7 +216,6 @@ impl ToolContext {
             ToolId::UpdateSettings => settings::update_settings(self, args).await,
             ToolId::ManageQueues => admin::manage_queues(self, args).await,
             ToolId::InstallComponent => admin::install_component(self, args).await,
-            ToolId::SetPluginEnabled => admin::set_plugin_enabled(self, args).await,
             ToolId::Repair => admin::repair(self, args).await,
         }
     }
@@ -258,7 +256,6 @@ enum ToolId {
     GetBtStatus,
     GetBtStatusV2,
     GetNetworkStatus,
-    ListPlugins,
     ListComponents,
     RunDiagnostics,
     GetLogs,
@@ -270,7 +267,6 @@ enum ToolId {
     UpdateSettings,
     ManageQueues,
     InstallComponent,
-    SetPluginEnabled,
     Repair,
 }
 
@@ -324,7 +320,6 @@ static TOOLS: &[ToolDef] = &[
         ToolId::GetNetworkStatus,
         READ_TIMEOUT,
     ),
-    read_tool("fd_list_plugins", 1, ToolId::ListPlugins, READ_TIMEOUT),
     read_tool(
         "fd_list_components",
         1,
@@ -365,12 +360,6 @@ static TOOLS: &[ToolDef] = &[
         1,
         ToolId::InstallComponent,
         INSTALL_TIMEOUT,
-    ),
-    write_tool(
-        "fd_set_plugin_enabled",
-        1,
-        ToolId::SetPluginEnabled,
-        WRITE_TIMEOUT,
     ),
     write_tool("fd_repair", 1, ToolId::Repair, REPAIR_TIMEOUT),
 ];
@@ -597,7 +586,7 @@ mod tests {
         let unique: HashSet<(&str, u32)> = declared.iter().copied().collect();
         assert_eq!(unique.len(), declared.len(), "duplicate (name, version)");
         let names: HashSet<&str> = declared.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names.len(), 20);
+        assert_eq!(names.len(), 18);
         for name in [
             "fd_get_app_info",
             "fd_get_settings",
@@ -606,7 +595,6 @@ mod tests {
             "fd_get_runtime_stats",
             "fd_get_bt_status",
             "fd_get_network_status",
-            "fd_list_plugins",
             "fd_list_components",
             "fd_run_diagnostics",
             "fd_get_logs",
@@ -617,7 +605,6 @@ mod tests {
             "fd_update_settings",
             "fd_manage_queues",
             "fd_install_component",
-            "fd_set_plugin_enabled",
             "fd_repair",
         ] {
             assert!(names.contains(name), "{name} not declared");
@@ -644,7 +631,6 @@ mod tests {
                     | "fd_update_settings"
                     | "fd_manage_queues"
                     | "fd_install_component"
-                    | "fd_set_plugin_enabled"
                     | "fd_repair"
             );
             assert_eq!(tool.writes, expected, "{} v{}", tool.name, tool.version);
@@ -702,6 +688,37 @@ mod tests {
             "{}",
             version.output
         );
+    }
+
+    #[tokio::test]
+    async fn removed_plugin_tools_are_unknown_and_never_run() {
+        for (name, arguments) in [
+            ("fd_list_plugins", json!({})),
+            (
+                "fd_set_plugin_enabled",
+                json!({ "identity": "demo.plugin", "enabled": true }),
+            ),
+        ] {
+            assert!(lookup(name, 1).is_err(), "{name} must not be registered");
+            let ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let flag = Arc::clone(&ran);
+            let out = execute_with(
+                call(name, 1, arguments),
+                CancellationToken::new(),
+                move |_, _| async move {
+                    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Ok(json!({ "ok": true }))
+                },
+            )
+            .await;
+            assert!(out.is_error, "{name}");
+            assert!(
+                out.output.contains(&format!("unknown client tool '{name}'")),
+                "{name}: {}",
+                out.output
+            );
+            assert!(!ran.load(std::sync::atomic::Ordering::SeqCst), "{name}");
+        }
     }
 
     #[tokio::test]

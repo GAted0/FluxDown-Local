@@ -116,7 +116,7 @@ impl ToolExecutor for ClientTools {
 }
 
 /// 本机已知的只读工具：不改本机状态、不访问外网，免确认。
-const READ_ONLY_TOOLS: [&str; 12] = [
+const READ_ONLY_TOOLS: [&str; 11] = [
     "fd_get_app_info",
     "fd_get_settings",
     "fd_list_tasks",
@@ -124,7 +124,6 @@ const READ_ONLY_TOOLS: [&str; 12] = [
     "fd_get_runtime_stats",
     "fd_get_bt_status",
     "fd_get_network_status",
-    "fd_list_plugins",
     "fd_list_components",
     "fd_run_diagnostics",
     "fd_get_logs",
