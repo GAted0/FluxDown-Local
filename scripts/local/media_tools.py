@@ -11,13 +11,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,13 +84,6 @@ def verified_tools(manifest: dict, platform: str) -> list[str]:
     return missing
 
 
-def _download(url: str, destination: Path) -> None:
-    request = urllib.request.Request(url, headers={"User-Agent": "FluxDown-tool-verifier"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        with destination.open("wb") as stream:
-            shutil.copyfileobj(response, stream)
-
-
 def _gpg(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     gpg = shutil.which("gpg")
     if not gpg:
@@ -114,7 +107,28 @@ def _pe_machine(path: Path) -> int:
     return int.from_bytes(header[offset + 4 : offset + 6], "little")
 
 
-def fetch_verified_windows_ytdlp(cache_dir: Path) -> Path:
+def _valid_signing_keys(status_output: str) -> set[str]:
+    keys: set[str] = set()
+    for line in status_output.splitlines():
+        if line.startswith("[GNUPG:] VALIDSIG "):
+            fields = line.split()[2:]
+            if fields:
+                keys.add(fields[0].upper())
+                if len(fields) > 1:
+                    keys.add(fields[-1].upper())
+    return keys
+
+
+def _checksum_from_sums(text: str, asset_name: str) -> str | None:
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == asset_name:
+            return parts[0].lower()
+    return None
+
+
+def verify_windows_ytdlp_inputs(input_dir: Path) -> Path:
+    """Verify the four workflow-fetched local inputs without any network access."""
     manifest = load_manifest()
     issues = validate_manifest(manifest)
     if issues:
@@ -133,43 +147,46 @@ def fetch_verified_windows_ytdlp(cache_dir: Path) -> Path:
     ):
         if not entry.get(key):
             raise MediaToolError(f"windows x64 yt-dlp missing {key}")
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    asset = cache_dir / entry["asset_name"]
-    sums = cache_dir / "SHA2-256SUMS"
-    signature = cache_dir / "SHA2-256SUMS.sig"
-    public_key = cache_dir / "public.key"
-    _download(entry["source"], asset)
-    _download(entry["checksums_url"], sums)
-    _download(entry["signature_url"], signature)
-    _download(entry["public_key_url"], public_key)
+    if not input_dir.is_absolute():
+        raise MediaToolError("YTDLP_INPUT_DIR must be an absolute path")
+    asset = input_dir / entry["asset_name"]
+    sums = input_dir / "SHA2-256SUMS"
+    signature = input_dir / "SHA2-256SUMS.sig"
+    public_key = input_dir / "public.key"
+    for path in (asset, sums, signature, public_key):
+        if not path.is_file():
+            raise MediaToolError(f"missing yt-dlp release input: {path.name}")
     expected_size = entry.get("size")
     if expected_size is not None and asset.stat().st_size != int(expected_size):
         raise MediaToolError(
             f"yt-dlp.exe size mismatch: expected {expected_size}, got {asset.stat().st_size}"
         )
-    home = cache_dir / "gnupg"
-    home.mkdir(mode=0o700, exist_ok=True)
-    imported = _gpg(home, "--import", str(public_key))
-    if imported.returncode != 0:
-        raise MediaToolError(f"yt-dlp public key import failed: {imported.stderr.strip()}")
-    listed = _gpg(home, "--with-colons", "--fingerprint", "--list-keys")
-    fingerprints = {
-        line.split(":")[9].replace(" ", "").upper()
-        for line in listed.stdout.splitlines()
-        if line.startswith("fpr:")
-    }
-    expected_fingerprint = str(entry["public_key_fingerprint"]).replace(" ", "").upper()
-    if expected_fingerprint not in fingerprints:
-        raise MediaToolError("yt-dlp public key fingerprint does not match the pinned key")
-    verified = _gpg(home, "--verify", str(signature), str(sums))
-    if verified.returncode != 0:
-        raise MediaToolError(f"yt-dlp checksum signature verification failed: {verified.stderr.strip()}")
-    signed_hash = None
-    for line in sums.read_text(encoding="utf-8").splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[1].lstrip("*") == entry["asset_name"]:
-            signed_hash = parts[0].lower()
-            break
+    with tempfile.TemporaryDirectory(prefix="fluxdown-ytdlp-gnupg-") as temp_home:
+        home = Path(temp_home)
+        imported = _gpg(home, "--import", str(public_key))
+        if imported.returncode != 0:
+            raise MediaToolError(f"yt-dlp public key import failed: {imported.stderr.strip()}")
+        listed = _gpg(home, "--with-colons", "--fingerprint", "--list-keys")
+        fingerprints = {
+            line.split(":")[9].replace(" ", "").upper()
+            for line in listed.stdout.splitlines()
+            if line.startswith("fpr:")
+        }
+        expected_fingerprint = str(entry["public_key_fingerprint"]).replace(" ", "").upper()
+        if expected_fingerprint not in fingerprints:
+            raise MediaToolError("yt-dlp public key fingerprint does not match the pinned key")
+        verified = _gpg(home, "--status-fd", "1", "--verify", str(signature), str(sums))
+        if verified.returncode != 0:
+            raise MediaToolError(
+                f"yt-dlp checksum signature verification failed: {verified.stderr.strip()}"
+            )
+        if expected_fingerprint not in _valid_signing_keys(verified.stdout):
+            raise MediaToolError(
+                "yt-dlp checksum signature is not made by the pinned primary key"
+            )
+    signed_hash = _checksum_from_sums(
+        sums.read_text(encoding="utf-8"), entry["asset_name"]
+    )
     if signed_hash is None:
         raise MediaToolError("yt-dlp.exe missing from signed SHA2-256SUMS")
     if signed_hash != str(entry["sha256"]).lower():
@@ -178,6 +195,16 @@ def fetch_verified_windows_ytdlp(cache_dir: Path) -> Path:
         raise MediaToolError("downloaded yt-dlp.exe checksum mismatch")
     if _pe_machine(asset) != 0x8664:
         raise MediaToolError("downloaded yt-dlp.exe is not x86_64 PE")
+    version = subprocess.run(
+        [str(asset), "--version"],
+        env={**os.environ, "YTDLP_NO_PLUGINS": "1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if version.returncode != 0 or version.stdout.strip() != entry["version"]:
+        raise MediaToolError("yt-dlp.exe --version does not match the pinned version")
     return asset
 
 
@@ -239,6 +266,33 @@ class MediaToolsTests(unittest.TestCase):
             with self.assertRaises(MediaToolError):
                 stage_platform(manifest, "linux-amd64", source, dest)
             self.assertFalse(dest.exists())
+
+    def test_missing_inputs_fail_without_network(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(MediaToolError):
+                verify_windows_ytdlp_inputs(Path(temp) / "missing")
+
+    def test_signed_signer_and_checksum_are_bound_to_pinned_inputs(self) -> None:
+        expected = "AC0CBBE6848D6A873464AF4E57CF65933B5A7581"
+        good = f"[GNUPG:] VALIDSIG ABCDEF 1 2 3 4 5 6 7 8 {expected}"
+        wrong = "[GNUPG:] VALIDSIG ABCDEF 1 2 3 4 5 6 7 8 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+        self.assertIn(expected, _valid_signing_keys(good))
+        self.assertNotIn(expected, _valid_signing_keys(wrong))
+        sums = "a" * 64 + "  yt-dlp.exe\n" + "b" * 64 + "  other\n"
+        self.assertEqual(_checksum_from_sums(sums, "yt-dlp.exe"), "a" * 64)
+        self.assertNotEqual(_checksum_from_sums(sums, "yt-dlp.exe"), "b" * 64)
+
+    def test_manifest_has_verified_windows_ytdlp_pin(self) -> None:
+        manifest = load_manifest()
+        self.assertEqual(validate_manifest(manifest), [])
+        entry = manifest["platforms"]["windows-x64"]["yt-dlp"]
+        self.assertEqual(entry["version"], "2026.12.12")
+        self.assertEqual(entry["sha256"], "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6")
+        self.assertEqual(entry["size"], 23676803)
+        self.assertEqual(
+            entry["public_key_fingerprint"].upper(),
+            "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
+        )
 
     def test_verified_tools_stage_only_with_matching_sha(self) -> None:
         manifest = self.manifest(True)

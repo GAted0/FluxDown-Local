@@ -278,6 +278,10 @@ def main() -> int:
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     env = build_env(program_version)
+    ytdlp_input_dir = os.environ.get("YTDLP_INPUT_DIR", "").strip()
+    if not ytdlp_input_dir:
+        fail("YTDLP_INPUT_DIR is required for the pinned Windows yt-dlp inputs")
+    ytdlp = media_tools.verify_windows_ytdlp_inputs(Path(ytdlp_input_dir))
 
     common.run(
         [
@@ -314,7 +318,6 @@ def main() -> int:
             fail(f"built executable missing: {source}")
         shutil.copy2(source, stage / name)
     stage_crt(stage)
-    ytdlp = media_tools.fetch_verified_windows_ytdlp(build_root / "media-tools")
     (stage / "bin").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ytdlp, stage / "bin" / "yt-dlp.exe")
     (stage / "portable").write_bytes(b"")

@@ -11,7 +11,7 @@
         "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
         "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
         "size": 23676803,
-        "license": "Unlicense",
+        "license": "Unlicense for yt-dlp; standalone binary includes third-party components, see yt-dlp THIRD_PARTY_LICENSES.txt and source correspondence",
         "source_correspondence": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12",
         "checksums_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS",
         "signature_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS.sig",
