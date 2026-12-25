@@ -9,6 +9,7 @@ mod category;
 mod duplicate;
 mod file_card;
 mod hints;
+mod media_resolve;
 mod preview;
 mod probe;
 mod url_rule;
@@ -17,6 +18,7 @@ mod window_fit;
 use duplicate::DuplicateHint;
 use fluxdown_ui_components::toast;
 use hints::HintAutofill;
+use media_resolve::{MediaResolveState, MediaResolveStatus};
 use probe::{LinkProbe, RenameEdit};
 
 use std::{
@@ -436,6 +438,8 @@ pub struct NewDownloadView {
     category_dir_manually_edited: bool,
     /// 自动模式按当前输入预测出的分类目录（触发器显示命中分类）；变化时同步更新，渲染只读。
     category_predicted: Option<String>,
+    /// 用户显式发起的 yt-dlp 媒体解析；普通粘贴 / 提交不触碰它。
+    media: MediaResolveState,
 }
 
 type DuplicateScope = fn(&App) -> Option<(&[fluxdown_protocol::TaskDto], &str)>;
@@ -564,6 +568,7 @@ impl NewDownloadView {
             category_written_dir: None,
             category_dir_manually_edited: false,
             category_predicted: None,
+            media: MediaResolveState::default(),
         };
         this.refresh_entries(window, cx);
         if this.category_mode != CategoryMode::Auto {
@@ -632,7 +637,12 @@ impl NewDownloadView {
             &self.urls,
             window,
             |this, _, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => this.refresh_entries(window, cx),
+                InputEvent::Change => {
+                    if this.media.status != MediaResolveStatus::Idle {
+                        this.media.cancel();
+                    }
+                    this.refresh_entries(window, cx);
+                }
                 InputEvent::PressEnter {
                     secondary: true, ..
                 } => this.submit(false, None, window, cx),
@@ -1061,6 +1071,197 @@ impl NewDownloadView {
             Some(entry) => self.remote_dir_check(entry, cx) != RemoteDirCheck::Invalid,
             None => !self.save_dir.read(cx).value().trim().is_empty(),
         }
+    }
+
+    fn media_target_url(&self) -> Option<String> {
+        if self.is_remote() || self.offline || self.entries.len() != 1 {
+            return None;
+        }
+        self.entries.first().map(|entry| entry.url.clone())
+    }
+
+    fn start_media_resolve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(url) = self.media_target_url() else {
+            return;
+        };
+        let generation = self.media.begin();
+        let port = self.port.clone();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let result = port
+                .execute(DownloadsCommand::YtdlpResolve(Box::new(
+                    fluxdown_protocol::YtdlpResolveParams { url },
+                )))
+                .await;
+            let mapped = match result {
+                Ok(DownloadsResult::YtdlpResolve(response)) => Ok(*response),
+                Ok(_) => Err("unexpected yt-dlp resolve response".to_owned()),
+                Err(error) => Err(
+                    if error.code == fluxdown_protocol::ApplicationErrorCode::NotFound {
+                        "yt-dlp is not configured".to_owned()
+                    } else {
+                        "yt-dlp resolve failed".to_owned()
+                    },
+                ),
+            };
+            let _ = this.update_in(cx, |this, _, cx| {
+                if this.media.finish_resolve(generation, mapped) {
+                    cx.notify();
+                }
+            });
+        });
+        self.media.task = Some(task);
+        cx.notify();
+    }
+
+    fn cancel_media_resolve(&mut self, cx: &mut Context<Self>) {
+        self.media.cancel();
+        cx.notify();
+    }
+
+    fn select_media_format(&mut self, format_id: &str, cx: &mut Context<Self>) {
+        self.media.select_format(format_id);
+        cx.notify();
+    }
+
+    fn confirm_media_resolve(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(url) = self.media_target_url() else {
+            return;
+        };
+        let save_dir = self.save_dir.read(cx).value().trim().to_owned();
+        if save_dir.is_empty() {
+            return;
+        }
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        let batch_id = format!("ytdlp-{}-{nanos}", std::process::id());
+        let Some(params) = self.media.begin_enqueue(&url, &save_dir, &batch_id) else {
+            return;
+        };
+        let port = self.port.clone();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let result = port
+                .execute(DownloadsCommand::YtdlpEnqueue(Box::new(params)))
+                .await;
+            let mapped = match result {
+                Ok(DownloadsResult::YtdlpEnqueue(_)) => Ok(()),
+                Ok(_) => Err("unexpected yt-dlp enqueue response".to_owned()),
+                Err(_) => Err("yt-dlp enqueue failed".to_owned()),
+            };
+            let _ = this.update_in(cx, |this, _, cx| {
+                this.media.finish_enqueue(mapped);
+                cx.notify();
+            });
+        });
+        self.media.enqueue_task = Some(task);
+        cx.notify();
+    }
+
+    fn render_media_resolve(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if self.media.status == MediaResolveStatus::Idle {
+            return None;
+        }
+        let (unknown, resolving, empty, missing, failed, cancel, confirm) = {
+            let translator = self.translator.read(cx);
+            (
+                translator.text("newDownloadMediaUnknown").to_owned(),
+                SharedString::from(translator.text("newDownloadMediaResolving").to_owned()),
+                SharedString::from(translator.text("newDownloadMediaEmpty").to_owned()),
+                SharedString::from(translator.text("newDownloadMediaMissingTool").to_owned()),
+                SharedString::from(translator.text("newDownloadMediaFailed").to_owned()),
+                SharedString::from(translator.text("cancel").to_owned()),
+                SharedString::from(translator.text("newDownloadMediaConfirm").to_owned()),
+            )
+        };
+        let selected = self.media.selected_format.clone();
+        let status = self.media.status;
+        let response = self.media.response.clone();
+        let enqueueing = self.media.enqueueing;
+        let failure = self.media.failure.clone();
+        let mut panel = v_flex().w_full().gap(px(6.)).child(match status {
+            MediaResolveStatus::Loading => div().child(resolving).into_any_element(),
+            MediaResolveStatus::Empty => div().child(empty).into_any_element(),
+            MediaResolveStatus::MissingTool => div().child(missing).into_any_element(),
+            MediaResolveStatus::Failed => div()
+                .child(failed)
+                .child(failure.unwrap_or_default())
+                .into_any_element(),
+            MediaResolveStatus::Ready => {
+                let formats = response.map(|response| response.formats).unwrap_or_default();
+                let mut rows = v_flex().w_full().gap(px(4.));
+                for (index, format) in formats.iter().enumerate() {
+                    let resolution = if format.width > 0 && format.height > 0 {
+                        format!("{}x{}", format.width, format.height)
+                    } else {
+                        unknown.clone()
+                    };
+                    let codec = match (&format.video_codec, &format.audio_codec) {
+                        (Some(video), Some(audio)) => format!("{video}/{audio}"),
+                        (Some(video), None) => video.clone(),
+                        (None, Some(audio)) => audio.clone(),
+                        (None, None) => unknown.clone(),
+                    };
+                    let size = format
+                        .total_bytes
+                        .map_or_else(|| unknown.clone(), |bytes| format!("{bytes} B"));
+                    let name = format
+                        .file_name
+                        .as_deref()
+                        .unwrap_or(unknown.as_str());
+                    let marker = if selected.as_deref() == Some(format.format_id.as_str()) {
+                        "✓ "
+                    } else {
+                        "  "
+                    };
+                    let label = format!(
+                        "{marker}{} · {} · {} · {} · {} · {} · {}",
+                        format.format_id,
+                        format.label,
+                        resolution,
+                        format.ext,
+                        codec,
+                        size,
+                        name
+                    );
+                    let format_id = format.format_id.clone();
+                    let button_id = format!("new-download-media-format-{index}");
+                    rows = rows.child(
+                        Button::new(SharedString::from(button_id))
+                            .ghost()
+                            .label(SharedString::from(label))
+                            .control(cx)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.select_media_format(&format_id, cx);
+                            })),
+                    );
+                }
+                rows.into_any_element()
+            }
+            MediaResolveStatus::Idle => div().into_any_element(),
+        });
+        if status == MediaResolveStatus::Ready {
+            panel = panel.child(
+                Button::new("new-download-media-confirm")
+                    .label(confirm)
+                    .control(cx)
+                    .disabled(selected.is_none() || enqueueing)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.confirm_media_resolve(window, cx);
+                    })),
+            );
+        }
+        if status == MediaResolveStatus::Loading || status == MediaResolveStatus::Ready {
+            panel = panel.child(
+                Button::new("new-download-media-cancel")
+                    .ghost()
+                    .label(cancel)
+                    .control(cx)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.cancel_media_resolve(cx);
+                    })),
+            );
+        }
+        Some(panel)
     }
 
     fn target_label(&self, entry: &DeviceEntry) -> SharedString {
@@ -2060,6 +2261,26 @@ impl NewDownloadView {
                         this.import_txt_files(window, cx);
                     })),
             )
+            .child(
+                Button::new("new-download-parse-media")
+                    .ghost()
+                    .label(SharedString::from(
+                        self.translator
+                            .read(cx)
+                            .text("newDownloadMediaResolve")
+                            .to_owned(),
+                    ))
+                    .control(cx)
+                    .disabled(
+                        self.is_remote()
+                            || self.offline
+                            || count != 1
+                            || self.media.status == MediaResolveStatus::Loading,
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.start_media_resolve(window, cx);
+                    })),
+            )
             .when(count > 1, |actions| {
                 actions.child(
                     Button::new("new-download-export-info")
@@ -2092,6 +2313,7 @@ impl NewDownloadView {
                     .child(actions),
             )
             .child(Self::textarea(&self.urls, px(72.), 3., cx))
+            .children(self.render_media_resolve(cx))
             .when(self.ranges.limit_exceeded, |this| {
                 this.child(field_error(self.strings.url_range_limit.clone(), cx))
             })

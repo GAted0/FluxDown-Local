@@ -1496,7 +1496,12 @@ async fn execute_operation(
                 .manager
                 .resolve_ytdlp_preview(&url, Default::default(), cancel)
                 .await
-                .map_err(|error| ActorError::Operation(error.to_string()))?;
+                .map_err(|error| match error {
+                    fluxdown_engine::components::YtdlpResolveError::MissingTool => {
+                        ActorError::NotFound
+                    }
+                    other => ActorError::Operation(other.to_string()),
+                })?;
             return Ok(ActorResult::YtdlpResolution(resolution));
         }
         ActorOperation::YtdlpEnqueue { request, cancel } => {
@@ -1515,7 +1520,12 @@ async fn execute_operation(
                     start_paused: request.start_paused,
                 })
                 .await
-                .map_err(|error| ActorError::Operation(error.to_string()))?;
+                .map_err(|error| match error {
+                    fluxdown_engine::download_manager::YtdlpQueueError::Resolve(
+                        fluxdown_engine::components::YtdlpResolveError::MissingTool,
+                    ) => ActorError::NotFound,
+                    other => ActorError::Operation(other.to_string()),
+                })?;
             return Ok(ActorResult::YtdlpQueued(result));
         }
         ActorOperation::BrowserDownloadStart { params } => {

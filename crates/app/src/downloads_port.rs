@@ -348,6 +348,18 @@ impl AgentDownloadsPort {
                         .await?;
                     return Ok(DownloadsResult::CreateMany(result));
                 }
+                DownloadsCommand::YtdlpResolve(params) => {
+                    let result = client
+                        .call(method::DAEMON_YTDLP_RESOLVE, Some(params))
+                        .await?;
+                    return Ok(DownloadsResult::YtdlpResolve(Box::new(result)));
+                }
+                DownloadsCommand::YtdlpEnqueue(params) => {
+                    let result = client
+                        .call(method::DAEMON_YTDLP_ENQUEUE, Some(params))
+                        .await?;
+                    return Ok(DownloadsResult::YtdlpEnqueue(result));
+                }
                 DownloadsCommand::Create(params) => {
                     (method::DAEMON_TASK_CREATE, serialize(params)?)
                 }

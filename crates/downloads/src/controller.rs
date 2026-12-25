@@ -135,6 +135,10 @@ pub enum DownloadsCommand {
     /// 批量建任务（`daemon.task.createMany`）：整块一个事务、按 `batch_id` 幂等，
     /// 结果不确定时可原样重发。
     CreateMany(Box<fluxdown_protocol::DaemonCreateTasksParams>),
+    /// 只读解析 yt-dlp 媒体信息（`daemon.ytdlp.resolve`），不创建任务。
+    YtdlpResolve(Box<fluxdown_protocol::YtdlpResolveParams>),
+    /// 用户确认格式后创建真实 yt-dlp 任务（`daemon.ytdlp.enqueue`）。
+    YtdlpEnqueue(Box<fluxdown_protocol::YtdlpEnqueueParams>),
     Pause {
         task_id: String,
     },
@@ -417,6 +421,8 @@ pub enum DownloadsResult {
     FileIcon(Vec<u8>),
     /// `CreateMany` 的逐条结果（与请求条目同序）。
     CreateMany(fluxdown_protocol::DaemonCreateTasksResult),
+    YtdlpResolve(Box<fluxdown_protocol::YtdlpResolveResponse>),
+    YtdlpEnqueue(fluxdown_protocol::YtdlpEnqueueResponse),
     /// `VerifyTask` 的校验报告。
     TaskVerify(fluxdown_protocol::TaskVerifyResult),
     /// `HashTask` 写入的文件哈希（`algo=hex`）。
