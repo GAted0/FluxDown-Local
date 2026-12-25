@@ -1302,10 +1302,8 @@ mod tests {
 
     #[tokio::test]
     async fn missing_ffmpeg_pair_reports_actionable_error() {
-        let root = std::env::temp_dir().join(format!(
-            "fd-media-output-no-ffmpeg-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("fd-media-output-no-ffmpeg-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let video = root.join("video.mp4");
         let audio = root.join("audio.m4a");

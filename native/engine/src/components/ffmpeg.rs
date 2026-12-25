@@ -946,10 +946,8 @@ mod tests {
 
     #[tokio::test]
     async fn local_paths_support_spaces_chinese_and_ignore_relative_entries() {
-        let root = std::env::temp_dir().join(format!(
-            "fluxdown ffmpeg 测试 {}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("fluxdown ffmpeg 测试 {}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("bin")).unwrap();
         let binary = root.join("bin").join(ffmpeg_binary_name());
@@ -969,7 +967,10 @@ mod tests {
             trusted_manual_path(&root.join("missing-ffmpeg").to_string_lossy(), "ffmpeg"),
             None
         );
-        assert_eq!(trusted_manual_path("definitely-missing-ffmpeg", "ffmpeg"), None);
+        assert_eq!(
+            trusted_manual_path("definitely-missing-ffmpeg", "ffmpeg"),
+            None
+        );
 
         let db = crate::db::Db::open(&root).await.expect("open test db");
         let (source, resolved) = resolve_ffmpeg_source(&db, &root).await;
