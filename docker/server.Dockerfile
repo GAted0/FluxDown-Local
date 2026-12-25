@@ -69,9 +69,6 @@ ENV FLUXDOWN_ANALYTICS_APP_KEY=$FLUXDOWN_ANALYTICS_APP_KEY
 # 产品版本（option_env!，发布流水线传 tag 版本；缺省回落 crate 版本）
 ARG FLUXDOWN_APP_VERSION
 ENV FLUXDOWN_APP_VERSION=$FLUXDOWN_APP_VERSION
-# FluxCloud base URL 编译期烘焙进 agent（option_env!；运行期 FLUXCLOUD_BASE_URL 可覆盖；缺省 127.0.0.1:8720）
-ARG FLUXCLOUD_BASE_URL
-ENV FLUXCLOUD_BASE_URL=$FLUXCLOUD_BASE_URL
 # cache mount（下方两个阶段）：本地重复构建增量编译；registry 缓存避免重复下载。
 # id 必须按 TARGETARCH 隔离：buildx 多平台构建里 amd64/arm64 两个 server 阶段并发跑，
 # 共享同一份 registry 缓存会让两个 cargo 同时解包同一个 crate（`.cargo-ok` File exists

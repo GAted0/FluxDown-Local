@@ -16,7 +16,7 @@
 | P04 | 完成（本次写入） | 建立保留能力的固定夹具与可执行合同测试：aria2 HTTP/WS 夹具测试（`native/api/src/tests.rs`）、`scripts/local/contracts/` 静态合同与受控失败自检、`outbound_guard.py`、`localization/CONTRACTS.md`；Local Check 增加 `static` 合同检查与 `contract-tests`（engine 全测试目标 + NMH relay）；**不删除功能**，全部待 CI 验证 |
 | P05 | 完成（本次写入，待 CI 验证） | 删除 MCP Server/路由/协议字段/设置/UI/移动端/文案与推广元数据；补 P05 静态删除断言与有效凭据负向测试；Windows 本地版首次运行默认启用受认证管理 RPC（回环、生成并保存高强度密钥、保存失败拒绝控制）；更新合同与文档。**全部待 CI 验证** |
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
-| P07 | 未开始 | 等待用户下发阶段任务定义 |
+| P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 | 未开始 | 等待用户下发阶段任务定义 |
 | P09 | 未开始 | 等待用户下发阶段任务定义 |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
@@ -142,6 +142,7 @@
 | G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态。`/mcp` 负向测试已由 P05 补齐 | 按 `CONTRACTS.md` §6 补强 |
 | G10 | P05 生成翻译与锁文件残留 | `website-v2/src/i18n/locales/*` 的 15 个非 en/zh 翻译 JSON、`assets/i18n` 的非 en/zh 语言与 `i18n/source-lock.json`/`i18n/website-lock.json` 仍保留旧 MCP 文案键（本机禁止运行 i18n 生成器；产品 UI 已无 MCP 开关/地址行，源码消息 en/zh 已清理） | 由维护者在可运行 i18n 工具的环境重生成翻译与锁文件，并补 `i18n` 相关 CI 检查 |
 | G11 | P06 剩余后台外联边界 | 本机无法运行实际网络尝试观测；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链及 update 手动检查仍待后续阶段；`native/agent/src/update` 官方端点仍在且 `outbound_baseline` 保留 update 锚点 | 由后续阶段删除并在 CI 用 outbound_guard/隔离网络验证；本阶段已移除 analytics/CDN/BT 云 worker、CDN 采样/待发数据与官方自动订阅默认值，并移除 update 自动/静默启动 |
+| G12 | P07 云账号/AI 主体移除未完成 | FluxCloud 登录注册、云同步、云任务、推送、离线、云配置、AI 助手/工具及客户端 UI 仍存在；本轮仅移除了 `FLUXCLOUD_BASE_URL` 运行期/构建期地址注入与 Docker ARG/ENV（`native/agent/src/{runtime,embedded,cloud/client}.rs`、`docker/server.Dockerfile`） | 需在后续阶段按模块成批删除 `native/agent/src/{cloud,sync,remote,offline,cloud_notify,assistant}`、`native/offline_worker`、对应 protocol/UI/mobile 引用，并补无账号、旧登录配置与本地密钥回归测试 |
 
 ## 待验证项（交 CI；当前均待 CI 验证）
 

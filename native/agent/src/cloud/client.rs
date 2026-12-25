@@ -887,9 +887,10 @@ impl CloudClient {
     /// 且缓存的账号资料里套餐能力 `downloadUnlimited` 为真时，才返回（必要时先刷新的）访问令牌。
     /// 自建 / 运行期改指的云端令牌不外发给官网；资料过期最多让本次下载按非会员处理。
     pub(crate) async fn member_download_token(&self) -> Option<String> {
-        let official = option_env!("FLUXCLOUD_BASE_URL")
-            .map(normalize_base_url)
-            .filter(|url| !url.is_empty())?;
+        let official = normalize_base_url("http://127.0.0.1:8720");
+        if official.is_empty() {
+            return None;
+        }
         if self.current_base_url() != official {
             return None;
         }

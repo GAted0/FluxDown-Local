@@ -402,10 +402,7 @@ async fn run_agent(
         device_meta_task,
         notify_task,
     } = start_cloud_services(
-        fluxcloud_base_url(
-            std::env::var("FLUXCLOUD_BASE_URL").ok(),
-            option_env!("FLUXCLOUD_BASE_URL"),
-        ),
+        fluxcloud_base_url(),
         &daemon,
         &events,
         &shared_state,
@@ -915,16 +912,9 @@ const DAEMON_READY_POLL: Duration = Duration::from_secs(30);
 /// legacy 迁移因 daemon 断开而失败后，重新等待就绪前的间隔（避免 daemon 仍回可重试错误时空转）。
 const MIGRATION_RETRY_DELAY: Duration = Duration::from_secs(1);
 
-/// FluxCloud 服务地址：运行期环境变量 > 构建期注入 > 本地默认。空串（CI 未配置 secret 时传入）视为未设置。
-pub(crate) fn fluxcloud_base_url(runtime: Option<String>, build_time: Option<&str>) -> String {
-    runtime
-        .filter(|url| !url.trim().is_empty())
-        .or_else(|| {
-            build_time
-                .filter(|url| !url.trim().is_empty())
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "http://127.0.0.1:8720".to_owned())
+/// 本地开发默认地址；本地版本不再接受运行期/构建期 FluxCloud 地址注入。
+pub(crate) fn fluxcloud_base_url() -> String {
+    "http://127.0.0.1:8720".to_owned()
 }
 
 /// FluxCloud 客户端与依赖它的后台服务（云认证、配置同步、远程任务、设备元数据、CDN）。

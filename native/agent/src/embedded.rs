@@ -204,7 +204,7 @@ pub async fn start_embedded(
         notify_task,
     } = match start_cloud_services(
         // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
-        fluxcloud_base_url(None, option_env!("FLUXCLOUD_BASE_URL")),
+        fluxcloud_base_url(),
         &daemon,
         &events,
         &shared_state,
