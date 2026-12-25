@@ -19,6 +19,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_util::sync::CancellationToken;
 
 use super::resolve_ytdlp;
+use super::ytdlp_proxy::{TargetFilterProxy, TargetPolicy, UpstreamProxy};
 use crate::db::Db;
 
 /// Resolver limits and explicitly supplied request context.
@@ -236,7 +237,10 @@ impl RawFormat {
 }
 
 fn target_host_allowed(host: &str) -> bool {
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let host = host
+        .trim_matches(|ch| ch == '[' || ch == ']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     if host == "localhost" || host.ends_with(".localhost") {
         return false;
     }
@@ -274,9 +278,21 @@ pub(crate) fn is_public_target_url(raw: &str) -> bool {
         && parsed.host_str().is_some_and(target_host_allowed)
 }
 
+pub(crate) fn is_public_target_host(host: &str) -> bool {
+    target_host_allowed(host)
+}
+
 fn build_ytdlp_args(
     url: &str,
     options: &YtdlpResolveOptions,
+) -> Result<Vec<String>, YtdlpResolveError> {
+    build_ytdlp_args_with_proxy(url, options, options.proxy.as_deref())
+}
+
+fn build_ytdlp_args_with_proxy(
+    url: &str,
+    options: &YtdlpResolveOptions,
+    proxy: Option<&str>,
 ) -> Result<Vec<String>, YtdlpResolveError> {
     let parsed = url::Url::parse(url)
         .map_err(|error| YtdlpResolveError::InvalidUrl(sanitize_error_text(&error.to_string())))?;
@@ -325,8 +341,8 @@ fn build_ytdlp_args(
         "--skip-download".to_owned(),
         "--dump-single-json".to_owned(),
     ];
-    if let Some(proxy) = options.proxy.as_deref() {
-        let parsed = url::Url::parse(proxy).map_err(|error| {
+    if let Some(configured) = options.proxy.as_deref() {
+        let parsed = url::Url::parse(configured).map_err(|error| {
             YtdlpResolveError::InvalidUrl(sanitize_error_text(&format!(
                 "invalid proxy URL: {error}"
             )))
@@ -339,12 +355,9 @@ fn build_ytdlp_args(
                 "proxy URL must use http/https/socks4/socks5".to_owned(),
             ));
         }
-        args.push("--proxy".to_owned());
-        args.push(proxy.to_owned());
-    } else {
-        args.push("--proxy".to_owned());
-        args.push(String::new());
     }
+    args.push("--proxy".to_owned());
+    args.push(proxy.unwrap_or_default().to_owned());
     if let Some(user_agent) = options
         .user_agent
         .as_deref()
@@ -512,7 +525,16 @@ pub(crate) async fn resolve_with_ytdlp_binary(
     if !binary.is_absolute() || !binary.is_file() {
         return Err(YtdlpResolveError::UntrustedTool);
     }
-    let args = build_ytdlp_args(url, &options)?;
+    let upstream = options
+        .proxy
+        .as_deref()
+        .map(UpstreamProxy::parse)
+        .transpose()
+        .map_err(YtdlpResolveError::Unsupported)?;
+    let proxy = TargetFilterProxy::start(upstream, TargetPolicy::public())
+        .await
+        .map_err(|error| YtdlpResolveError::Spawn(io_error_code(&error)))?;
+    let args = build_ytdlp_args_with_proxy(url, &options, Some(&proxy.url()))?;
     let workdir = std::env::temp_dir().join(format!(
         "fluxdown-ytdlp-resolve-{}-{}",
         std::process::id(),

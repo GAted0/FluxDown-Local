@@ -17,12 +17,14 @@ mod segmented;
 #[cfg(windows)]
 mod windows_path;
 mod ytdlp;
+mod ytdlp_proxy;
 mod ytdlp_resolve;
 
 pub use ffmpeg::*;
 pub use ytdlp::*;
 pub(crate) use ytdlp_resolve::sanitize_error_text;
 pub(crate) use ytdlp_resolve::is_public_target_url;
+pub(crate) use ytdlp_resolve::is_public_target_host;
 pub use ytdlp_resolve::*;
 
 use std::path::{Path, PathBuf};
