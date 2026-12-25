@@ -665,7 +665,10 @@ mod tests {
             assert_eq!(trust.sha256.len(), 64);
             assert!(trust.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
         } else {
-            assert!(!cfg!(windows), "Windows bundled yt-dlp trust must be pinned");
+            assert!(
+                !cfg!(windows),
+                "Windows bundled yt-dlp trust must be pinned"
+            );
         }
     }
 }
