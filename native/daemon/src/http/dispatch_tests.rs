@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fluxdown_protocol::{
-    DaemonEvent, DaemonSnapshot, EventFrame, FrameVerdict, ServiceEvent, WsServerMsg, judge_frame,
-    method,
+    ApplicationErrorCode, DaemonEvent, DaemonSnapshot, EventFrame, FrameVerdict, RpcResponse,
+    ServiceEvent, WsServerMsg, judge_frame, method,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -240,4 +240,223 @@ async fn stalled_consumer_under_progress_storm_is_coalesced_not_disconnected() {
         server.await.expect("join HTTP server").expect("HTTP server shutdown");
         std::fs::remove_dir_all(directory).expect("remove isolated test directory");
     }).await.expect("storm must drain");
+}
+
+#[cfg(unix)]
+async fn upgrade_ws(
+    address: std::net::SocketAddr,
+    auth: Option<&str>,
+) -> (TcpStream, Vec<u8>) {
+    let mut socket = TcpStream::connect(address).await.expect("connect WebSocket");
+    let ws_key = base64::engine::general_purpose::STANDARD.encode(*b"0123456789abcdef");
+    let mut request = format!(
+        "GET /rpc HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+         Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {ws_key}\r\n"
+    );
+    if let Some(token) = auth {
+        request.push_str(&format!("Authorization: Bearer {token}\r\n"));
+    }
+    request.push_str("\r\n");
+    socket
+        .write_all(request.as_bytes())
+        .await
+        .expect("WebSocket upgrade request");
+    let mut headers = Vec::new();
+    while !headers.ends_with(b"\r\n\r\n") {
+        headers.push(socket.read_u8().await.expect("upgrade response byte"));
+        assert!(headers.len() < 4096);
+    }
+    (socket, headers)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ytdlp_rpc_auth_boundary_and_real_queue_path() {
+    use fluxdown_engine::{Engine, EngineConfig, NoopSelection, NoopSink};
+    use std::os::unix::fs::PermissionsExt;
+
+    tokio::time::timeout(Duration::from_secs(30), async {
+        let directory =
+            std::env::temp_dir().join(format!("fluxdown-ytdlp-rpc-{}", uuid::Uuid::new_v4()));
+        let save_dir = directory.join("save");
+        tokio::fs::create_dir_all(&save_dir).await.expect("save dir");
+        let mut engine = Engine::new(
+            EngineConfig {
+                max_concurrent: 1,
+                speed_limit_bps: 0,
+                upload_limit_bps: 0,
+                default_save_dir: save_dir.to_string_lossy().into_owned(),
+                app_data_dir: directory.to_string_lossy().into_owned(),
+                bt_config: Default::default(),
+                proxy_config: Default::default(),
+                user_agent: String::new(),
+                data_dir_override: Some(directory.clone()),
+                database_url: None,
+            },
+            Arc::new(NoopSink),
+            Arc::new(NoopSelection),
+        )
+        .await
+        .expect("engine");
+        let db = engine.db.clone();
+        let script = directory.join("fake-yt-dlp");
+        let json = r#"{"title":"Demo Clip","webpage_url":"https://example.test/watch?v=1","formats":[{"format_id":"137","format":"1080p mp4","ext":"mp4","url":"https://cdn.example.test/v1080.mp4","vcodec":"avc1","acodec":"none","height":1080,"tbr":3000},{"format_id":"140","format":"audio m4a","ext":"m4a","url":"https://cdn.example.test/a.m4a","vcodec":"none","acodec":"mp4a","tbr":128},{"format_id":"18","format":"360p mp4","ext":"mp4","url":"https://cdn.example.test/v360.mp4","vcodec":"avc1","acodec":"mp4a","height":360,"tbr":700}]}"#;
+        std::fs::write(&script, format!("#!/bin/sh\nprintf '%s' '{json}'\n")).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        db.set_config(
+            fluxdown_engine::components::CONFIG_YTDLP_PATH,
+            &script.to_string_lossy(),
+        )
+        .await
+        .expect("set ytdlp path");
+
+        let events = crate::event_hub::DaemonEventHub::new(DaemonSnapshot::default(), 16);
+        let selections = crate::selection::DaemonSelection::new(events.clone());
+        let blobs = Arc::new(
+            crate::blob_store::BlobStore::open(directory.join("blobs"))
+                .await
+                .expect("blobs"),
+        );
+        let receivers = crate::runtime::take_engine_receivers(&mut engine).expect("receivers");
+        let cancel = CancellationToken::new();
+        let (actor, actor_task) = crate::actor::spawn_actor(
+            engine,
+            receivers,
+            selections.clone(),
+            events.clone(),
+            cancel.clone(),
+        );
+        let service = Arc::new(crate::service::DaemonService::new(
+            crate::service_hello("ytdlp-rpc-test", Vec::new()),
+            events,
+            selections,
+            blobs,
+            actor,
+            db.clone(),
+            directory.clone(),
+            #[cfg(feature = "plugins")]
+            None,
+        ));
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let address = listener.local_addr().expect("address");
+        let server = tokio::spawn(super::serve(
+            listener,
+            service,
+            "test-token".into(),
+            cancel.clone(),
+        ));
+
+        for method_name in [method::DAEMON_YTDLP_RESOLVE, method::DAEMON_YTDLP_ENQUEUE] {
+            let (_socket, headers) = upgrade_ws(address, Some("wrong-token")).await;
+            assert!(
+                headers.starts_with(b"HTTP/1.1 401"),
+                "{method_name}: wrong credential must be rejected at upgrade"
+            );
+        }
+        assert!(db.load_all_tasks().await.unwrap().is_empty());
+
+        for (method_name, params) in [
+            (
+                method::DAEMON_YTDLP_RESOLVE,
+                json!({ "url": "https://example.test/watch?v=1" }),
+            ),
+            (
+                method::DAEMON_YTDLP_ENQUEUE,
+                json!({
+                    "batchId": "missing-auth",
+                    "url": "https://example.test/watch?v=1",
+                    "saveDir": save_dir.to_string_lossy(),
+                    "queueId": "main",
+                    "formatId": "18",
+                    "startPaused": true,
+                }),
+            ),
+        ] {
+            let (mut socket, headers) = upgrade_ws(address, None).await;
+            assert!(headers.starts_with(b"HTTP/1.1 101"), "{method_name}");
+            write_request(&mut socket, 1, method_name, params).await;
+            let response: RpcResponse =
+                serde_json::from_value(read_message(&mut socket).await).expect("rpc response");
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method_name}: missing credential must fail");
+            };
+            let data = failure.error.data.expect("auth error data");
+            assert_eq!(
+                data.code,
+                ApplicationErrorCode::Unauthorized,
+                "{method_name}"
+            );
+        }
+        assert!(db.load_all_tasks().await.unwrap().is_empty());
+
+        let (mut socket, headers) = upgrade_ws(address, Some("test-token")).await;
+        assert!(headers.starts_with(b"HTTP/1.1 101"));
+        write_request(
+            &mut socket,
+            1,
+            method::SYSTEM_HELLO,
+            json!({
+                "clientName": "fluxdown-agent",
+                "clientVersion": "test",
+                "minProtocolVersion": fluxdown_protocol::MIN_PROTOCOL_VERSION,
+                "maxProtocolVersion": fluxdown_protocol::PROTOCOL_VERSION,
+                "requestedRole": "daemon",
+                "capabilities": [],
+            }),
+        )
+        .await;
+        assert_eq!(read_message(&mut socket).await["id"], 1);
+
+        write_request(
+            &mut socket,
+            2,
+            method::DAEMON_YTDLP_RESOLVE,
+            json!({ "url": "https://example.test/watch?v=1" }),
+        )
+        .await;
+        let resolved = read_message(&mut socket).await;
+        assert!(resolved.get("error").is_none(), "{resolved}");
+        assert_eq!(resolved["result"]["title"], "Demo Clip");
+        assert_eq!(resolved["result"]["formats"].as_array().unwrap().len(), 2);
+        assert!(db.load_all_tasks().await.unwrap().is_empty());
+
+        let enqueue_params = json!({
+            "batchId": "confirm-once",
+            "url": "https://example.test/watch?v=1",
+            "saveDir": save_dir.to_string_lossy(),
+            "queueId": "main",
+            "formatId": "18",
+            "startPaused": true,
+        });
+        write_request(
+            &mut socket,
+            3,
+            method::DAEMON_YTDLP_ENQUEUE,
+            enqueue_params.clone(),
+        )
+        .await;
+        let first = read_message(&mut socket).await;
+        assert!(first.get("error").is_none(), "{first}");
+        let task_id = first["result"]["taskId"].as_str().expect("task id").to_owned();
+        assert_eq!(first["result"]["url"], "https://cdn.example.test/v360.mp4");
+
+        write_request(&mut socket, 4, method::DAEMON_YTDLP_ENQUEUE, enqueue_params).await;
+        let second = read_message(&mut socket).await;
+        assert!(second.get("error").is_none(), "{second}");
+        assert_eq!(second["result"]["taskId"], task_id);
+        assert_eq!(db.load_all_tasks().await.unwrap().len(), 1);
+        let task = db.load_task_by_id(&task_id).await.unwrap().unwrap();
+        assert_eq!(task.url, "https://cdn.example.test/v360.mp4");
+        assert_eq!(task.queue_id, "main");
+
+        drop(socket);
+        cancel.cancel();
+        server.await.expect("join server").expect("server shutdown");
+        actor_task.abort();
+        let _ = actor_task.await;
+        drop(db);
+        let _ = std::fs::remove_dir_all(&directory);
+    })
+    .await
+    .expect("yt-dlp RPC auth and queue path must finish");
 }
