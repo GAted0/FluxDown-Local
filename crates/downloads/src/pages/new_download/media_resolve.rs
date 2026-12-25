@@ -198,10 +198,7 @@ mod tests {
         assert_eq!(state.status, MediaResolveStatus::Empty);
         state.cancel();
         let generation = state.begin();
-        assert!(state.finish_resolve(
-            generation,
-            Err("yt-dlp is not configured".to_owned())
-        ));
+        assert!(state.finish_resolve(generation, Err("yt-dlp is not configured".to_owned())));
         assert_eq!(state.status, MediaResolveStatus::MissingTool);
         state.cancel();
         let generation = state.begin();
@@ -221,9 +218,11 @@ mod tests {
         assert_eq!(params.format_id.as_deref(), Some("137"));
         assert_eq!(params.save_dir, "/downloads");
         assert_eq!(params.batch_id, "batch-1");
-        assert!(state
-            .begin_enqueue("https://example.test/watch?v=1", "/downloads", "batch-2")
-            .is_none());
+        assert!(
+            state
+                .begin_enqueue("https://example.test/watch?v=1", "/downloads", "batch-2")
+                .is_none()
+        );
         assert!(state.finish_enqueue(Ok(())));
     }
 }

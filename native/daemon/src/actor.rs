@@ -1497,9 +1497,9 @@ async fn execute_operation(
                 .resolve_ytdlp_preview(&url, Default::default(), cancel)
                 .await
                 .map_err(|error| match error {
-                    fluxdown_engine::components::YtdlpResolveError::MissingTool => {
-                        ActorError::NotFound
-                    }
+                    fluxdown_engine::download_manager::YtdlpQueueError::Resolve(
+                        fluxdown_engine::components::YtdlpResolveError::MissingTool,
+                    ) => ActorError::NotFound,
                     other => ActorError::Operation(other.to_string()),
                 })?;
             return Ok(ActorResult::YtdlpResolution(resolution));

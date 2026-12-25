@@ -1187,7 +1187,9 @@ impl NewDownloadView {
                 .child(failure.unwrap_or_default())
                 .into_any_element(),
             MediaResolveStatus::Ready => {
-                let formats = response.map(|response| response.formats).unwrap_or_default();
+                let formats = response
+                    .map(|response| response.formats)
+                    .unwrap_or_default();
                 let mut rows = v_flex().w_full().gap(px(4.));
                 for (index, format) in formats.iter().enumerate() {
                     let resolution = if format.width > 0 && format.height > 0 {
@@ -1204,10 +1206,7 @@ impl NewDownloadView {
                     let size = format
                         .total_bytes
                         .map_or_else(|| unknown.clone(), |bytes| format!("{bytes} B"));
-                    let name = format
-                        .file_name
-                        .as_deref()
-                        .unwrap_or(unknown.as_str());
+                    let name = format.file_name.as_deref().unwrap_or(unknown.as_str());
                     let marker = if selected.as_deref() == Some(format.format_id.as_str()) {
                         "✓ "
                     } else {
@@ -1215,13 +1214,7 @@ impl NewDownloadView {
                     };
                     let label = format!(
                         "{marker}{} · {} · {} · {} · {} · {} · {}",
-                        format.format_id,
-                        format.label,
-                        resolution,
-                        format.ext,
-                        codec,
-                        size,
-                        name
+                        format.format_id, format.label, resolution, format.ext, codec, size, name
                     );
                     let format_id = format.format_id.clone();
                     let button_id = format!("new-download-media-format-{index}");
