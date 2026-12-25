@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 | 仅只读审计（本次） | 完成插件链、FFmpeg/ffprobe/yt-dlp、SDK/示例、RPC/UI/扩展桥的依赖审计，见 `localization/P08-AUDIT.md`；未删除产品源码，内建化与移除仍待实施（G13） |
-| P09 | 未开始 | 等待用户下发阶段任务定义 |
+| P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
 
@@ -144,6 +144,7 @@
 | G11 | P06 剩余后台外联边界 | 本机无法运行实际网络尝试观测；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链及 update 手动检查仍待后续阶段；`native/agent/src/update` 官方端点仍在且 `outbound_baseline` 保留 update 锚点 | 由后续阶段删除并在 CI 用 outbound_guard/隔离网络验证；本阶段已移除 analytics/CDN/BT 云 worker、CDN 采样/待发数据与官方自动订阅默认值，并移除 update 自动/静默启动 |
 | G12 | P07 云账号/AI 主体移除未完成 | FluxCloud 登录注册、云同步、云任务、推送、离线、云配置、AI 助手/工具及客户端 UI 仍存在；本轮仅移除了 `FLUXCLOUD_BASE_URL` 运行期/构建期地址注入与 Docker ARG/ENV（`native/agent/src/{runtime,embedded,cloud/client}.rs`、`docker/server.Dockerfile`） | 需在后续阶段按模块成批删除 `native/agent/src/{cloud,sync,remote,offline,cloud_notify,assistant}`、`native/offline_worker`、对应 protocol/UI/mobile 引用，并补无账号、旧登录配置与本地密钥回归测试 |
 | G13 | P08 插件链与媒体工具内建化未实施 | 本轮只完成只读审计并新增 `localization/P08-AUDIT.md`；`native/engine/src/plugin/**`、`crates/plugin_ui`、插件 RPC/UI/SDK/示例及 FFmpeg/ffprobe/yt-dlp 内建化与构建期校验仍在 | 先建立内建媒体工具调用与固定版本/摘要校验，再删除插件加载/市场/安装/脚本桥与示例；补旧插件目录无害标记、安装入口失效、离线媒体工具和缺失工具错误测试 |
+| G14 | P09 UI/资源/本地方案未实施 | 本轮只完成只读审计并新增 `localization/P09-AUDIT.md`；云/AI/插件/更新/Cdn 等 UI 入口、共享 i18n、扩展分享、NMH 云嗅探规则、品牌 `FluxDown Local`、本地扩展 ID 与按需注册尚未改造 | 先落本地嗅探规则快照和品牌/ID/注册表清单，再分层删除 UI 入口与文案，补两个扩展 manifest/桥接、Web 无远程静态资源与关键交互验证 |
 
 ## 待验证项（交 CI；当前均待 CI 验证）
 
