@@ -243,11 +243,12 @@ async fn stalled_consumer_under_progress_storm_is_coalesced_not_disconnected() {
 }
 
 #[cfg(unix)]
-async fn upgrade_ws(
-    address: std::net::SocketAddr,
-    auth: Option<&str>,
-) -> (TcpStream, Vec<u8>) {
-    let mut socket = TcpStream::connect(address).await.expect("connect WebSocket");
+async fn upgrade_ws(address: std::net::SocketAddr, auth: Option<&str>) -> (TcpStream, Vec<u8>) {
+    use base64::Engine as _;
+
+    let mut socket = TcpStream::connect(address)
+        .await
+        .expect("connect WebSocket");
     let ws_key = base64::engine::general_purpose::STANDARD.encode(*b"0123456789abcdef");
     let mut request = format!(
         "GET /rpc HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
