@@ -511,23 +511,6 @@ impl GatewayService {
             ),
             method::AGENT_ORDER_GET => self.order_get(params_or_empty(request.params)).await,
             method::AGENT_ORDER_LIST => cloud_value(self.cloud.orders().await),
-            method::AGENT_PLUGIN_FAVORITE_LIST => cloud_value(self.cloud.plugin_favorites().await),
-            method::AGENT_PLUGIN_FAVORITE_SET => {
-                let request =
-                    parse_params::<fluxdown_protocol::PluginFavoriteSetRequest>(request.params)?;
-                cloud_value(self.cloud.set_plugin_favorite(request).await)
-            }
-            method::AGENT_PRIVATE_PLUGIN_LIST => {
-                self.private_plugins.list().await.and_then(to_value)
-            }
-            method::AGENT_PRIVATE_PLUGIN_INSTALL => {
-                let request =
-                    parse_params::<fluxdown_protocol::PrivatePluginInstallRequest>(request.params)?;
-                self.private_plugins
-                    .install(request)
-                    .await
-                    .and_then(to_value)
-            }
             method::AGENT_CLOUD_THEME_LIST => cloud_value(self.cloud.cloud_themes().await),
             method::AGENT_CLOUD_THEME_GET => {
                 let request =
@@ -4952,10 +4935,15 @@ mod tests {
             .expect("set cloud fixture endpoint");
         let service = &harness.service;
 
+        let removed_assistant_or_plugin_route = |name: &str| {
+            name.starts_with("agent.assistant.")
+                || name.starts_with("agent.pluginFavorite.")
+                || name.starts_with("agent.privatePlugin.")
+        };
         for (index, method_name) in fluxdown_protocol::method::ALL_METHODS
             .iter()
             .copied()
-            .filter(|name| name.starts_with("agent.") && !name.starts_with("agent.assistant."))
+            .filter(|name| name.starts_with("agent.") && !removed_assistant_or_plugin_route(name))
             .enumerate()
         {
             // 版本检查会真的访问官方站点；用非法渠道让它在触网前返回 InvalidArgument。
@@ -4989,7 +4977,7 @@ mod tests {
         for method_name in fluxdown_protocol::method::ALL_METHODS
             .iter()
             .copied()
-            .filter(|name| name.starts_with("agent.assistant."))
+            .filter(|name| removed_assistant_or_plugin_route(name))
         {
             let response = service
                 .call_with(
@@ -5002,7 +4990,7 @@ mod tests {
                 )
                 .await;
             let RpcResponse::Failure(failure) = response else {
-                panic!("{method_name} must not dispatch after assistant removal");
+                panic!("{method_name} must not dispatch after assistant/plugin removal");
             };
             assert_eq!(
                 failure.error.data.as_ref().map(|data| data.code),
@@ -5303,9 +5291,6 @@ mod tests {
         ));
         assert!(matches!(lane_for("agent.remote.reconnect"), Lane::Local));
         for name in [
-            fluxdown_protocol::method::AGENT_PLUGIN_FAVORITE_LIST,
-            fluxdown_protocol::method::AGENT_PLUGIN_FAVORITE_SET,
-            fluxdown_protocol::method::AGENT_PRIVATE_PLUGIN_LIST,
             fluxdown_protocol::method::AGENT_CLOUD_THEME_LIST,
             fluxdown_protocol::method::AGENT_CLOUD_THEME_GET,
             fluxdown_protocol::method::AGENT_CLOUD_THEME_SHARE,
@@ -5313,11 +5298,6 @@ mod tests {
         ] {
             assert!(matches!(lane_for(name), Lane::Cloud), "{name}");
         }
-        // 分钟级的私有包安装不占用串行的 Cloud 通道。
-        assert!(matches!(
-            lane_for(fluxdown_protocol::method::AGENT_PRIVATE_PLUGIN_INSTALL),
-            Lane::DaemonSlow
-        ));
         // 取同步闸门的同步方法可能排在分钟级的集合对账之后:不占用串行的 Cloud 通道;只读 / 开关方法仍走 Cloud。
         for name in [
             fluxdown_protocol::method::AGENT_SYNC_NOW,

@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；05/P07 A 已删除助手后端与 gateway 分发；06/P07 B 首批已移除 LAN 直连身份对云账号/云设备 ID 的依赖（`link::service::identity_inputs` 不再读取 credentials），并更新直连回归测试；云通知、同步、远控、任务和账号客户端仍待后续（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
-| P08 B/C/D | 部分完成（P08 D 首批已删除插件 remux 输出覆盖分支，待 CI 验证） | 04-2/03 Windows 固定媒体工具、04-4 Debian 13 双架构与服务/媒体实测保留；04-5 为 Windows portable 写入 `media-report.json`。P08 D 首批删除 `OutputPlan::with_override()`、对应插件 plan/validation 测试和 intercept remux 覆写分支；通用 `media_output` 容器方案、普通下载/合并/保持原样逻辑及无人值守/代理/取消路径保留。插件解析、重试、拦截和收尾插件全链移除、原插件示例删除及无 plugins 组合全面验证仍待后续；G13 未关闭 |
+| P08 B/C/D/E | 部分完成（P08 E 首批已删除插件收藏/私有插件列表与安装路由，待 CI 验证） | 04-2/03 Windows 固定媒体工具、04-4 Debian 13 双架构与服务/媒体实测保留；04-5 为 Windows portable 写入 `media-report.json`；P08 D 已删除插件 remux 输出覆盖分支；P08 E 首批删除 gateway 的 `agent.pluginFavorite.*`、`agent.privatePlugin.list`、`agent.privatePlugin.install` 分发分支并将 canonical method 测试迁移为拒绝断言，lane 测试不再要求这些方法走 Cloud/慢通道。插件市场/更新/撤回/重载、页面脚本、扩展桥、GPUI/Web/移动端插件视图与插件宿主仍有大量待拆；G13 未关闭 |
 | P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
