@@ -86,10 +86,18 @@ def verify_service_auth_and_volume(image_ref: str, arch: str) -> None:
             container,
             "curl -fsS http://127.0.0.1:17800/ | grep -qi '<div id=\"root\"'",
         )
-        bootstrap = _docker_exec(
-            container,
-            "find /data -name setup-bootstrap -type f -exec cat {} \\; | head -n1",
-        ).strip()
+        bootstrap = ""
+        bootstrap_deadline = time.monotonic() + 30
+        while not bootstrap:
+            bootstrap = _docker_exec(
+                container,
+                "find /data -name setup-bootstrap -type f -exec cat {} \\; 2>/dev/null | head -n1",
+            ).strip()
+            if bootstrap:
+                break
+            if time.monotonic() > bootstrap_deadline:
+                break
+            time.sleep(1)
         if not bootstrap:
             fail("setup bootstrap is unavailable")
         _docker_exec(
