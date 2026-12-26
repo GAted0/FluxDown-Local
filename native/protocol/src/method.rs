@@ -477,36 +477,6 @@ pub const AGENT_CLOUD_NOTIFY_SEND_EMAIL_CODE: &str = "agent.cloudNotify.sendEmai
 /// `CloudNotifyEmailVerifyParams` → `{ "ok": true }`：校验验证码，把地址记为本账号已验证的通知邮箱。
 pub const AGENT_CLOUD_NOTIFY_VERIFY_EMAIL: &str = "agent.cloudNotify.verifyEmail";
 
-/// `{}` → `AssistantStateDto`：AI 助手本机状态（读缓存；配置过期时后台刷新并经 `AssistantChanged` 推送）。
-pub const AGENT_ASSISTANT_GET: &str = "agent.assistant.get";
-/// 立即向 FluxCloud 拉取助手配置 → `AssistantStateDto`。
-pub const AGENT_ASSISTANT_REFRESH: &str = "agent.assistant.refresh";
-/// `AssistantSessionsParams` → `AssistantSessionPage`：本人的云端会话，最近更新在前。
-pub const AGENT_ASSISTANT_SESSIONS: &str = "agent.assistant.sessions";
-/// `AssistantSessionIdParams` → `AssistantSessionDetail`。
-pub const AGENT_ASSISTANT_SESSION: &str = "agent.assistant.session";
-/// `AssistantSessionIdParams` → `{ "ok": true }`：删除会话（进行中的执行先取消）。只在用户侧隐藏，云端保留数据。
-pub const AGENT_ASSISTANT_DELETE_SESSION: &str = "agent.assistant.deleteSession";
-/// 无参数 → `AssistantClearedSessions`：清空本人全部会话（同样只在用户侧隐藏，进行中的执行先取消）。
-pub const AGENT_ASSISTANT_CLEAR_SESSIONS: &str = "agent.assistant.clearSessions";
-/// `AssistantAskParams` → `AssistantAskResult`：提问；执行经 `AssistantChanged` 推送。
-pub const AGENT_ASSISTANT_ASK: &str = "agent.assistant.ask";
-/// `AssistantSessionIdParams` → `{ "ok": true }`：取消会话中进行中的执行。
-pub const AGENT_ASSISTANT_CANCEL: &str = "agent.assistant.cancel";
-/// `AssistantConfirmParams` → `{ "ok": true }`：批准 / 拒绝一次非只读客户端工具调用。
-pub const AGENT_ASSISTANT_CONFIRM: &str = "agent.assistant.confirm";
-/// `AssistantRateParams` → `{ "ok": true }`。
-pub const AGENT_ASSISTANT_RATE: &str = "agent.assistant.rate";
-/// `AssistantIssueParams` → `AssistantIssueDto`：确认提交云端起草的问题单（`failed` 的问题单可再次确认重试）。
-pub const AGENT_ASSISTANT_CONFIRM_ISSUE: &str = "agent.assistant.confirmIssue";
-/// `AssistantIssueParams` → `{ "ok": true }`：放弃云端起草的问题单。
-pub const AGENT_ASSISTANT_DISCARD_ISSUE: &str = "agent.assistant.discardIssue";
-/// `AssistantRenameParams` → `AssistantSessionDto`：给会话改名。
-pub const AGENT_ASSISTANT_RENAME_SESSION: &str = "agent.assistant.renameSession";
-/// `AssistantExportParams` → `AssistantExportResult`：导出会话（云端生成 Markdown / JSON）。
-pub const AGENT_ASSISTANT_EXPORT_SESSION: &str = "agent.assistant.exportSession";
-/// `AssistantAttachmentParams` → `AssistantAttachmentResult`：读取本人会话里的提问图片。
-pub const AGENT_ASSISTANT_ATTACHMENT: &str = "agent.assistant.attachment";
 
 pub const AGENT_PLATFORM_OPEN_TASK: &str = "agent.platform.openTask";
 pub const AGENT_PLATFORM_REVEAL_TASK: &str = "agent.platform.revealTask";
@@ -875,21 +845,6 @@ pub const ALL_METHODS: &[&str] = &[
     AGENT_CLOUD_NOTIFY_DELIVERIES,
     AGENT_CLOUD_NOTIFY_SEND_EMAIL_CODE,
     AGENT_CLOUD_NOTIFY_VERIFY_EMAIL,
-    AGENT_ASSISTANT_GET,
-    AGENT_ASSISTANT_REFRESH,
-    AGENT_ASSISTANT_SESSIONS,
-    AGENT_ASSISTANT_SESSION,
-    AGENT_ASSISTANT_DELETE_SESSION,
-    AGENT_ASSISTANT_CLEAR_SESSIONS,
-    AGENT_ASSISTANT_ASK,
-    AGENT_ASSISTANT_CANCEL,
-    AGENT_ASSISTANT_CONFIRM,
-    AGENT_ASSISTANT_RATE,
-    AGENT_ASSISTANT_CONFIRM_ISSUE,
-    AGENT_ASSISTANT_DISCARD_ISSUE,
-    AGENT_ASSISTANT_RENAME_SESSION,
-    AGENT_ASSISTANT_EXPORT_SESSION,
-    AGENT_ASSISTANT_ATTACHMENT,
     AGENT_PLATFORM_OPEN_TASK,
     AGENT_PLATFORM_REVEAL_TASK,
     AGENT_PLATFORM_COPY_TASK_FILES,

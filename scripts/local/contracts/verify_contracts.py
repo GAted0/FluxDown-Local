@@ -160,6 +160,10 @@ def check_rpc_surface() -> int:
     if len(all_methods) != len(set(all_methods)):
         fail("ALL_METHODS has duplicates")
     prefixes = tuple(method_policy["removable_prefixes"])
+    forbidden_prefixes = tuple(method_policy.get("forbidden_prefixes", []))
+    for name in all_methods:
+        if name.startswith(forbidden_prefixes):
+            fail(f"forbidden protocol method prefix returned: {name}")
     exact = set(method_policy["removable_exact"])
     for prefix in prefixes:
         if not any(name.startswith(prefix) for name in all_methods):
@@ -266,6 +270,12 @@ def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
     assert not "daemon.task.list".startswith(("agent.cloud.",))
+    policy = load_fixture("rpc_surface_contract.json")["protocol_methods"]
+    forbidden = tuple(policy["forbidden_prefixes"])
+    assert "agent.assistant.ask".startswith(forbidden)
+    assert not "daemon.task.list".startswith(forbidden)
+    assert "daemon.task.list" in policy["preserved_must_exist"]
+    assert "agent.assistant." not in policy["removable_prefixes"]
     try:
         json.loads("{broken")
     except json.JSONDecodeError:

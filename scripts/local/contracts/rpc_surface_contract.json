@@ -83,7 +83,6 @@
     "source": "native/protocol/src/method.rs",
     "all_methods_symbol": "ALL_METHODS",
     "removable_prefixes": [
-      "agent.assistant.",
       "agent.auth.",
       "agent.profile.",
       "agent.sync.",
@@ -105,6 +104,9 @@
       "daemon.bt.guard.evidence."
     ],
     "removable_exact": [],
+    "forbidden_prefixes": [
+      "agent.assistant."
+    ],
     "preserved_must_exist": [
       "system.hello",
       "system.snapshot",
