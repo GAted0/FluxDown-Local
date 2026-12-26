@@ -9,8 +9,7 @@ use fluxdown_ui_offline::{OfflineHost, OfflineView};
 use fluxdown_ui_rss::RssView;
 use fluxdown_ui_settings::{PushHost, PushView, VersionButton, VersionHost};
 use fluxdown_ui_shell::{
-    ChromeEditingChanged, ShellAction, ShellChrome, ShellRoute, ShellView,
-    main_window_options,
+    ChromeEditingChanged, ShellAction, ShellChrome, ShellRoute, ShellView, main_window_options,
 };
 use gpui::{App, AppContext as _, Window, WindowHandle, px, size};
 use gpui_component::{Icon, Root};
