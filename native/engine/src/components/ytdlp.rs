@@ -45,8 +45,22 @@ fn bundled_ytdlp_trust() -> Option<BundledToolTrust> {
 }
 
 fn bundled_ytdlp_path() -> Option<PathBuf> {
+    let candidate = bundled_ytdlp_candidate()?;
+    if !candidate.is_file() {
+        return None;
+    }
     let exe = std::env::current_exe().ok()?;
     verified_bundled_binary(exe.parent()?, ytdlp_binary_name(), bundled_ytdlp_trust()?)
+}
+
+fn bundled_ytdlp_candidate() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join("bin").join(ytdlp_binary_name()))
+}
+
+fn bundled_ytdlp_rejected() -> bool {
+    bundled_ytdlp_candidate().is_some_and(|candidate| candidate.is_file())
+        && bundled_ytdlp_path().is_none()
 }
 
 /// yt-dlp 组件状态快照（探测结果，供设置页展示）。字段语义同
@@ -133,12 +147,23 @@ pub async fn resolve_ytdlp(db: &Db, data_dir: &Path) -> Option<PathBuf> {
     {
         let manual = PathBuf::from(p.trim());
         if manual.is_file() {
+            if bundled_ytdlp_rejected()
+                && bundled_ytdlp_candidate()
+                    .and_then(|candidate| std::fs::canonicalize(candidate).ok())
+                    .zip(std::fs::canonicalize(&manual).ok())
+                    .is_some_and(|(bundled, selected)| bundled == selected)
+            {
+                return None;
+            }
             return Some(manual);
         }
         crate::log_info!(
             "[components] manual yt-dlp path invalid, falling back: {}",
             manual.display()
         );
+    }
+    if bundled_ytdlp_rejected() {
+        return None;
     }
     if let Some(bundled) = bundled_ytdlp_path() {
         return Some(bundled);
@@ -171,7 +196,18 @@ pub async fn ytdlp_status(db: &Db, data_dir: &Path) -> YtdlpStatus {
     let managed = managed_ytdlp_path(data_dir);
 
     let (source, path) = if let Some(m) = manual.filter(|m| m.is_file()) {
-        (ComponentSource::Manual, m)
+        if bundled_ytdlp_rejected()
+            && bundled_ytdlp_candidate()
+                .and_then(|candidate| std::fs::canonicalize(candidate).ok())
+                .zip(std::fs::canonicalize(&m).ok())
+                .is_some_and(|(bundled, selected)| bundled == selected)
+        {
+            (ComponentSource::None, PathBuf::new())
+        } else {
+            (ComponentSource::Manual, m)
+        }
+    } else if bundled_ytdlp_rejected() {
+        (ComponentSource::None, PathBuf::new())
     } else if let Some(bundled) = bundled_ytdlp_path() {
         (ComponentSource::Managed, bundled)
     } else if managed.is_file() {

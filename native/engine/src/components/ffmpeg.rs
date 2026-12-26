@@ -230,14 +230,31 @@ async fn resolve_ffmpeg_source(db: &Db, data_dir: &Path) -> (ComponentSource, Op
         && !p.trim().is_empty()
         && let Some(manual) = trusted_manual_path(&p, "ffmpeg")
     {
+        #[cfg(target_os = "linux")]
+        {
+            let bundled_rejected = option_env!("FLUXDOWN_BUNDLED_FFMPEG_SHA256").is_some()
+                && std::fs::canonicalize("/usr/bin/ffmpeg")
+                    .ok()
+                    .zip(std::fs::canonicalize(&manual).ok())
+                    .is_some_and(|(system, selected)| system == selected);
+            if bundled_rejected
+                && trusted_linux_tool(
+                    "/usr/bin/ffmpeg",
+                    option_env!("FLUXDOWN_BUNDLED_FFMPEG_SHA256"),
+                )
+                .is_none()
+            {
+                return (ComponentSource::None, None);
+            }
+        }
         return (ComponentSource::Manual, Some(manual));
     }
     #[cfg(target_os = "linux")]
-    if let Some(system) = trusted_linux_tool(
-        "/usr/bin/ffmpeg",
-        option_env!("FLUXDOWN_BUNDLED_FFMPEG_SHA256"),
-    ) {
-        return (ComponentSource::Managed, Some(system));
+    if let Some(sha) = option_env!("FLUXDOWN_BUNDLED_FFMPEG_SHA256") {
+        return match trusted_linux_tool("/usr/bin/ffmpeg", Some(sha)) {
+            Some(system) => (ComponentSource::Managed, Some(system)),
+            None => (ComponentSource::None, None),
+        };
     }
     if let Some(managed) = trusted_bundled_binary(data_dir, ffmpeg_binary_name()) {
         return (ComponentSource::Managed, Some(managed));
@@ -270,11 +287,8 @@ pub async fn resolve_ffprobe(db: &Db, data_dir: &Path) -> Option<PathBuf> {
         return Some(cand);
     }
     #[cfg(target_os = "linux")]
-    if let Some(system) = trusted_linux_tool(
-        "/usr/bin/ffprobe",
-        option_env!("FLUXDOWN_BUNDLED_FFPROBE_SHA256"),
-    ) {
-        return Some(system);
+    if let Some(sha) = option_env!("FLUXDOWN_BUNDLED_FFPROBE_SHA256") {
+        return trusted_linux_tool("/usr/bin/ffprobe", Some(sha));
     }
     if let Some(managed) = trusted_bundled_binary(data_dir, ffprobe_binary_name()) {
         return Some(managed);
@@ -1047,6 +1061,8 @@ mod tests {
         resolve_ffmpeg_source, resolve_ffprobe, trusted_bundled_binary, trusted_manual_path,
         verified_bundled_binary,
     };
+    #[cfg(target_os = "linux")]
+    use super::trusted_linux_tool;
     use std::path::Path;
 
     fn sha256_hex(bytes: &[u8]) -> String {
@@ -1158,6 +1174,29 @@ mod tests {
         std::fs::write(outside.join(ffmpeg_binary_name()), content).unwrap();
         std::os::unix::fs::symlink(&outside, data.join("bin")).unwrap();
         assert!(verified_bundled_binary(&data, ffmpeg_binary_name(), trust_for(content)).is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn trusted_linux_tool_requires_absolute_regular_file_and_exact_sha() {
+        let root =
+            std::env::temp_dir().join(format!("fluxdown linux tool 测试 {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let binary = root.join("ffmpeg");
+        let content = b"verified linux fixture";
+        std::fs::write(&binary, content).unwrap();
+        let sha = sha256_hex(content);
+        let good: &'static str = Box::leak(sha.clone().into_boxed_str());
+        let path = binary.to_string_lossy();
+        assert_eq!(
+            trusted_linux_tool(&path, Some(good)),
+            Some(binary.clone())
+        );
+        let wrong: &'static str = Box::leak("0".repeat(64).into_boxed_str());
+        assert!(trusted_linux_tool(&path, Some(wrong)).is_none());
+        assert!(trusted_linux_tool("ffmpeg", Some(Box::leak(sha.into_boxed_str()))).is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
