@@ -1325,8 +1325,8 @@ pub mod registry {
     use serde::Serialize;
     use serde_json::Value;
 
-    const NMH_NAME: &str = "com.fluxdown.nmh";
-    const NMH_DESCRIPTION: &str = "FluxDown Native Messaging Host";
+    const NMH_NAME: &str = "com.fluxdownlocal.nmh";
+    const NMH_DESCRIPTION: &str = "FluxDown Local Native Messaging Host";
     #[cfg(windows)]
     const NMH_EXE_NAME: &str = "fluxdown_nmh.exe";
     #[cfg(not(windows))]
@@ -1966,7 +1966,7 @@ pub mod registry {
                     "Edge",
                     None,
                     &list(&["*"]),
-                    &list(&[" com.fluxdown.nmh "])
+                    &list(&[" com.fluxdownlocal.nmh "])
                 )
                 .is_empty()
             );
@@ -1975,7 +1975,7 @@ pub mod registry {
                 evaluate_browser_policy(
                     "Chrome",
                     Some(0),
-                    &list(&["com.fluxdown.nmh"]),
+                    &list(&["com.fluxdownlocal.nmh"]),
                     &list(&["*"])
                 ),
                 [
@@ -2070,7 +2070,7 @@ pub mod registry {
 
         use super::{NmhDiagnosis, NmhTarget, RegisterIssues, RelayOwner};
 
-        const MANIFEST_FILENAME: &str = "com.fluxdown.nmh.json";
+        const MANIFEST_FILENAME: &str = "com.fluxdownlocal.nmh.json";
         const NMH_WRAPPER_NAME: &str = "fluxdown_nmh.sh";
 
         fn home_dir() -> Option<PathBuf> {
@@ -2908,8 +2908,8 @@ pub mod registry {
             std::fs::write(path, contents)
         }
 
-        const MANIFEST_FILENAME_CHROMIUM: &str = "com.fluxdown.nmh.json";
-        const MANIFEST_FILENAME_FIREFOX: &str = "com.fluxdown.nmh.firefox.json";
+        const MANIFEST_FILENAME_CHROMIUM: &str = "com.fluxdownlocal.nmh.json";
+        const MANIFEST_FILENAME_FIREFOX: &str = "com.fluxdownlocal.nmh.firefox.json";
         /// Brave/Vivaldi/Opera 等分支在自身键缺失时回退读 Chrome 键，只需 Chrome 与 Edge。
         const CHROMIUM_REG_PATHS: [(&str, &str); 2] = [
             (r"Software\Google\Chrome\NativeMessagingHosts", "Chrome"),

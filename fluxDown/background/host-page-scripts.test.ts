@@ -7,7 +7,7 @@ const connections: Array<{ name: string; port: NmhPortLike & { sent: Array<Recor
 let sharedReply: { success: boolean; message?: string; data?: unknown } = { success: true };
 
 mock.module("@/utils/native-messaging", () => ({
-  NMH_NAME: "com.fluxdown.nmh",
+  NMH_NAME: "com.fluxdownlocal.nmh",
   nmhCall: async (action: string, payload: unknown, timeoutMs?: number) => {
     sharedCalls.push({ action, payload, timeoutMs });
     return sharedReply;
@@ -64,7 +64,10 @@ describe("plugin invoke", () => {
     const first = host.invokePlugin("a@x", "resolve", { id: 1 }, "https://p.test/");
     const other = host.invokePlugin("b@x", "resolve", undefined, "https://p.test/");
     expect(sharedCalls).toHaveLength(0);
-    expect(connections.map((c) => c.name)).toEqual(["com.fluxdown.nmh", "com.fluxdown.nmh"]);
+    expect(connections.map((c) => c.name)).toEqual([
+      "com.fluxdownlocal.nmh",
+      "com.fluxdownlocal.nmh",
+    ]);
     expect(connections[0].port.sent[0]).toMatchObject({
       action: "plugin_invoke",
       identity: "a@x",

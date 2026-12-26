@@ -51,7 +51,7 @@ export function installConnectionDiagnostics() {
       },
       browser: { userAgent: navigator.userAgent, platform },
       connection: {
-        nativeHost: "com.fluxdown.nmh",
+        nativeHost: "com.fluxdownlocal.nmh",
         localReachable,
         remoteMode: ["off", "fallback", "always"].includes(settings.remoteMode) ? settings.remoteMode : "unknown",
         remoteConfigured: Boolean(settings.remoteUrl),

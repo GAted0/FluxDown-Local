@@ -1423,7 +1423,7 @@ fn policy_check(block: &crate::nmh::registry::PolicyBlock) -> DiagnosticCheckDto
         ),
         PolicyBlock::Blocklisted { browser } => (
             browser.as_str(),
-            "NativeMessagingBlocklist blocks com.fluxdown.nmh",
+            "NativeMessagingBlocklist blocks com.fluxdownlocal.nmh",
             HINT_NMH_POLICY_BLOCKED,
         ),
         PolicyBlock::CommandPromptDisabled => (
@@ -2230,13 +2230,13 @@ mod tests {
             uuid::Uuid::new_v4().simple()
         ));
         std::fs::create_dir_all(&temp_dir).expect("create test dir");
-        let valid_manifest = temp_dir.join("com.fluxdown.nmh.json");
+        let valid_manifest = temp_dir.join("com.fluxdownlocal.nmh.json");
         std::fs::write(&valid_manifest, "{}").expect("write manifest");
 
         let diagnosis = NmhDiagnosis {
             exe_path: "/app/fluxdown_nmh".to_owned(),
             chromium_manifest: valid_manifest.display().to_string(),
-            firefox_manifest: "/uninstalled/firefox/com.fluxdown.nmh.json".to_owned(),
+            firefox_manifest: "/uninstalled/firefox/com.fluxdownlocal.nmh.json".to_owned(),
             relay_location: "/data/fluxdown_nmh.sh".to_owned(),
             registered_relay: "/app/fluxdown_nmh".to_owned(),
             relay_owner: RelayOwner::Current,

@@ -25,7 +25,7 @@ import { recordConnectionDiagnostic } from "./connection-diagnostics";
 import type { NmhPortLike } from "./nmh-dedicated";
 import { createSharedChannel } from "./nmh-shared";
 
-export const NMH_NAME = "com.fluxdown.nmh";
+export const NMH_NAME = "com.fluxdownlocal.nmh";
 
 // 每请求超时时间（NMH 启动 App 最多需要 ~7.5s，预留充足余量）
 const REQUEST_TIMEOUT_MS = 12000;

@@ -19,7 +19,7 @@
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；05/P07 A 已删除助手后端与 gateway 分发；06/P07 B 首批已移除 LAN 直连身份对云账号/云设备 ID 的依赖（`link::service::identity_inputs` 不再读取 credentials），并更新直连回归测试；云通知、同步、远控、任务和账号客户端仍待后续（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
 | P08 B/C/D/E | 部分完成（P08 E 补充删除 agent.plugin.installFile 路由，待 CI 验证） | 04-2/03 Windows 固定媒体工具、04-4 Debian 13 双架构与服务/媒体实测保留；04-5 为 Windows portable 写入 `media-report.json`；P08 D 已删除插件 remux 输出覆盖分支；P08 E 已删除 gateway 的 `agent.pluginFavorite.*`、`agent.privatePlugin.list`、`agent.privatePlugin.install`、`agent.plugin.installFile` 分发分支与本地插件文件上传转 daemon 安装函数，canonical method 测试迁移为拒绝断言。插件市场/更新/撤回/重载、页面脚本、扩展桥、GPUI/Web/移动端插件视图与插件宿主仍有大量待拆；P08 F 的 engine 插件模块、workspace/SDK/示例与 CI feature 删除未实施；G13 未关闭 |
-| P09 | 部分完成（P09 A 首批已移除 GPUI 手动检查更新菜单与命令面板入口，待 CI 验证） | 基于 `P09-AUDIT.md`，本轮删除 `CheckUpdate` 应用动作、菜单项及 action handler、命令面板“检查更新”命令；保留版本按钮/其他菜单、下载与本地管理入口。云/助手/插件设置入口、Web/扩展/共享 i18n、NMH 嗅探远程入口、本地嗅探规则快照和品牌改造仍待后续（G14） |
+| P09 | 部分完成（P09 A 已移除 GPUI 手动更新入口；P09 B 首批 NMH 主标识改为 FluxDown Local，待 CI 验证） | 基于 `P09-AUDIT.md`，删除 `CheckUpdate` 动作、菜单、handler 和命令面板入口；P09 B 将 NMH host 名、清单文件名和扩展侧 `NMH_NAME`/诊断显示改为 `com.fluxdownlocal.nmh`，保留原下载消息、LAN 鉴权与协议。扩展 Chrome/Firefox 固定 ID 与允许列表、官方 key 替换、显式开启注册/撤销和 Windows 便携注册仍未完成；G14 未关闭 |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
 

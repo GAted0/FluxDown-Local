@@ -12,8 +12,8 @@ use gpui_component::{GlobalState, menu::AppMenuBar};
 
 use crate::{
     actions::{
-        About, BringAllToFront, CloseWindow, Hide, HideOthers, MinimizeWindow,
-        OpenLogsFolder, OpenSettings, OpenWebsite, Quit, ShowAll, ShowMainWindow, ToggleAssistant,
+        About, BringAllToFront, CloseWindow, Hide, HideOthers, MinimizeWindow, OpenLogsFolder,
+        OpenSettings, OpenWebsite, Quit, ShowAll, ShowMainWindow, ToggleAssistant,
         ToggleCommandPalette, ToggleFullScreen, ZoomWindow,
     },
     app::Desktop,

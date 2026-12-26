@@ -61,7 +61,7 @@
 | `<DATA>\logs\fluxdown_YYYY-MM-DD.log`（+ `.N.log` 分卷） | 引擎/daemon 日志（单文件约 2MB 分卷，自动清理超过 7 天） | 引擎初始化后 | 自动轮转与清理；可删 | `engine/src/logger.rs`（`LOG_RETENTION_DAYS`） | 待 CI 验证 |
 | `<DATA>\diagnostic-logs\agent`、`<DATA>\diagnostic-logs\engine` | 主日志目录不可写时的私有回退日志 | 仅当日志目录不可写 | 可删 | `agent/src/logging.rs`、`engine/src/logger.rs` | 待 CI 验证 |
 | `<DATA>\nmh\endpoint.json` | NMH 中继与 agent 的本地 IPC 端点发现文件（Windows 管道名） | agent 启动/端点重建时写 | 可删（重启重建）；无凭据 | `agent/src/nmh/endpoint_file.rs`、`agent/src/nmh.rs` | 待 CI 验证 |
-| `<DATA>\nmh\com.fluxdown.nmh.json`、`<DATA>\nmh\com.fluxdown.nmh.firefox.json` | Chrome/Edge 与 Firefox 的 Native Messaging 清单（指向 `fluxdown_nmh.exe`） | agent 启动自愈或注册时 | 可删（自动重建）；无凭据 | `agent/src/nmh.rs`（清单文件名常量） | 待 CI 验证 |
+| `<DATA>\nmh\com.fluxdownlocal.nmh.json`、`<DATA>\nmh\com.fluxdownlocal.nmh.firefox.json` | Chrome/Edge 与 Firefox 的 FluxDown Local Native Messaging 清单（指向 `fluxdown_nmh.exe`） | agent 启动自愈或注册时 | 可删（自动重建）；无凭据 | `agent/src/nmh.rs`（清单文件名常量） | 待 CI 验证 |
 | `<DATA>\bt_session\`（`dht.json`、`*.bitv`、`*.torrent`、`session.json` 等） | BitTorrent 会话持久化：DHT 节点、校验位图、种子缓存 | 运行 BT 任务/做种时 | 可删；删除后 BT 任务需重新校验（任务记录仍在数据库） | `engine/src/bt_downloader.rs`（`bt_session`、`dht.json`） | 待 CI 验证 |
 | `<DATA>\bin\ffmpeg.exe`、`<DATA>\bin\ffprobe.exe`（+ 版本记录） | 用户主动安装的受管组件（DASH/音视频合并用） | 在设置中手动安装 ffmpeg 时下载；卸载时删除 | 可删（重新安装即可）；不是包内预置文件 | `engine/src/components/ffmpeg.rs`（`managed_ffmpeg_path`） | 待 CI 验证 |
 | `<DATA>\bin\yt-dlp.exe` | 上游插件解析用组件 | 上游基线手动安装时 | **本地版移除**（插件链删除后无用途；P10 复核不出现） | `engine/src/components/ytdlp.rs`（`managed_ytdlp_path`） | 待 CI 验证 |
@@ -93,7 +93,7 @@
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 值 `FluxDown` | 开机自启（只读 `StartupApproved\Run` 判断系统开关） | 用户在设置中开启开机自启 | `agent/src/platform/autostart.rs` |
 | `HKCU\Software\Classes\.torrent` 与 `FluxDown.TorrentFile`（图标、打开命令指向同级 `fluxdown-desktop.exe`） | `.torrent` 文件关联 | 用户开启文件关联 | `agent/src/platform/file_association.rs` |
 | `HKCU\Software\Classes\<协议名>`（`URL Protocol`、图标、命令） | 磁力/自定义链接协议注册 | 用户开启 URL 协议关联 | `agent/src/platform/protocol_registry.rs` |
-| `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.fluxdown.nmh`、`HKCU\Software\Mozilla\NativeMessagingHosts\com.fluxdown.nmh` | 让 Chrome/Edge/Firefox 找到本机 NMH 中继 | agent 启动自愈或注册 | `agent/src/nmh.rs`（注册表路径常量） |
+| `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.fluxdownlocal.nmh`、`HKCU\Software\Mozilla\NativeMessagingHosts\com.fluxdownlocal.nmh` | 让 Chrome/Edge/Firefox 找到 FluxDown Local 本机 NMH 中继 | agent 启动自愈或注册 | `agent/src/nmh.rs`（注册表路径常量） |
 | 浏览器“外部扩展”登记项（Chrome/Edge `External Extensions` 下的 JSON；Firefox 扩展注册项） | 联动安装浏览器扩展 | 用户在设置中触发安装扩展 | `protocol/src/browser_extension.rs`、`agent/src/platform/browser_extension.rs` |
 | `HKCU\Software\Classes\AppUserModelId\<…>`（`DisplayName`、`IconUri`） | Windows 原生通知显示名与图标 | 首次初始化 Windows 通知 | `agent/src/notification.rs` |
 | `HKCU\Environment\ComSpec` | 修复 `ComSpec`（Doctor 修复动作） | 用户主动执行诊断修复 | `agent/src/diagnostics/repair.rs`、`agent/src/nmh/comspec.rs` |
