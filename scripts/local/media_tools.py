@@ -437,6 +437,30 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def validate_ffprobe_report(report: object) -> list[str]:
+    issues: list[str] = []
+    if not isinstance(report, dict):
+        return ["ffprobe report is not an object"]
+    streams = report.get("streams")
+    if not isinstance(streams, list):
+        return ["ffprobe streams missing or invalid"]
+    video = sum(isinstance(stream, dict) and stream.get("codec_type") == "video" for stream in streams)
+    audio = sum(isinstance(stream, dict) and stream.get("codec_type") == "audio" for stream in streams)
+    if video != 1:
+        issues.append(f"expected exactly one video stream, got {video}")
+    if audio != 1:
+        issues.append(f"expected exactly one audio stream, got {audio}")
+    duration_raw = report.get("format", {}).get("duration") if isinstance(report.get("format"), dict) else None
+    try:
+        duration = float(duration_raw)
+    except (TypeError, ValueError):
+        issues.append("duration is not numeric")
+    else:
+        if not (duration > 0 and duration != float("inf")):
+            issues.append("duration must be finite and positive")
+    return issues
+
+
 def stage_platform(manifest: dict, platform: str, source_dir: Path, dest_dir: Path) -> None:
     issues = validate_manifest(manifest)
     if issues:
@@ -625,6 +649,21 @@ class MediaToolsTests(unittest.TestCase):
         )
         self.assertTrue(docker_consistency_issues(comment_only, manifest))
         self.assertTrue(docker_consistency_issues(dockerfile + "\n# 163a972a27fd8d268f6ffbaceca82fd3be0bcb47b1150fbdd0377867862384b3", manifest) == [])
+
+    def test_ffprobe_report_validation_rejects_empty_missing_and_bad_duration(self) -> None:
+        good = {
+            "streams": [
+                {"codec_type": "video"},
+                {"codec_type": "audio"},
+            ],
+            "format": {"duration": "1.000000"},
+        }
+        self.assertEqual(validate_ffprobe_report(good), [])
+        self.assertTrue(validate_ffprobe_report({}))
+        self.assertTrue(validate_ffprobe_report({"streams": [{"codec_type": "video"}], "format": {"duration": "1"}}))
+        self.assertTrue(validate_ffprobe_report({"streams": good["streams"], "format": {"duration": "0"}}))
+        self.assertTrue(validate_ffprobe_report({"streams": good["streams"], "format": {"duration": "nan"}}))
+        self.assertTrue(validate_ffprobe_report({"streams": good["streams"], "format": {"duration": "inf"}}))
 
     def test_verified_tools_stage_only_with_matching_sha(self) -> None:
         manifest = self.manifest(True)

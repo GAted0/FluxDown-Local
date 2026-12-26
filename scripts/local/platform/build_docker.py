@@ -9,6 +9,7 @@ never used unless the workflow is explicitly changed and the gap is recorded.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -148,6 +149,169 @@ def verify_service_auth_and_volume(image_ref: str, arch: str) -> None:
         common.run(["docker", "volume", "rm", "-f", volume], check=False, capture=True)
 
 
+def _image_bytes(image_ref: str, path: str) -> bytes:
+    result = subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", "--entrypoint", "/bin/cat", image_ref, path],
+        capture_output=True,
+        timeout=90,
+        check=False,
+    )
+    if result.returncode != 0 or not result.stdout:
+        fail(f"could not read {path} from final image")
+    return result.stdout
+
+
+def _elf_machine(data: bytes) -> int:
+    if len(data) < 20 or data[:4] != b"\x7fELF":
+        fail("final image tool is not an ELF file")
+    return int.from_bytes(data[18:20], "little")
+
+
+def verify_image_media_tools(image_ref: str, arch: str) -> dict:
+    expected_machine = {"amd64": 0x3E, "arm64": 0xB7}[arch]
+    manifest = media_tools.load_manifest()
+    ytdlp_expected = manifest["platforms"][f"linux-{arch}"]["yt-dlp"]["sha256"]
+    ffmpeg_sha = _image_bytes(image_ref, "/trust/ffmpeg.sha").decode().strip()
+    ffprobe_sha = _image_bytes(image_ref, "/trust/ffprobe.sha").decode().strip()
+    report = {"arch": arch, "tools": {}}
+    for name, path, expected in (
+        ("ffmpeg", "/usr/bin/ffmpeg", ffmpeg_sha),
+        ("ffprobe", "/usr/bin/ffprobe", ffprobe_sha),
+        ("yt-dlp", "/app/bin/yt-dlp", ytdlp_expected),
+    ):
+        data = _image_bytes(image_ref, path)
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != expected:
+            fail(f"final image {name} sha256 mismatch")
+        if _elf_machine(data) != expected_machine:
+            fail(f"final image {name} ELF architecture mismatch")
+        _docker_exec_container(image_ref, f"test -f {path} && test -x {path}")
+        report["tools"][name] = {"path": path, "sha256": actual, "architecture": arch}
+    versions = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "/bin/sh",
+            image_ref,
+            "-c",
+            "set -eu; /usr/bin/ffmpeg -version; /usr/bin/ffprobe -version; "
+            "YTDLP_NO_PLUGINS=1 /app/bin/yt-dlp --ignore-config --no-plugin-dirs --no-js-runtimes --version",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    if versions.returncode != 0:
+        fail("final image media tool version command failed")
+    if "7.1.6-0+deb13u1" not in versions.stdout or "2026.12.12" not in versions.stdout:
+        fail("final image media tool version mismatch")
+    probe = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "/bin/sh",
+            image_ref,
+            "-c",
+            "set -eu; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; "
+            "/usr/bin/ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=black:s=64x64:d=1 -an -c:v mpeg4 \"$d/v.mp4\"; "
+            "/usr/bin/ffmpeg -y -hide_banner -loglevel error -f lavfi -i sine=frequency=1000:duration=1 -vn -c:a aac \"$d/a.m4a\"; "
+            "/usr/bin/ffmpeg -y -hide_banner -loglevel error -i \"$d/v.mp4\" -i \"$d/a.m4a\" -map 0:v:0 -map 1:a:0 -c copy \"$d/m.mp4\"; "
+            "/usr/bin/ffprobe -v error -show_streams -show_format -of json \"$d/m.mp4\"",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    if probe.returncode != 0:
+        fail("final image media probe command failed")
+    try:
+        parsed = json.loads(probe.stdout)
+    except json.JSONDecodeError as error:
+        fail(f"final image ffprobe JSON invalid: {error}")
+    issues = media_tools.validate_ffprobe_report(parsed)
+    if issues:
+        fail("final image ffprobe validation failed: " + "; ".join(issues))
+    report["media_probe"] = {"valid": True, "issues": []}
+    report["ytdlp_loopback_parse"] = verify_image_ytdlp_loopback(image_ref)
+    return report
+
+
+def verify_image_ytdlp_loopback(image_ref: str) -> bool:
+    suffix = f"{os.getpid()}"
+    target = f"fluxdown-ytdlp-target-{suffix}"
+    helper = f"fluxdown-ytdlp-helper-{suffix}"
+    helper_code = (
+        "import http.server\n"
+        "class H(http.server.BaseHTTPRequestHandler):\n"
+        "  def do_GET(self):\n"
+        "    body=(b'<html><head><title>Fixture</title></head><body><video src=\"/sample.mp4\"></video></body></html>'\n"
+        "          if self.path=='/page' else b'\\x00\\x00\\x00\\x18ftypmp42\\x00\\x00\\x00\\x00mp42isom')\n"
+        "    self.send_response(200); self.send_header('Content-Type', 'text/html' if self.path=='/page' else 'video/mp4')\n"
+        "    self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)\n"
+        "  def log_message(self, *a): pass\n"
+        "http.server.ThreadingHTTPServer(('127.0.0.1', 18081), H).serve_forever()\n"
+    )
+    try:
+        common.run(["docker", "run", "-d", "--name", target, "--network", "none",
+                    "--entrypoint", "/bin/sh", image_ref, "-c", "sleep 120"], capture=True)
+        common.run(["docker", "run", "-d", "--name", helper, "--network", f"container:{target}",
+                    "python:3.12-slim", "python3", "-c", helper_code], capture=True)
+        deadline = time.monotonic() + 30
+        while True:
+            ready = subprocess.run(
+                ["docker", "exec", target, "curl", "-fsS", "http://127.0.0.1:18081/page"],
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+            if ready.returncode == 0:
+                break
+            if time.monotonic() > deadline:
+                fail("yt-dlp loopback fixture readiness timeout")
+            time.sleep(1)
+        result = subprocess.run(
+            [
+                "docker", "exec", target, "/bin/sh", "-c",
+                "YTDLP_NO_PLUGINS=1 /app/bin/yt-dlp --ignore-config --no-plugin-dirs "
+                "--no-js-runtimes --skip-download --dump-single-json --proxy '' "
+                "http://127.0.0.1:18081/page",
+            ],
+            capture_output=True, text=True, timeout=90, check=False,
+        )
+        if result.returncode != 0:
+            fail(f"yt-dlp loopback parse failed: rc={result.returncode}")
+        parsed = json.loads(result.stdout)
+        formats = parsed.get("formats")
+        if not isinstance(formats, list) or not formats or "sample.mp4" not in str(formats):
+            fail("yt-dlp loopback parse returned no expected media format")
+        return True
+    finally:
+        common.run(["docker", "rm", "-f", helper], check=False, capture=True)
+        common.run(["docker", "rm", "-f", target], check=False, capture=True)
+
+
+def _docker_exec_container(image_ref: str, script: str) -> None:
+    result = subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", "--entrypoint", "/bin/sh", image_ref, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if result.returncode != 0:
+        fail(f"final image file check failed: {result.stderr[-300:]!r}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["baseline", "full"], required=True)
@@ -256,6 +420,7 @@ def main() -> int:
     )
     verify_service_auth_and_volume(image_ref, arch)
     service_and_volume_verified = True
+    media_report = verify_image_media_tools(image_ref, arch)
     image_tar = out_dir / "image.tar"
     common.run(["docker", "save", "--output", str(image_tar), image_ref])
     if not image_tar.is_file() or image_tar.stat().st_size == 0:
@@ -327,7 +492,10 @@ def main() -> int:
         "image_tar_sha256": image_tar_sha256,
         "debian_release": "13-trixie",
         "ffmpeg_package_version": "7:7.1.6-0+deb13u1",
-        "verified_media_tools": True,
+        "verified_media_tools": bool(
+            media_report["media_probe"]["valid"] and media_report["ytdlp_loopback_parse"]
+        ),
+        "media_verification": media_report,
         "verified_service_and_volume": service_and_volume_verified,
     }
     (out_dir / "image-info.json").write_text(

@@ -325,6 +325,8 @@ def check_docker(out: Path, program_version: str, mode: str, upstream: dict, rep
                 report.bad(f"docker/{arch}: loaded/saved/verified flags must be true")
             if mode == "full" and info.get("verified_service_and_volume") is not True:
                 report.bad(f"docker/{arch}: full mode requires verified_service_and_volume")
+            if mode == "full" and info.get("verified_media_tools") is not True:
+                report.bad(f"docker/{arch}: full mode requires verified_media_tools")
             tar = directory / "image.tar"
             image_tar_sha = info.get("image_tar_sha256")
             if not tar.is_file() or tar.stat().st_size == 0:
