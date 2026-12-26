@@ -121,58 +121,6 @@ impl OutputPlan {
         }
     }
 
-    /// 叠加插件的声明式覆盖：新 `container` 重置 `format`（除非同时给出）。返回 `None` 表示
-    /// 无变化；非法覆盖返回原因，方案保持不变。
-    pub(crate) fn with_override(
-        &self,
-        container: Option<&str>,
-        format: Option<&str>,
-        ffmpeg_args: Option<&[String]>,
-        ffmpeg_permitted: bool,
-    ) -> Result<Option<Self>, String> {
-        let mut next = self.clone();
-        if let Some(container) = container {
-            let container = container.to_ascii_lowercase();
-            if !KEYWORDS.contains(&container.as_str()) && !valid_ext(&container) {
-                return Err(format!("container '{container}' 非法"));
-            }
-            next.container = container;
-            next.format = None;
-        }
-        if let Some(format) = format {
-            if !valid_format(format) {
-                return Err(format!("format '{format}' 非法"));
-            }
-            next.format = Some(format.to_string());
-        }
-        if let Some(args) = ffmpeg_args {
-            if !ffmpeg_permitted {
-                return Err("ffmpegArgs 需要 ffmpeg 权限".to_string());
-            }
-            if args.is_empty() {
-                return Err("ffmpegArgs 不可为空".to_string());
-            }
-            if args.len() > crate::ffmpeg_args::MAX_ARGS {
-                return Err(format!(
-                    "ffmpegArgs 参数过多(>{})",
-                    crate::ffmpeg_args::MAX_ARGS
-                ));
-            }
-            crate::ffmpeg_args::validate(args)?;
-            next.ffmpeg_args = Some(args.to_vec());
-        }
-        if !KEYWORDS.contains(&next.container.as_str())
-            && next.format.is_none()
-            && muxer_for(&next.container).is_none()
-        {
-            return Err(format!(
-                "container '{}' 需要同时给出 format",
-                next.container
-            ));
-        }
-        Ok((next != *self).then_some(next))
-    }
-
     /// 活动记录里的方案描述（不含参数内容）。
     pub(crate) fn describe(&self) -> String {
         match (&self.format, &self.ffmpeg_args) {
@@ -192,22 +140,6 @@ pub(crate) fn predicted_ext(container: &str) -> Option<&'static str> {
         "mkv" => Some("mkv"),
         _ => None,
     }
-}
-
-/// 扩展名：`[a-z0-9]{1,8}`（调用方已小写化）。
-fn valid_ext(ext: &str) -> bool {
-    (1..=8).contains(&ext.len())
-        && ext
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-}
-
-/// ffmpeg 复用器名：`[a-z0-9_]{1,32}`。
-fn valid_format(format: &str) -> bool {
-    (1..=32).contains(&format.len())
-        && format
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// 引擎认识的扩展名 → ffmpeg 复用器。
@@ -1135,86 +1067,6 @@ mod tests {
             plan_steps(&mkv, &mkv, SourceFormat::Ts, false, false),
             vec![Step::StreamingMp4, Step::Keep { ext: Some("ts") }]
         );
-    }
-
-    #[test]
-    fn plugin_plan_falls_back_to_global() {
-        let global = plan("mp4");
-        let custom = global
-            .with_override(
-                Some("webm"),
-                None,
-                Some(&["-c:v".to_string(), "libvpx-vp9".to_string()]),
-                true,
-            )
-            .unwrap()
-            .unwrap();
-        let steps = plan_steps(&custom, &global, SourceFormat::Ts, false, true);
-        assert_eq!(
-            steps.first(),
-            Some(&Step::Ffmpeg(MuxSpec {
-                ext: "webm".to_string(),
-                format: "webm".to_string(),
-                args: MuxArgs::Custom(vec!["-c:v".to_string(), "libvpx-vp9".to_string()]),
-            }))
-        );
-        assert_eq!(steps.get(1), Some(&copy("mp4", false)));
-        assert_eq!(steps.last(), Some(&Step::Keep { ext: Some("ts") }));
-    }
-
-    #[test]
-    fn override_validation() {
-        let global = plan("mp4");
-        assert_eq!(global.with_override(None, None, None, false), Ok(None));
-        assert_eq!(
-            global.with_override(Some("mp4"), None, None, false),
-            Ok(None)
-        );
-        assert!(
-            global
-                .with_override(Some("../x"), None, None, false)
-                .is_err()
-        );
-        assert!(
-            global
-                .with_override(Some("abcdefghi"), None, None, false)
-                .is_err()
-        );
-        // 不认识的扩展名必须给出复用器。
-        assert!(
-            global
-                .with_override(Some("mxf"), None, None, false)
-                .is_err()
-        );
-        let mxf = global
-            .with_override(Some("MXF"), Some("mxf"), None, false)
-            .unwrap()
-            .unwrap();
-        assert_eq!(mxf.container, "mxf");
-        assert!(
-            global
-                .with_override(None, Some("bad-fmt"), None, false)
-                .is_err()
-        );
-        let args = vec!["-c".to_string(), "copy".to_string()];
-        assert!(
-            global
-                .with_override(None, None, Some(&args), false)
-                .is_err()
-        );
-        assert!(global.with_override(None, None, Some(&[]), true).is_err());
-        let escape = vec!["-i".to_string(), "/etc/passwd".to_string()];
-        assert!(
-            global
-                .with_override(None, None, Some(&escape), true)
-                .is_err()
-        );
-        // 新 container 重置旧 format。
-        let webm = mxf
-            .with_override(Some("webm"), None, None, false)
-            .unwrap()
-            .unwrap();
-        assert_eq!(webm.format, None);
     }
 
     #[test]

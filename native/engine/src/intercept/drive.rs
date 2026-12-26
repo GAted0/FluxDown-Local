@@ -671,7 +671,7 @@ pub async fn run_remux(
     input: RemuxInput<'_>,
 ) -> Result<RemuxDecision, InterceptAbort> {
     let stage = InterceptStage::Remux;
-    let mut plan = input.plan;
+    let plan = input.plan;
     let save_dir = input.save_dir.to_string_lossy().into_owned();
     let video = relative_to(input.save_dir, input.video);
     let audio = input.audio.map(|a| relative_to(input.save_dir, a));
@@ -746,25 +746,6 @@ pub async fn run_remux(
                 path: product,
                 file_name,
             });
-        }
-        match plan.with_override(
-            result.container.as_deref(),
-            result.format.as_deref(),
-            result.ffmpeg_args.as_deref(),
-            entry.ffmpeg_permitted,
-        ) {
-            Ok(Some(next)) => {
-                notes
-                    .add(format!(
-                        "插件 {} 将输出格式改为 {}",
-                        entry.identity,
-                        next.describe()
-                    ))
-                    .await;
-                plan = next;
-            }
-            Ok(None) => {}
-            Err(e) => tolerate(notes, entry, stage, e).await?,
         }
     }
     Ok(RemuxDecision::Plan(plan))
