@@ -351,22 +351,6 @@ export const METHOD = {
   AGENT_CLOUD_NOTIFY_SEND_EMAIL_CODE: 'agent.cloudNotify.sendEmailCode',
   AGENT_CLOUD_NOTIFY_VERIFY_EMAIL: 'agent.cloudNotify.verifyEmail',
 
-  AGENT_ASSISTANT_GET: 'agent.assistant.get',
-  AGENT_ASSISTANT_REFRESH: 'agent.assistant.refresh',
-  AGENT_ASSISTANT_SESSIONS: 'agent.assistant.sessions',
-  AGENT_ASSISTANT_SESSION: 'agent.assistant.session',
-  AGENT_ASSISTANT_DELETE_SESSION: 'agent.assistant.deleteSession',
-  AGENT_ASSISTANT_CLEAR_SESSIONS: 'agent.assistant.clearSessions',
-  AGENT_ASSISTANT_ASK: 'agent.assistant.ask',
-  AGENT_ASSISTANT_CANCEL: 'agent.assistant.cancel',
-  AGENT_ASSISTANT_CONFIRM: 'agent.assistant.confirm',
-  AGENT_ASSISTANT_RATE: 'agent.assistant.rate',
-  AGENT_ASSISTANT_CONFIRM_ISSUE: 'agent.assistant.confirmIssue',
-  AGENT_ASSISTANT_DISCARD_ISSUE: 'agent.assistant.discardIssue',
-  AGENT_ASSISTANT_RENAME_SESSION: 'agent.assistant.renameSession',
-  AGENT_ASSISTANT_EXPORT_SESSION: 'agent.assistant.exportSession',
-  AGENT_ASSISTANT_ATTACHMENT: 'agent.assistant.attachment',
-
   /** 服务端推送通知，params 为 EventFrame。 */
   SERVICE_EVENT: 'service.event',
 } as const;

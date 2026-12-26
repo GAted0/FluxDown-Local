@@ -3,14 +3,13 @@
 use std::{rc::Rc, sync::Arc};
 
 use fluxdown_ui_account::AccountRailButton;
-use fluxdown_ui_assistant::{AssistantHost, AssistantView};
 use fluxdown_ui_components::FluxIcon;
 use fluxdown_ui_downloads::{DownloadHostActions, DownloadView};
 use fluxdown_ui_offline::{OfflineHost, OfflineView};
 use fluxdown_ui_rss::RssView;
 use fluxdown_ui_settings::{PushHost, PushView, VersionButton, VersionHost};
 use fluxdown_ui_shell::{
-    ChromeEditingChanged, ShellAction, ShellChrome, ShellRoute, ShellSidePanel, ShellView,
+    ChromeEditingChanged, ShellAction, ShellChrome, ShellRoute, ShellView,
     main_window_options,
 };
 use gpui::{App, AppContext as _, Window, WindowHandle, px, size};
@@ -19,7 +18,7 @@ use gpui_component::{Icon, Root};
 use crate::{
     activity::{self, ActivityEntry},
     app::Desktop,
-    capability_ports::{AgentAssistantPort, AgentOfflinePort, AgentRssPort},
+    capability_ports::{AgentOfflinePort, AgentRssPort},
     downloads_port::AgentDownloadsPort,
     session::attach,
     windows::{RememberedWindow, WindowKey, WindowRegistry, confirm_active_tasks},
@@ -61,19 +60,6 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
         watch_import_suspension(&client, &downloads, cx);
         let rss_port = Arc::new(AgentRssPort::new(client.clone()));
         let rss = cx.new(|cx| RssView::new(translator.clone(), rss_port, window, cx));
-        let assistant_port = Arc::new(AgentAssistantPort::new(client.clone()));
-        let assistant = cx.new(|cx| {
-            AssistantView::new(
-                translator.clone(),
-                assistant_port,
-                AssistantHost {
-                    open_account: Rc::new(|_, cx| activity::open_account(cx)),
-                    open_plan_purchase: Rc::new(crate::account_host::open_plan_purchase_dialog),
-                },
-                window,
-                cx,
-            )
-        });
         let offline_port = Arc::new(AgentOfflinePort::new(client.clone()));
         let offline = cx.new(|cx| {
             let visible = Desktop::global(cx).offline_supported;
@@ -129,7 +115,6 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
 
         let downloads_sidebar = downloads.read(cx).sidebar_state();
         let rss_sidebar = rss.read(cx).sidebar_state();
-        let assistant_header = assistant.update(cx, |assistant, cx| assistant.new_panel_header(cx));
         // 推送通知页没有侧边菜单，不登记侧栏；RSS 的切换按钮由 shell 提供。
         let mut routes = Vec::new();
         let mut actions = Vec::new();
@@ -179,23 +164,7 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
                         })
                     }),
                 ),
-                ActivityEntry::Assistant => actions.push(
-                    ShellAction::side_panel_toggle(
-                        button_id,
-                        "activity-assistant-tooltip",
-                        entry.label_key(),
-                        Icon::new(FluxIcon::Sparkles),
-                    )
-                    .layout_id(entry.layout_id())
-                    .indicator({
-                        let assistant = assistant.downgrade();
-                        move |cx| {
-                            assistant
-                                .upgrade()
-                                .is_some_and(|assistant| assistant.read(cx).badge_pending())
-                        }
-                    }),
-                ),
+                ActivityEntry::Assistant => {}
                 ActivityEntry::Webhooks => routes.push(ShellRoute::new(
                     crate::activity::WEBHOOKS_ROUTE,
                     button_id,
@@ -251,29 +220,8 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
                 Desktop::set_pref(cx, crate::chrome_layout::CHROME_LAYOUT_PREF, value);
             }),
         };
-        let assistant_for_focus = assistant.downgrade();
-        let assistant_for_close = assistant.downgrade();
-        let side_panel =
-            ShellSidePanel::new(assistant_header, assistant.clone(), "assistantPanelClose")
-                .on_open(move |window, cx| {
-                    let Ok(()) = assistant_for_focus
-                        .update(cx, |assistant, cx| assistant.on_panel_open(window, cx))
-                    else {
-                        // 助手视图已随窗口释放，无需聚焦。
-                        return;
-                    };
-                })
-                .on_close(move |window, cx| {
-                    let Ok(()) = assistant_for_close
-                        .update(cx, |assistant, cx| assistant.on_panel_close(window, cx))
-                    else {
-                        // 助手视图已随窗口释放，无需归还焦点。
-                        return;
-                    };
-                });
         let shell = cx.new(|cx| {
             ShellView::new(translator.clone(), routes, actions, chrome, cx)
-                .with_side_panel(side_panel)
                 .on_entry_visibility_change(|layout_id, visible, cx| {
                     if let Some(pref_key) = crate::activity::pref_key_for_layout_id(layout_id) {
                         Desktop::set_pref(cx, pref_key, serde_json::Value::Bool(visible));
@@ -296,16 +244,6 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
             shell.observe_widget_source(&downloads, cx);
             // 版本条目被隐藏时，更新状态变化决定是否临时显示它。
             shell.observe_widget_source(&version_button, cx);
-            // 面板收起或停在历史视图时有待确认的工具调用，助手按钮显示圆点（对话视图里确认卡片就在
-            // 眼前，不重复提醒）；流式回答的逐帧更新不触发 shell 重绘。
-            let had_pending = std::cell::Cell::new(false);
-            cx.observe(&assistant, move |_, assistant, cx| {
-                let pending = assistant.read(cx).badge_pending();
-                if had_pending.replace(pending) != pending {
-                    cx.notify();
-                }
-            })
-            .detach();
             let preferences = Desktop::preferences(cx).clone();
             activity::apply_visibility(shell, &preferences, cx);
             crate::chrome_layout::apply(shell, &preferences, cx);
@@ -362,13 +300,11 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
         attach(&session, &downloads, cx);
         attach(&session, &rss, cx);
         attach(&session, &offline, cx);
-        attach(&session, &assistant, cx);
         {
             let desktop = Desktop::global_mut(cx);
             desktop.main_downloads = Some(downloads.downgrade());
             desktop.main_offline = Some(offline.downgrade());
             desktop.main_shell = Some(shell.downgrade());
-            desktop.main_assistant = Some(assistant.downgrade());
         }
         crate::plugin_contributions::attach_main_window(cx);
 

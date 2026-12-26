@@ -30,14 +30,13 @@ const ASSISTANT_METHODS = [
 ] as const
 
 describe('AI 助手协议镜像与 Rust 对齐', () => {
-  test('方法常量与 method.rs 逐字一致，且都在 ALL_METHODS 里', async () => {
+  test('助手方法常量已从 Rust 与 Web 协议中移除', async () => {
     const source = await read('method.rs')
     const all = /pub const ALL_METHODS: &\[&str\] = &\[([\s\S]*?)\];/.exec(source)?.[1] ?? ''
     for (const name of ASSISTANT_METHODS) {
-      const wire = new RegExp(`pub const ${name}: &str = "([^"]+)"`).exec(source)?.[1]
-      expect(wire === undefined).toBe(false)
-      expect(METHOD[name]).toBe(wire as string)
-      expect(all.includes(name)).toBe(true)
+      expect(source.includes(`pub const ${name}`)).toBe(false)
+      expect(all.includes(name)).toBe(false)
+      expect((METHOD as Record<string, string>)[name]).toBeUndefined()
     }
   })
 
