@@ -1,4 +1,4 @@
-//! 应用级动作：窗口 / 设置 / 退出 / 更新 / 日志 / 关于。
+//! 应用级动作：窗口 / 设置 / 退出 / 日志 / 关于。
 
 use gpui::actions;
 
@@ -8,7 +8,6 @@ actions!(
         OpenSettings,
         Quit,
         ShowMainWindow,
-        CheckUpdate,
         OpenLogsFolder,
         OpenWebsite,
         About,

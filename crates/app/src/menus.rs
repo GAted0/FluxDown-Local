@@ -12,7 +12,7 @@ use gpui_component::{GlobalState, menu::AppMenuBar};
 
 use crate::{
     actions::{
-        About, BringAllToFront, CheckUpdate, CloseWindow, Hide, HideOthers, MinimizeWindow,
+        About, BringAllToFront, CloseWindow, Hide, HideOthers, MinimizeWindow,
         OpenLogsFolder, OpenSettings, OpenWebsite, Quit, ShowAll, ShowMainWindow, ToggleAssistant,
         ToggleCommandPalette, ToggleFullScreen, ZoomWindow,
     },
@@ -137,7 +137,6 @@ pub fn build_menus(translator: &Translator) -> Vec<Menu> {
     }
     tools.extend([
         MenuItem::action(t(translator, "manageQueueAction"), dl::OpenQueueManager),
-        MenuItem::action(t(translator, "menuCheckForUpdates"), CheckUpdate),
         MenuItem::action(t(translator, "menuOpenLogsFolder"), OpenLogsFolder),
     ]);
     menus.push(Menu::new(t(translator, "menuTools")).items(tools));
@@ -228,7 +227,6 @@ pub fn install_global_actions(cx: &mut App) {
     cx.on_action(|_: &OpenWebsite, cx| cx.open_url(WEBSITE_URL));
     cx.on_action(|_: &dl::NewDownload, cx| crate::windows::new_download::open_default(cx));
     cx.on_action(|_: &dl::OpenQueueManager, cx| crate::windows::queue_manager::open(cx));
-    cx.on_action(|_: &CheckUpdate, cx| crate::update_notices::check_now(cx));
     cx.on_action(|_: &OpenLogsFolder, cx| open_logs_folder(cx));
     cx.on_action(|_: &About, cx| open_about(cx));
     cx.on_action(|_: &ToggleCommandPalette, cx| crate::command_palette::toggle(cx));

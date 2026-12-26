@@ -4868,9 +4868,7 @@ mod tests {
     #[tokio::test]
     async fn file_backed_methods_reject_missing_or_non_regular_paths() {
         let harness = TestGateway::new("file_paths").await;
-        for method_name in [
-            fluxdown_protocol::method::AGENT_CAPTURE_SUBMIT_TORRENT_FILE,
-        ] {
+        for method_name in [fluxdown_protocol::method::AGENT_CAPTURE_SUBMIT_TORRENT_FILE] {
             for path in [
                 harness.dir.join("missing.bin").display().to_string(),
                 harness.dir.display().to_string(),

@@ -19,7 +19,7 @@ use gpui::{Action, App, SharedString, Window};
 use gpui_component::{Icon, WindowExt as _};
 
 use crate::{
-    actions::{About, CheckUpdate, OpenLogsFolder, OpenSettings, OpenWebsite, Quit},
+    actions::{About, OpenLogsFolder, OpenSettings, OpenWebsite, Quit},
     activity::{ActivityEntry, DOWNLOADS_ROUTE},
     app::Desktop,
     windows::{WindowKey, WindowRegistry},
@@ -343,12 +343,6 @@ fn commands(labels: &Labels, cx: &App) -> Vec<PaletteItem> {
             "chromeLayoutCustomize",
             FluxIcon::GripVertical,
             |_, cx| customize_layout(cx),
-        ),
-        labels.command(
-            "cmd.check_update",
-            "menuCheckForUpdates",
-            FluxIcon::RotateCw,
-            |w, cx| dispatch(w, cx, &CheckUpdate),
         ),
         labels.command(
             "cmd.open_logs_folder",
