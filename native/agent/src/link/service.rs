@@ -675,13 +675,10 @@ impl LinkService {
             })
     }
 
-    /// 本机自报身份的输入：设备名，以及（已登录云账号时）云设备 ID。云设备 ID 只用于经已认证
-    /// 链路告知已配对对端，本模块不会用它访问 FluxCloud。
+    /// 本机自报身份的输入：设备名。LAN 直连身份不再依赖云账号或云设备 ID。
     async fn identity_inputs(&self) -> (String, Option<String>) {
         let state = self.state.lock().await;
-        let cloud_device_id = (state.credentials.is_some() && !state.device_id.is_empty())
-            .then(|| state.device_id.clone());
-        (state.device_name.clone(), cloud_device_id)
+        (state.device_name.clone(), None)
     }
 
     /// 把本机设备名 / 云设备 ID 同步给互联层（改名、云登录 / 登出后调用）。有变化时立即向在线

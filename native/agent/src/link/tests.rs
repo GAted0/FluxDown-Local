@@ -1375,7 +1375,7 @@ async fn two_devices_pair_dispatch_follow_identity_changes_and_unpair() {
     })
     .await;
 
-    // A 登录云账号：B 学到 A 的云设备 ID（只经已认证链路）；登出后清除。
+    // A 登录云账号：LAN 直连身份不得依赖或暴露云设备 ID。
     {
         let mut state = alpha.state.lock().await;
         state.device_id = "cloud-alpha".to_owned();
@@ -1385,17 +1385,12 @@ async fn two_devices_pair_dispatch_follow_identity_changes_and_unpair() {
         });
     }
     alpha.service.sync_self_identity().await;
-    wait_for("bravo to learn the cloud device id", || {
-        find(&bravo, &alpha_fp)
-            .filter(|device| device.cloud_device_id.as_deref() == Some("cloud-alpha"))
-    })
-    .await;
+    assert!(find(&bravo, &alpha_fp)
+        .is_some_and(|device| device.cloud_device_id.is_none()));
     alpha.state.lock().await.credentials = None;
     alpha.service.sync_self_identity().await;
-    wait_for("bravo to drop the cloud device id", || {
-        find(&bravo, &alpha_fp).filter(|device| device.cloud_device_id.is_none())
-    })
-    .await;
+    assert!(find(&bravo, &alpha_fp)
+        .is_some_and(|device| device.cloud_device_id.is_none()));
 
     // A 的监听端口变化：自报地址随之变化，B 把新地址放到候选首位、旧地址留作回退。
     let spare = {
