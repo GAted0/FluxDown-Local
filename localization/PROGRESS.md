@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
-| P08 B | 部分完成（04-4 补验续做 1/5：摘要/清单严格校验已修复，待 CI 验证） | 保留本地 deb 绝对路径安装、解包成员 cmp、两次 cargo build 同一组摘要变量；本段把 Dockerfile 长度校验改为失败即退出，强化 `docker_consistency_issues()` 的架构分支、包版本、归档名/成员/Debian 来源精确关联，新增正反 self-test；`verify_acceptance.check_docker()` full 模式强制校验 `image_tar_sha256`，build_docker 改用分块摘要；完整服务就绪/持久化、yt-dlp 回环 HTTP、结构化媒体报告及新 SHA CI 仍待补；G13 保持开放 |
+| P08 B | 部分完成（04-4 补验续做 2/5：服务入口、鉴权与卷持久化实测已实现，待 CI 验证） | 保留前段摘要/清单严格校验；本段在 `build_docker.py` 增加正常服务测试：同一构建镜像以 `--network none` 和唯一命名 `/data` 卷启动，等待 `/ping` 与实际 Web 内容，读取一次性 bootstrap 配置测试访问密钥，验证无凭证 `/api/web/logs/export` 返回 401、正确 Bearer 凭证返回成功，停止并移除第一容器后以同一卷重启、核对容器 ID 改变并再次鉴权读取持久化状态；使用 try/finally 清理本次容器/卷；`image-info.json` 的 `verified_service_and_volume` 与 `verified_agent_and_daemon` 由实测结果决定，full 验收要求 service 字段为真。完整 yt-dlp 回环 HTTP、结构化媒体报告、两架构新 SHA CI 仍待补；G13 保持开放 |
 | P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |

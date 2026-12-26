@@ -15,6 +15,8 @@ import platform
 import shutil
 import sys
 import tempfile
+import subprocess
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,6 +35,117 @@ ARCH_ALIASES = {
 def fail(message: str) -> None:
     print(f"ERROR: {message}", file=sys.stderr)
     raise SystemExit(1)
+
+
+def _docker_exec(container: str, script: str, input_text: str | None = None) -> str:
+    result = subprocess.run(
+        ["docker", "exec", "-i", container, "/bin/sh", "-c", script],
+        input=input_text,
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    if result.returncode != 0:
+        fail(f"docker exec failed: rc={result.returncode} stderr={result.stderr[-500:]!r}")
+    return result.stdout
+
+
+def verify_service_auth_and_volume(image_ref: str, arch: str) -> None:
+    suffix = f"{arch}-{os.getpid()}"
+    container = f"fluxdown-ci-{suffix}"
+    volume = f"fluxdown-ci-{suffix}"
+    token = "fluxdown-ci-test-2026"
+    common.run(["docker", "volume", "create", volume], capture=True)
+    try:
+        common.run(
+            ["docker", "run", "-d", "--name", container, "--network", "none",
+             "-v", f"{volume}:/data", image_ref],
+            capture=True,
+        )
+        first_id = common.run(
+            ["docker", "inspect", "-f", "{{.Id}}", container], capture=True
+        ).stdout.strip()
+        deadline = time.monotonic() + 90
+        while True:
+            if common.run(
+                ["docker", "inspect", "-f", "{{.State.Running}}", container],
+                capture=True,
+            ).stdout.strip() != "true":
+                fail("service container exited before readiness")
+            try:
+                if _docker_exec(container, "curl -fsS http://127.0.0.1:17800/ping >/dev/null").strip() == "":
+                    break
+            except SystemExit:
+                pass
+            if time.monotonic() > deadline:
+                fail("service readiness timeout")
+            time.sleep(2)
+        _docker_exec(
+            container,
+            "curl -fsS http://127.0.0.1:17800/ | grep -qi '<div id=\"root\"'",
+        )
+        bootstrap = _docker_exec(
+            container,
+            "find /data -name setup-bootstrap -type f -exec cat {} \\; | head -n1",
+        ).strip()
+        if not bootstrap:
+            fail("setup bootstrap is unavailable")
+        _docker_exec(
+            container,
+            "cat > /tmp/fluxdown-setup.json",
+            json.dumps({"token": token, "bootstrap": bootstrap}),
+        )
+        _docker_exec(
+            container,
+            "curl -fsS -X POST -H 'Content-Type: application/json' "
+            "--data-binary @/tmp/fluxdown-setup.json http://127.0.0.1:17800/api/v1/setup >/dev/null",
+        )
+        _docker_exec(
+            container,
+            "test \"$(curl -s -o /dev/null -w '%{http_code}' "
+            "http://127.0.0.1:17800/api/web/logs/export)\" = 401",
+        )
+        _docker_exec(
+            container,
+            f"curl -fsS -H 'Authorization: Bearer {token}' "
+            "http://127.0.0.1:17800/api/web/logs/export >/dev/null",
+        )
+        common.run(["docker", "stop", container], capture=True)
+        common.run(["docker", "rm", container], capture=True)
+        common.run(
+            ["docker", "run", "-d", "--name", container, "--network", "none",
+             "-v", f"{volume}:/data", image_ref],
+            capture=True,
+        )
+        second_id = common.run(
+            ["docker", "inspect", "-f", "{{.Id}}", container], capture=True
+        ).stdout.strip()
+        if not first_id or not second_id or first_id == second_id:
+            fail("service container identity did not change across volume reuse")
+        deadline = time.monotonic() + 90
+        while True:
+            if common.run(
+                ["docker", "inspect", "-f", "{{.State.Running}}", container],
+                capture=True,
+            ).stdout.strip() != "true":
+                fail("restarted service container exited before readiness")
+            try:
+                if _docker_exec(container, "curl -fsS http://127.0.0.1:17800/ping >/dev/null").strip() == "":
+                    break
+            except SystemExit:
+                pass
+            if time.monotonic() > deadline:
+                fail("restarted service readiness timeout")
+            time.sleep(2)
+        _docker_exec(
+            container,
+            f"curl -fsS -H 'Authorization: Bearer {token}' "
+            "http://127.0.0.1:17800/api/web/logs/export >/dev/null",
+        )
+    finally:
+        common.run(["docker", "rm", "-f", container], check=False, capture=True)
+        common.run(["docker", "volume", "rm", "-f", volume], check=False, capture=True)
 
 
 def main() -> int:
@@ -141,6 +254,8 @@ def main() -> int:
             arch,
         ]
     )
+    verify_service_auth_and_volume(image_ref, arch)
+    service_and_volume_verified = True
     image_tar = out_dir / "image.tar"
     common.run(["docker", "save", "--output", str(image_tar), image_ref])
     if not image_tar.is_file() or image_tar.stat().st_size == 0:
@@ -204,7 +319,7 @@ def main() -> int:
         "architecture": actual_arch,
         "loaded": True,
         "saved": True,
-        "verified_agent_and_daemon": True,
+        "verified_agent_and_daemon": service_and_volume_verified,
         "pushed": False,
         "emulated": bool(args.emulated),
         "compose": "compose.yaml",
@@ -213,7 +328,7 @@ def main() -> int:
         "debian_release": "13-trixie",
         "ffmpeg_package_version": "7:7.1.6-0+deb13u1",
         "verified_media_tools": True,
-        "verified_service_and_volume": False,
+        "verified_service_and_volume": service_and_volume_verified,
     }
     (out_dir / "image-info.json").write_text(
         json.dumps(image_info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
