@@ -33,12 +33,15 @@ RUN apt-get update \
     && test "$(dpkg-deb -f "$deb" Package)" = "ffmpeg" \
     && test "$(dpkg-deb -f "$deb" Version)" = "7:7.1.6-0+deb13u1" \
     && test "$(dpkg-deb -f "$deb" Architecture)" = "$deb_arch" \
-    && apt-get install -y --no-install-recommends "ffmpeg=7:7.1.6-0+deb13u1" \
+    && apt-get install -y --no-install-recommends "/tmp/$deb" \
     && test "$(dpkg-query -W -f='${Version}' ffmpeg)" = "7:7.1.6-0+deb13u1" \
+    && dpkg-deb -x "$deb" /tmp/ffmpeg-extracted \
+    && cmp /tmp/ffmpeg-extracted/usr/bin/ffmpeg /usr/bin/ffmpeg \
+    && cmp /tmp/ffmpeg-extracted/usr/bin/ffprobe /usr/bin/ffprobe \
     && mkdir -p /trust \
     && sha256sum /usr/bin/ffmpeg | cut -d' ' -f1 > /trust/ffmpeg.sha \
     && sha256sum /usr/bin/ffprobe | cut -d' ' -f1 > /trust/ffprobe.sha \
-    && rm -f /tmp/ffmpeg_*_${deb_arch}.deb \
+    && rm -rf /tmp/ffmpeg-extracted /tmp/ffmpeg_*_${deb_arch}.deb \
     && rm -rf /var/lib/apt/lists/*
 
 # ── Stage 1: Web 前端（Vite SPA，bun 锁文件；产物架构无关，跑在构建机架构）──
@@ -117,9 +120,14 @@ ARG FLUXDOWN_BUNDLED_YTDLP_SHA256
 COPY --from=runtime-deps /trust/ffmpeg.sha /trust/ffprobe.sha /tmp/
 RUN --mount=type=cache,id=fluxdown-cargo-registry-$TARGETARCH,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=fluxdown-cargo-target-$TARGETARCH,target=/src/target,sharing=locked \
-    FLUXDOWN_BUNDLED_FFMPEG_SHA256="$(cat /tmp/ffmpeg.sha)" \
-    FLUXDOWN_BUNDLED_FFPROBE_SHA256="$(cat /tmp/ffprobe.sha)" \
-    FLUXDOWN_BUNDLED_YTDLP_SHA256="$FLUXDOWN_BUNDLED_YTDLP_SHA256" \
+    export FLUXDOWN_BUNDLED_FFMPEG_SHA256="$(cat /tmp/ffmpeg.sha)" \
+      FLUXDOWN_BUNDLED_FFPROBE_SHA256="$(cat /tmp/ffprobe.sha)" \
+      FLUXDOWN_BUNDLED_YTDLP_SHA256="$FLUXDOWN_BUNDLED_YTDLP_SHA256" \
+    && for value in "$FLUXDOWN_BUNDLED_FFMPEG_SHA256" "$FLUXDOWN_BUNDLED_FFPROBE_SHA256" "$FLUXDOWN_BUNDLED_YTDLP_SHA256"; do \
+         case "$value" in *[!0-9a-f]*|"") echo "invalid bundled tool sha256" >&2; exit 1 ;; esac; \
+         test "${#value}" -eq 64; \
+       done \
+    && \
     cargo build --release --locked -p fluxdown_agent --features web-ui --target "$(cat /rust-target)" \
     && cargo build --release --locked -p fluxdown_daemon --target "$(cat /rust-target)" \
     && cp "target/$(cat /rust-target)/release/fluxdown-agent" "target/$(cat /rust-target)/release/fluxdownd" /usr/local/bin/

@@ -26,7 +26,11 @@ DEFAULT_MANIFEST = ROOT / "localization" / "media-tools.json"
 PLATFORMS = ("windows-x64", "linux-amd64", "linux-arm64")
 TOOLS = ("ffmpeg", "ffprobe", "yt-dlp")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-SOURCE_PREFIXES = ("https://github.com/", "https://www.gyan.dev/ffmpeg/")
+SOURCE_PREFIXES = (
+    "https://github.com/",
+    "https://www.gyan.dev/ffmpeg/",
+    "https://packages.debian.org/",
+)
 
 
 class MediaToolError(ValueError):
@@ -355,6 +359,20 @@ def verify_linux_ytdlp_inputs(input_dir: Path, arch: str) -> Path:
     return asset
 
 
+def docker_consistency_issues(dockerfile_text: str, manifest: dict) -> list[str]:
+    issues: list[str] = []
+    for arch in ("amd64", "arm64"):
+        archive = manifest.get("platforms", {}).get(f"linux-{arch}", {}).get("archive")
+        if not isinstance(archive, dict):
+            issues.append(f"linux-{arch}: missing archive record")
+            continue
+        for key in ("sha256", "size", "version"):
+            value = archive.get(key)
+            if value is None or str(value) not in dockerfile_text:
+                issues.append(f"linux-{arch}: Dockerfile does not pin archive {key}")
+    return issues
+
+
 def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -530,6 +548,10 @@ class MediaToolsTests(unittest.TestCase):
             )
             with self.assertRaises(MediaToolError):
                 verify_windows_ffmpeg_inputs(root, self.ffmpeg_manifest(wrong_arch))
+
+    def test_dockerfile_pins_match_linux_manifest_archives(self) -> None:
+        dockerfile = (ROOT / "docker" / "server.Dockerfile").read_text(encoding="utf-8")
+        self.assertEqual(docker_consistency_issues(dockerfile, load_manifest()), [])
 
     def test_verified_tools_stage_only_with_matching_sha(self) -> None:
         manifest = self.manifest(True)

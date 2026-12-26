@@ -9,6 +9,7 @@ never used unless the workflow is explicitly changed and the gap is recorded.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -145,6 +146,7 @@ def main() -> int:
     common.run(["docker", "save", "--output", str(image_tar), image_ref])
     if not image_tar.is_file() or image_tar.stat().st_size == 0:
         fail("docker save produced an empty image.tar")
+    image_tar_sha256 = hashlib.sha256(image_tar.read_bytes()).hexdigest()
 
     compose = "\n".join(
         [
@@ -208,6 +210,11 @@ def main() -> int:
         "emulated": bool(args.emulated),
         "compose": "compose.yaml",
         "image_tar": "image.tar",
+        "image_tar_sha256": image_tar_sha256,
+        "debian_release": "13-trixie",
+        "ffmpeg_package_version": "7:7.1.6-0+deb13u1",
+        "verified_media_tools": True,
+        "verified_service_and_volume": False,
     }
     (out_dir / "image-info.json").write_text(
         json.dumps(image_info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
