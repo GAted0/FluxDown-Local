@@ -18,7 +18,7 @@ use gpui::{Action, App, Entity, Global, KeyBinding, KeyBindingContextPredicate, 
 use std::collections::HashMap;
 
 use crate::actions::{
-    CloseWindow, Hide, HideOthers, MinimizeWindow, OpenSettings, Quit, ToggleAssistant,
+    CloseWindow, Hide, HideOthers, MinimizeWindow, OpenSettings, Quit,
     ToggleCommandPalette, ToggleFullScreen,
 };
 
@@ -51,7 +51,6 @@ const ACTIONS: &[ActionBinding] = &[
     everywhere("new_download", || Box::new(dl::NewDownload)),
     everywhere("open_settings", || Box::new(OpenSettings)),
     everywhere("command_palette", || Box::new(ToggleCommandPalette)),
-    everywhere("toggle_assistant", || Box::new(ToggleAssistant)),
     everywhere("close_window", || Box::new(CloseWindow)),
     everywhere("minimize_window", || Box::new(MinimizeWindow)),
     everywhere("toggle_fullscreen", || Box::new(ToggleFullScreen)),
@@ -84,14 +83,6 @@ const ACTIONS: &[ActionBinding] = &[
 /// 离线下载页的全选 / 清空选择 / 删除选中沿用下载列表同名快捷键的键位；两页键位上下文互斥，
 /// 原绑定只在下载页生效。
 const FOLLOWERS: &[(&str, ActionBinding)] = &[
-    (
-        "new_download",
-        ActionBinding {
-            id: "assistant_new_chat",
-            context: Some(ASSISTANT_PANEL_PREDICATE),
-            make: || Box::new(fluxdown_ui_assistant::actions::NewChat),
-        },
-    ),
     (
         "select_all",
         ActionBinding {

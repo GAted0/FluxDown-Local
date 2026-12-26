@@ -12,7 +12,6 @@ use fluxdown_ui_theme::{THEME_MODE_KEY, ThemePreference, active_theme};
 use gpui::{App, Context, WeakEntity, Window};
 
 use crate::app::Desktop;
-use crate::windows::{WindowKey, WindowRegistry};
 
 /// 主窗口路由标识：主窗口装配与命令面板导航共用。
 const DOWNLOADS_ID: &str = "downloads";
@@ -46,7 +45,6 @@ impl ActivityEntry {
         Self::Rss,
         Self::Offline,
         Self::Webhooks,
-        Self::Assistant,
         Self::Account,
         Self::Settings,
     ];
@@ -268,51 +266,6 @@ pub(crate) fn open_account(cx: &mut App) {
             row: None,
         },
     );
-}
-
-/// 状态栏 AI 助手按钮之外的入口（命令面板）：主窗口到前台并开关右侧 AI 助手面板。
-pub(crate) fn toggle_assistant(cx: &mut App) {
-    if !Desktop::global(cx).assistant_visible {
-        return;
-    }
-    cx.defer(|cx| {
-        crate::windows::main::reveal(cx);
-        if let Some(shell) = Desktop::global(cx)
-            .main_shell
-            .as_ref()
-            .and_then(WeakEntity::upgrade)
-        {
-            shell.update(cx, |shell, cx| shell.toggle_side_panel(cx));
-        }
-    });
-}
-
-/// 命令面板「问 AI 助手」：主窗口到前台、打开右侧 AI 助手面板，开新对话发出这段问题。
-pub(crate) fn ask_assistant(cx: &mut App, query: String) {
-    if !Desktop::global(cx).assistant_visible {
-        return;
-    }
-    cx.defer(move |cx| {
-        crate::windows::main::reveal(cx);
-        let desktop = Desktop::global(cx);
-        let shell = desktop.main_shell.as_ref().and_then(WeakEntity::upgrade);
-        let assistant = desktop
-            .main_assistant
-            .as_ref()
-            .and_then(WeakEntity::upgrade);
-        let (Some(shell), Some(assistant)) = (shell, assistant) else {
-            return;
-        };
-        let Some(handle) = WindowRegistry::handle(cx, &WindowKey::Main) else {
-            return;
-        };
-        shell.update(cx, |shell, cx| shell.set_side_panel_open(true, cx));
-        if let Err(error) = handle.update(cx, |_, window, cx| {
-            assistant.update(cx, |assistant, cx| assistant.ask(query, window, cx));
-        }) {
-            log::debug!("view or window released before lifecycle update: {error:#}");
-        }
-    });
 }
 
 /// 命令面板的明暗切换：只写 [`THEME_MODE_KEY`]，换肤由偏好投影统一完成——
