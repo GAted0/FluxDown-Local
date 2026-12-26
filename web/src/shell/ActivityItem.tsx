@@ -18,9 +18,6 @@ import type { ActivityEntry } from './activity'
 /** 选中项悬停不变色（GPUI `activity_button`：选中态 hover 与常态一致）。 */
 export const BUTTON_ACTIVE = 'bg-nav-selected text-nav-selected-foreground hover:bg-nav-selected hover:text-nav-selected-foreground'
 
-/** 兼容尚未移除的旧助手面板测试/类型引用；Web 外壳已不再渲染助手入口。 */
-export const ASSISTANT_PANEL_TRIGGER_ATTR = 'data-assistant-trigger'
-
 export function RouteItem({ entry, orientation = 'horizontal', side }: WidgetProps & { entry: ActivityEntry }) {
   const t = useT()
   const { pathname } = useLocation()

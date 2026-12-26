@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { ACTIVITY_ENTRIES } from './activity'
 import { CHROME_CATALOG } from './chromeCatalog'
 import { normalizeLayout } from './chromeLayout'
-import { getAssistantPanel, resetAssistantPanel } from './assistantPanelStore'
 
 describe('Web assistant removal', () => {
   test('assistant entries are absent from activity and chrome catalogs', () => {
@@ -26,11 +25,9 @@ describe('Web assistant removal', () => {
     expect(layout.hidden).toEqual(['rss', 'diskFree'])
   })
 
-  test('assistant panel state remains closed and no entry can target it', () => {
-    resetAssistantPanel()
+  test('no restored layout entry can target the removed assistant panel', () => {
     const layout = normalizeLayout(null, CHROME_CATALOG)
-    expect(Object.values(layout).flat()).not.toContain('assistantPanel')
-    expect(Object.values(layout).flat()).not.toContain('assistant')
-    expect(getAssistantPanel().open).toBe(false)
+    expect(Object.values(layout).flat().includes('assistantPanel')).toBe(false)
+    expect(Object.values(layout).flat().includes('assistant')).toBe(false)
   })
 })
