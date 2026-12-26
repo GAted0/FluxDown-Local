@@ -1294,8 +1294,8 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn remux_overrides_chain_and_ffmpeg_args_need_permission() {
-        let (db, notes) = notes_with_task().await;
+    async fn remux_declarative_overrides_are_ignored_after_plugin_removal() {
+        let (_db, notes) = notes_with_task().await;
         let mut permitted = entry("c@c", &[InterceptStage::Remux], false);
         permitted.ffmpeg_permitted = true;
         let ic = ScriptedInterceptor::new(vec![
@@ -1332,26 +1332,12 @@ pub(crate) mod tests {
         let RemuxDecision::Plan(plan) = decision else {
             panic!("declarative overrides must yield a plan");
         };
-        assert_eq!(plan.container, "mkv");
-        assert_eq!(
-            plan.ffmpeg_args,
-            Some(vec![
-                "-c:v".to_string(),
-                "copy".to_string(),
-                "-c:a".to_string(),
-                "aac".to_string()
-            ])
-        );
-        // 后一个插件看到前面覆盖后的方案。
+        assert_eq!(plan.container, "mp4");
+        assert_eq!(plan.ffmpeg_args, None);
+        // 后一个插件看到原始全局方案，插件覆盖不再生效。
         let second = ic.seen.lock().expect("seen")[1].2.clone();
-        assert_eq!(second["output"]["container"], "mkv");
+        assert_eq!(second["output"]["container"], "mp4");
         assert_eq!(second["video"], "a.ts");
-        let notes = plugin_notes(&db).await;
-        assert!(
-            notes
-                .iter()
-                .any(|n| n.contains("ffmpegArgs 需要 ffmpeg 权限"))
-        );
     }
 
     #[tokio::test]
