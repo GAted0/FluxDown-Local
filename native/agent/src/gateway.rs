@@ -2865,9 +2865,8 @@ enum Lane {
     /// 透传给 daemon 的下载命令与设置写入，同通道串行以保持命令顺序。
     Daemon,
     /// 并发下发的通道：透传给 daemon 的长耗时方法（组件安装、插件市场、连通性测试等，清单见
-    /// `fluxdown_protocol::method::SLOW_DAEMON_METHODS`）与 `agent.assistant.*`（提问期间的取消 /
-    /// 确认必须能越过在途请求）。daemon 本就按请求并发处理，这里同样并发下发，不堵住普通
-    /// daemon 命令，也不被彼此堵住。
+    /// `fluxdown_protocol::method::SLOW_DAEMON_METHODS`）。daemon 本就按请求并发处理，这里同样
+    /// 并发下发，不堵住普通 daemon 命令，也不被彼此堵住。
     DaemonSlow,
     /// 其余本机操作。
     Local,
@@ -5303,17 +5302,6 @@ mod tests {
             Lane::Slow
         ));
         assert!(matches!(lane_for("agent.remote.reconnect"), Lane::Local));
-        // 助手的取消 / 确认要能越过在途的提问：并发通道，不与串行的 Local / Cloud 共道。
-        for name in [
-            fluxdown_protocol::method::AGENT_ASSISTANT_ASK,
-            fluxdown_protocol::method::AGENT_ASSISTANT_CANCEL,
-            fluxdown_protocol::method::AGENT_ASSISTANT_CONFIRM,
-            fluxdown_protocol::method::AGENT_ASSISTANT_RENAME_SESSION,
-            fluxdown_protocol::method::AGENT_ASSISTANT_EXPORT_SESSION,
-            fluxdown_protocol::method::AGENT_ASSISTANT_ATTACHMENT,
-        ] {
-            assert!(matches!(lane_for(name), Lane::DaemonSlow), "{name}");
-        }
         for name in [
             fluxdown_protocol::method::AGENT_PLUGIN_FAVORITE_LIST,
             fluxdown_protocol::method::AGENT_PLUGIN_FAVORITE_SET,
