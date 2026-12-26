@@ -18,8 +18,8 @@ use gpui::{Action, App, Entity, Global, KeyBinding, KeyBindingContextPredicate, 
 use std::collections::HashMap;
 
 use crate::actions::{
-    CloseWindow, Hide, HideOthers, MinimizeWindow, OpenSettings, Quit,
-    ToggleCommandPalette, ToggleFullScreen,
+    CloseWindow, Hide, HideOthers, MinimizeWindow, OpenSettings, Quit, ToggleCommandPalette,
+    ToggleFullScreen,
 };
 
 /// 一个应用内快捷键 id 对应的 GPUI 动作与键位上下文。

@@ -6,9 +6,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use fluxdown_ui_command_palette::{
-    PaletteConfig, PaletteItem, PaletteItemKind, UsageStats,
-};
+use fluxdown_ui_command_palette::{PaletteConfig, PaletteItem, PaletteItemKind, UsageStats};
 use fluxdown_ui_components::FluxIcon;
 use fluxdown_ui_downloads::PageCommand;
 use fluxdown_ui_downloads::actions as dl;
