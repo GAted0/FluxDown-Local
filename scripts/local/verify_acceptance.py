@@ -497,6 +497,7 @@ def self_test() -> int:
             "image_id": "sha256:" + "b" * 64,
             "loaded": True,
             "saved": True,
+            "pushed": False,
             "verified_agent_and_daemon": True,
             "verified_service_and_volume": True,
             "verified_media_tools": True,
