@@ -34,7 +34,6 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::api_host::AgentApiHost;
-use crate::assistant::{AssistantError, AssistantService};
 use crate::capture::{BlobError, BlobKind, CaptureError, CaptureService, DaemonBlobClient};
 use crate::cloud::{CloudApi, CloudAuthService, CloudError};
 use crate::cloud_notify::CloudNotifyService;
@@ -76,8 +75,6 @@ pub struct GatewayService {
     sync: Arc<SyncService>,
     remote: Arc<RemoteTaskService>,
     notify: Arc<CloudNotifyService>,
-    /// AI 助手；嵌入式宿主不装配（`agent.assistant.*` 返回 Unsupported）。
-    assistant: Option<Arc<AssistantService>>,
     capture: Arc<CaptureService>,
     blobs: Arc<DaemonBlobClient>,
     private_plugins: PrivatePluginService,
@@ -149,7 +146,6 @@ impl GatewayService {
             sync,
             remote,
             notify,
-            assistant: None,
             capture,
             blobs,
             private_plugins,
@@ -229,19 +225,6 @@ impl GatewayService {
 
     fn offline(&self) -> Result<&Arc<crate::offline::OfflineService>, RpcErrorData> {
         self.offline
-            .as_ref()
-            .ok_or_else(|| RpcErrorData::new(ApplicationErrorCode::Unsupported, false))
-    }
-
-    /// 装配 AI 助手（`agent.assistant.*`）。
-    #[must_use]
-    pub(crate) fn with_assistant(mut self, assistant: Arc<AssistantService>) -> Self {
-        self.assistant = Some(assistant);
-        self
-    }
-
-    fn assistant(&self) -> Result<&Arc<AssistantService>, RpcErrorData> {
-        self.assistant
             .as_ref()
             .ok_or_else(|| RpcErrorData::new(ApplicationErrorCode::Unsupported, false))
     }
@@ -689,70 +672,6 @@ impl GatewayService {
                 let params =
                     parse_params::<fluxdown_protocol::CloudNotifyDeliveriesParams>(request.params)?;
                 cloud_value(self.notify.deliveries(&params).await)
-            }
-            method::AGENT_ASSISTANT_GET => to_value(self.assistant()?.get().await),
-            method::AGENT_ASSISTANT_REFRESH => assistant_value(self.assistant()?.refresh().await),
-            method::AGENT_ASSISTANT_SESSIONS => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantSessionsParams>(request.params)?;
-                assistant_value(self.assistant()?.sessions(params).await)
-            }
-            method::AGENT_ASSISTANT_SESSION => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantSessionIdParams>(request.params)?;
-                assistant_value(self.assistant()?.session(params).await)
-            }
-            method::AGENT_ASSISTANT_DELETE_SESSION => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantSessionIdParams>(request.params)?;
-                assistant_ok(self.assistant()?.delete_session(params).await)
-            }
-            method::AGENT_ASSISTANT_CLEAR_SESSIONS => {
-                assistant_value(self.assistant()?.clear_sessions().await)
-            }
-            method::AGENT_ASSISTANT_ASK => {
-                let params = parse_params::<fluxdown_protocol::AssistantAskParams>(request.params)?;
-                assistant_value(self.assistant()?.ask(params).await)
-            }
-            method::AGENT_ASSISTANT_CANCEL => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantSessionIdParams>(request.params)?;
-                assistant_ok(self.assistant()?.cancel(params).await)
-            }
-            method::AGENT_ASSISTANT_CONFIRM => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantConfirmParams>(request.params)?;
-                assistant_ok(self.assistant()?.confirm(params).await)
-            }
-            method::AGENT_ASSISTANT_RATE => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantRateParams>(request.params)?;
-                assistant_ok(self.assistant()?.rate(params).await)
-            }
-            method::AGENT_ASSISTANT_CONFIRM_ISSUE => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantIssueParams>(request.params)?;
-                assistant_value(self.assistant()?.confirm_issue(params).await)
-            }
-            method::AGENT_ASSISTANT_DISCARD_ISSUE => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantIssueParams>(request.params)?;
-                assistant_ok(self.assistant()?.discard_issue(params).await)
-            }
-            method::AGENT_ASSISTANT_RENAME_SESSION => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantRenameParams>(request.params)?;
-                assistant_value(self.assistant()?.rename_session(params).await)
-            }
-            method::AGENT_ASSISTANT_EXPORT_SESSION => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantExportParams>(request.params)?;
-                assistant_value(self.assistant()?.export_session(params).await)
-            }
-            method::AGENT_ASSISTANT_ATTACHMENT => {
-                let params =
-                    parse_params::<fluxdown_protocol::AssistantAttachmentParams>(request.params)?;
-                assistant_value(self.assistant()?.attachment(params).await)
             }
             method::AGENT_SYNC_GET => to_value(self.sync.status().await),
             method::AGENT_SYNC_ENABLE => sync_value(self.sync.set_enabled(true).await),
@@ -2269,29 +2188,6 @@ fn cloud_error_data(error: CloudError) -> RpcErrorData {
     error.to_rpc_error()
 }
 
-fn assistant_value<T: serde::Serialize>(
-    result: Result<T, AssistantError>,
-) -> Result<serde_json::Value, RpcErrorData> {
-    result.map_err(assistant_error_data).and_then(to_value)
-}
-
-fn assistant_ok(result: Result<(), AssistantError>) -> Result<serde_json::Value, RpcErrorData> {
-    result
-        .map(|()| serde_json::json!({ "ok": true }))
-        .map_err(assistant_error_data)
-}
-
-/// 助手错误 → RPC 错误。RPC 错误体不带文本：可读原因进日志;提问 / 刷新配置失败另记入
-/// `AssistantStateDto.last_error_message`,由 UI 展示。
-fn assistant_error_data(error: AssistantError) -> RpcErrorData {
-    tracing::debug!(
-        code = ?error.data.code,
-        message = %error.message,
-        "assistant request failed"
-    );
-    error.data
-}
-
 fn sync_value(
     result: Result<(), crate::sync::SyncError>,
 ) -> Result<serde_json::Value, RpcErrorData> {
@@ -2995,11 +2891,6 @@ fn lane_for(method_name: &str) -> Lane {
             Lane::Daemon
         };
     }
-    // 助手方法是云端往返(建会话、提问等响应头),且 `cancel` / `confirm` 必须能越过在途的提问:
-    // 与慢 daemon 调用同道并发下发,不占用串行的 Local / Cloud 通道。
-    if method_name.starts_with("agent.assistant.") {
-        return Lane::DaemonSlow;
-    }
     // 离线下载 = 云端往返，`fetch` 还要逐个签发地址并建本机任务；前台轮询进度时不能被串行 Cloud
     // 通道上的登录 / 同步堵住，也不能反过来堵住它们：与慢 daemon 调用同道并发下发。
     if method_name.starts_with("agent.offline.") {
@@ -3669,11 +3560,6 @@ mod tests {
             api_config.token = api_token.clone();
             api_config.lan_enabled = !bound.ip().is_loopback();
             api_config.enforce_loopback_host = bound.ip().is_loopback();
-            let assistant = Arc::new(crate::assistant::AssistantService::new(
-                cloud_api.clone(),
-                events.clone(),
-                tokio_util::sync::CancellationToken::new(),
-            ));
             let offline = Arc::new(crate::offline::OfflineService::new(
                 cloud_api.clone(),
                 daemon.clone(),
@@ -3700,7 +3586,6 @@ mod tests {
                 local,
             )
             .with_server_mode(server_mode)
-            .with_assistant(assistant)
             .with_offline(offline);
             if attach_link {
                 gateway = gateway.with_link(link.clone());

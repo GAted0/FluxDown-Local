@@ -231,6 +231,9 @@ def check_outbound_baseline() -> int:
         text = read(anchor["file"])
         if anchor["needle"] and anchor["needle"] not in text:
             fail(f"outbound baseline anchor drift: {anchor['id']} ({anchor['file']})")
+    for removed in fixture.get("removed", []):
+        if (ROOT / removed["file"]).exists():
+            fail(f"assistant removal incomplete: {removed['file']}")
     print(f"OK  outbound baseline anchors: {len(fixture['anchors'])} (removal targets, not exceptions)")
     return len(fixture["anchors"])
 

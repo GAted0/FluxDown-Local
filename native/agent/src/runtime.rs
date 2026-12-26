@@ -498,11 +498,6 @@ async fn run_agent(
             },
         },
     ));
-    let assistant = Arc::new(crate::assistant::AssistantService::new(
-        cloud_api.clone(),
-        events.clone(),
-        cancel.clone(),
-    ));
     let offline = Arc::new(crate::offline::OfflineService::new(
         cloud_api.clone(),
         daemon.clone(),
@@ -539,12 +534,8 @@ async fn run_agent(
     .with_server_mode(server.is_some())
     .with_logging_dir(paths.daemon_data_dir.clone())
     .with_link(link.clone())
-    .with_assistant(assistant.clone())
     .with_offline(offline);
     let gateway_service = Arc::new(gateway);
-    // 助手的本机工具经网关调用 daemon / agent；账号登出 / 切换时由它的后台循环清空状态。
-    assistant.attach_tools(gateway_service.clone());
-    let assistant_task = tokio::spawn(assistant.run());
     let shell_task = tokio::spawn(crate::shell::run_controller(
         ShellServices {
             state: shell.clone(),
@@ -668,7 +659,6 @@ async fn run_agent(
         ("daemon event projection", event_task),
         ("cloud notify", notify_task),
         ("offline downloads", offline_task),
-        ("assistant", assistant_task),
         ("cloud sync", sync_task),
         ("remote tasks", remote_task),
         ("device link", link_task),

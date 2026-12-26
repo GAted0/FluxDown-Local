@@ -27,14 +27,13 @@
       "needle": ""
     },
     {
-      "id": "agent-assistant-module",
-      "file": "native/agent/src/assistant/mod.rs",
-      "needle": ""
-    },
-    {
       "id": "agent-update-module",
       "file": "native/agent/src/update/mod.rs",
       "needle": ""
     }
+  ],
+  "removed": [
+    { "id": "agent-assistant-module", "file": "native/agent/src/assistant/mod.rs" },
+    { "id": "agent-assistant-cloud", "file": "native/agent/src/assistant/cloud.rs" }
   ]
 }
