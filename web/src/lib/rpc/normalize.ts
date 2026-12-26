@@ -79,7 +79,13 @@ export function normalizeDaemonSnapshot(snapshot: DaemonSnapshot): DaemonSnapsho
 
 export function normalizeAgentSnapshot(snapshot: AgentSnapshot): AgentSnapshot {
   const daemon = normalizeDaemonSnapshot(snapshot.daemon)
-  return daemon === snapshot.daemon ? snapshot : { ...snapshot, daemon }
+  let next: AgentSnapshot = daemon === snapshot.daemon ? snapshot : { ...snapshot, daemon }
+  if (Object.prototype.hasOwnProperty.call(next, 'assistant')) {
+    const copy = { ...next } as AgentSnapshot & { assistant?: unknown }
+    delete copy.assistant
+    next = copy
+  }
+  return next
 }
 
 export function normalizeDaemonEvent(event: DaemonEvent): DaemonEvent {

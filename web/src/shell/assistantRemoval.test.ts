@@ -2,8 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { ACTIVITY_ENTRIES } from './activity'
 import { CHROME_CATALOG } from './chromeCatalog'
 import { normalizeLayout } from './chromeLayout'
+import { agent } from '../lib/rpc/methods/agent'
 
 describe('Web assistant removal', () => {
+  test('agent RPC client no longer exports an assistant wrapper', () => {
+    expect(Object.prototype.hasOwnProperty.call(agent, 'assistant')).toBe(false)
+    expect((agent as unknown as Record<string, unknown>).assistant).toBeUndefined()
+  })
+
   test('assistant entries are absent from activity and chrome catalogs', () => {
     expect(ACTIVITY_ENTRIES.some((entry) => entry.id === 'assistantPanel')).toBe(false)
     expect(ACTIVITY_ENTRIES.some((entry) => entry.id === 'assistant')).toBe(false)

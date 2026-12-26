@@ -131,6 +131,16 @@ describe('入口归一化', () => {
     expect(normalizeAgentSnapshot(header)).toBe(header)
   })
 
+  test('旧快照中的 assistant 状态被忽略，不进入 Web 状态', () => {
+    const legacy = {
+      daemon: { tasks: [], queuePositions: [], taskRuntime: {} },
+      assistant: { visible: true, runs: [] },
+    } as unknown as AgentSnapshot
+    const normalized = normalizeAgentSnapshot(legacy)
+    expect('assistant' in normalized).toBe(false)
+    expect(normalized.daemon).toBe(legacy.daemon)
+  })
+
   test('daemon 事件：taskChanged / tasksChanged / engine(tasksSnapshot) / snapshotReplaced', () => {
     const changed = normalizeDaemonEvent({ type: 'taskChanged', data: wire('a') as never })
     expect(changed).toEqual({ type: 'taskChanged', data: { ...wire('a'), ...DEFAULTS } })
