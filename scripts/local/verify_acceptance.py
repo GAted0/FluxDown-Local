@@ -169,6 +169,29 @@ def check_windows(out: Path, program_version: str, mode: str, upstream: dict, re
     for evidence in EVIDENCE:
         if not (directory / evidence).is_file():
             report.bad(f"windows: missing evidence file {evidence}")
+    media_report_path = directory / "media-report.json"
+    if mode == "full" and not media_report_path.is_file():
+        report.bad("windows: missing media-report.json")
+    if media_report_path.is_file():
+        try:
+            media_report = json.loads(media_report_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            report.bad(f"windows: invalid media-report.json: {error}")
+            media_report = {}
+        expected_sha = expected_source_sha()
+        if expected_sha and media_report.get("source_sha") != expected_sha:
+            report.bad("windows: media-report source_sha mismatch")
+        tools = media_report.get("tools")
+        if not isinstance(tools, list) or {
+            item.get("name") for item in tools if isinstance(item, dict)
+        } != {"ffmpeg", "ffprobe", "yt-dlp"}:
+            report.bad("windows: media-report must contain ffmpeg, ffprobe and yt-dlp")
+        else:
+            for item in tools:
+                if not isinstance(item, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", ""))):
+                    report.bad("windows: media-report tool sha256 invalid")
+                if item.get("path") not in ("bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/yt-dlp.exe"):
+                    report.bad("windows: media-report tool path invalid")
     if zips:
         archive = zips[0]
         if archive.is_file():

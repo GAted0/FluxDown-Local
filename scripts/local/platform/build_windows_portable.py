@@ -409,6 +409,20 @@ def main() -> int:
     names = verify_extracted(
         zip_path, build_root / "extracted", program_version, env, ffmpeg_sha, ffprobe_sha
     )
+    media_report = {
+        "platform": "windows-x64",
+        "source_sha": common.git_output("rev-parse", "HEAD").strip(),
+        "program_version": program_version,
+        "archive_sha256": media_tools.file_sha256(zip_path),
+        "tools": [
+            {"name": "ffmpeg", "path": "bin/ffmpeg.exe", "version": "9.1", "sha256": ffmpeg_sha, "architecture": "x64", "source": "GyanD/codexffmpeg 9.1"},
+            {"name": "ffprobe", "path": "bin/ffprobe.exe", "version": "9.1", "sha256": ffprobe_sha, "architecture": "x64", "source": "GyanD/codexffmpeg 9.1"},
+            {"name": "yt-dlp", "path": "bin/yt-dlp.exe", "version": "2026.12.12", "sha256": media_tools.load_manifest()["platforms"]["windows-x64"]["yt-dlp"]["sha256"], "architecture": "x64", "source": "yt-dlp/yt-dlp 2026.12.12"},
+        ],
+    }
+    (out_dir / "media-report.json").write_text(
+        json.dumps(media_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
     extra_lines = [
         f"- Artifact: `{zip_path.name}`",
