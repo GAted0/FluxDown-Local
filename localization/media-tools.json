@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "status": "pending-independent-verification",
-  "note": "No bundled media tools are shipped until every platform entry has a pinned version and an independently verified SHA-256. Runtime installation/downloading remains disabled.",
+  "status": "partially-verified",
+  "note": "Windows yt-dlp/FFmpeg and Linux yt-dlp are pinned; Linux ffmpeg/ffprobe are verified from the pinned Debian 13 archive. ELF SHA-256 values are derived at build time and injected only through controlled compile-time environment variables. Runtime download/update remains disabled.",
   "platforms": {
     "windows-x64": {
       "archive": {
@@ -58,8 +58,8 @@
         "architecture": "amd64",
         "package": "ffmpeg"
       },
-      "ffmpeg": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/trixie/amd64/ffmpeg/download", "archive_member": "usr/bin/ffmpeg", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/trixie/ffmpeg", "status": "verified-from-archive" },
-      "ffprobe": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/trixie/amd64/ffmpeg/download", "archive_member": "usr/bin/ffprobe", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/trixie/ffmpeg", "status": "verified-from-archive" },
+      "ffmpeg": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/trixie/amd64/ffmpeg/download", "archive_member": "usr/bin/ffmpeg", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/trixie/amd64/ffmpeg", "status": "verified-from-archive" },
+      "ffprobe": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/trixie/amd64/ffmpeg/download", "archive_member": "usr/bin/ffprobe", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/trixie/amd64/ffmpeg", "status": "verified-from-archive" },
       "yt-dlp": {
         "version": "2026.12.12",
         "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux",
@@ -85,8 +85,8 @@
         "architecture": "arm64",
         "package": "ffmpeg"
       },
-      "ffmpeg": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/en/trixie/arm64/ffmpeg/download", "archive_member": "usr/bin/ffmpeg", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/trixie/ffmpeg", "status": "verified-from-archive" },
-      "ffprobe": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/en/trixie/arm64/ffmpeg/download", "archive_member": "usr/bin/ffprobe", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/trixie/ffmpeg", "status": "verified-from-archive" },
+      "ffmpeg": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/en/trixie/arm64/ffmpeg/download", "archive_member": "usr/bin/ffmpeg", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/en/trixie/arm64/ffmpeg", "status": "verified-from-archive" },
+      "ffprobe": { "version": "7:7.1.6-0+deb13u1", "source": "https://packages.debian.org/en/trixie/arm64/ffmpeg/download", "archive_member": "usr/bin/ffprobe", "sha256": null, "license": "GPL-3.0-or-later", "source_correspondence": "https://packages.debian.org/en/trixie/arm64/ffmpeg", "status": "verified-from-archive" },
       "yt-dlp": {
         "version": "2026.12.12",
         "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux_aarch64",

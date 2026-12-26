@@ -125,7 +125,7 @@ RUN --mount=type=cache,id=fluxdown-cargo-registry-$TARGETARCH,target=/usr/local/
       FLUXDOWN_BUNDLED_YTDLP_SHA256="$FLUXDOWN_BUNDLED_YTDLP_SHA256" \
     && for value in "$FLUXDOWN_BUNDLED_FFMPEG_SHA256" "$FLUXDOWN_BUNDLED_FFPROBE_SHA256" "$FLUXDOWN_BUNDLED_YTDLP_SHA256"; do \
          case "$value" in *[!0-9a-f]*|"") echo "invalid bundled tool sha256" >&2; exit 1 ;; esac; \
-         test "${#value}" -eq 64; \
+         test "${#value}" -eq 64 || exit 1; \
        done \
     && \
     cargo build --release --locked -p fluxdown_agent --features web-ui --target "$(cat /rust-target)" \

@@ -324,9 +324,16 @@ def check_docker(out: Path, program_version: str, mode: str, upstream: dict, rep
             if info.get("loaded") is not True or info.get("saved") is not True or info.get("verified_agent_and_daemon") is not True:
                 report.bad(f"docker/{arch}: loaded/saved/verified flags must be true")
             tar = directory / "image.tar"
-            if info.get("image_tar_sha256") and tar.is_file():
-                if info.get("image_tar_sha256") != sha256_file(tar):
+            image_tar_sha = info.get("image_tar_sha256")
+            if not tar.is_file() or tar.stat().st_size == 0:
+                report.bad(f"docker/{arch}: image.tar is missing or empty")
+            elif mode == "full":
+                if not isinstance(image_tar_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", image_tar_sha):
+                    report.bad(f"docker/{arch}: full mode requires image_tar_sha256")
+                elif image_tar_sha != sha256_file(tar):
                     report.bad(f"docker/{arch}: image_tar_sha256 does not match image.tar")
+            elif image_tar_sha is not None and image_tar_sha != sha256_file(tar):
+                report.bad(f"docker/{arch}: image_tar_sha256 does not match image.tar")
             if info.get("pushed") is not False:
                 report.bad(f"docker/{arch}: pushed must be false")
             if info.get("emulated") is True:

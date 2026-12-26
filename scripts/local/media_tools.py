@@ -26,11 +26,20 @@ DEFAULT_MANIFEST = ROOT / "localization" / "media-tools.json"
 PLATFORMS = ("windows-x64", "linux-amd64", "linux-arm64")
 TOOLS = ("ffmpeg", "ffprobe", "yt-dlp")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-SOURCE_PREFIXES = (
-    "https://github.com/",
-    "https://www.gyan.dev/ffmpeg/",
-    "https://packages.debian.org/",
-)
+SOURCE_PREFIXES = ("https://github.com/", "https://www.gyan.dev/ffmpeg/")
+
+
+def _source_allowed(platform: str, tool: str, source: str, correspondence: bool = False) -> bool:
+    if source.startswith(SOURCE_PREFIXES):
+        return True
+    if (
+        platform in ("linux-amd64", "linux-arm64")
+        and tool in ("ffmpeg", "ffprobe")
+        and source.startswith("https://packages.debian.org/")
+    ):
+        arch = platform.removeprefix("linux-")
+        return "/trixie/" in source and f"/{arch}/" in source and "ffmpeg" in source
+    return False
 
 
 class MediaToolError(ValueError):
@@ -65,14 +74,14 @@ def validate_manifest(manifest: dict) -> list[str]:
                     if not entry.get(key):
                         issues.append(f"{platform}/{tool}: missing {key}")
                 source = entry.get("source")
-                if source and not str(source).startswith(SOURCE_PREFIXES):
+                if source and not _source_allowed(platform, tool, str(source), correspondence=True):
                     issues.append(f"{platform}/{tool}: untrusted source")
                 continue
             for key in ("version", "source", "sha256", "license", "source_correspondence"):
                 if not entry.get(key):
                     issues.append(f"{platform}/{tool}: missing {key}")
             source = entry.get("source")
-            if source and not str(source).startswith(SOURCE_PREFIXES):
+            if source and not _source_allowed(platform, tool, str(source)):
                 issues.append(f"{platform}/{tool}: untrusted source")
             sha = entry.get("sha256")
             if sha and not SHA256_RE.fullmatch(str(sha)):
@@ -361,15 +370,62 @@ def verify_linux_ytdlp_inputs(input_dir: Path, arch: str) -> Path:
 
 def docker_consistency_issues(dockerfile_text: str, manifest: dict) -> list[str]:
     issues: list[str] = []
+    lines = [
+        line.strip()
+        for line in dockerfile_text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
     for arch in ("amd64", "arm64"):
-        archive = manifest.get("platforms", {}).get(f"linux-{arch}", {}).get("archive")
+        platform = f"linux-{arch}"
+        record = manifest.get("platforms", {}).get(platform, {})
+        archive = record.get("archive")
         if not isinstance(archive, dict):
-            issues.append(f"linux-{arch}: missing archive record")
+            issues.append(f"{platform}: missing archive record")
             continue
-        for key in ("sha256", "size", "version"):
-            value = archive.get(key)
-            if value is None or str(value) not in dockerfile_text:
-                issues.append(f"linux-{arch}: Dockerfile does not pin archive {key}")
+        if archive.get("package") != "ffmpeg" or archive.get("architecture") != arch:
+            issues.append(f"{platform}: archive package/architecture mismatch")
+        expected_name = f"ffmpeg_{str(archive.get('version', '')).split(':', 1)[-1]}_{arch}.deb"
+        if archive.get("filename") != expected_name:
+            issues.append(f"{platform}: archive filename/version/arch mismatch")
+        if not re.fullmatch(r"[0-9a-f]{64}", str(archive.get("sha256", ""))):
+            issues.append(f"{platform}: invalid archive sha256")
+        branch = [
+            line
+            for line in lines
+            if re.match(rf"^{re.escape(arch)}\)\s+deb_arch=", line)
+        ]
+        if len(branch) != 1:
+            issues.append(f"{platform}: expected exactly one Dockerfile arch branch")
+            continue
+        match = re.fullmatch(
+            rf"{re.escape(arch)}\)\s+deb_arch=([a-z0-9]+);"
+            r"\s+expected_sha=([0-9a-f]{64});"
+            r"\s+expected_size=(\d+)\s*;;\s*\\?",
+            branch[0],
+        )
+        if not match:
+            issues.append(f"{platform}: malformed Dockerfile arch branch")
+            continue
+        if match.group(1) != arch or match.group(2) != archive.get("sha256"):
+            issues.append(f"{platform}: Dockerfile deb_arch or sha256 mismatch")
+        if int(match.group(3)) != int(archive.get("size", -1)):
+            issues.append(f"{platform}: Dockerfile expected_size mismatch")
+        for tool in ("ffmpeg", "ffprobe"):
+            entry = record.get(tool, {})
+            member = entry.get("archive_member")
+            if member not in ("usr/bin/ffmpeg", "usr/bin/ffprobe") or entry.get("version") != archive.get("version"):
+                issues.append(f"{platform}/{tool}: archive member/version mismatch")
+            if not any(f"cmp /tmp/ffmpeg-extracted/{member} /{member}" in line for line in lines):
+                issues.append(f"{platform}/{tool}: Dockerfile missing member comparison")
+    package_versions = {
+        match.group(1)
+        for line in lines
+        if (match := re.search(r'apt-get download "ffmpeg=([^"]+)"', line))
+    }
+    if package_versions != {"7:7.1.6-0+deb13u1"}:
+        issues.append("Dockerfile must pin exactly ffmpeg=7:7.1.6-0+deb13u1")
+    if not any('apt-get install -y --no-install-recommends "/tmp/$deb"' in line for line in lines):
+        issues.append("Dockerfile must install the verified local absolute .deb")
     return issues
 
 
@@ -552,6 +608,23 @@ class MediaToolsTests(unittest.TestCase):
     def test_dockerfile_pins_match_linux_manifest_archives(self) -> None:
         dockerfile = (ROOT / "docker" / "server.Dockerfile").read_text(encoding="utf-8")
         self.assertEqual(docker_consistency_issues(dockerfile, load_manifest()), [])
+        manifest = load_manifest()
+        swapped = json.loads(json.dumps(manifest))
+        amd64 = swapped["platforms"]["linux-amd64"]["archive"]["sha256"]
+        arm64 = swapped["platforms"]["linux-arm64"]["archive"]["sha256"]
+        swapped["platforms"]["linux-amd64"]["archive"]["sha256"] = arm64
+        swapped["platforms"]["linux-arm64"]["archive"]["sha256"] = amd64
+        self.assertTrue(docker_consistency_issues(dockerfile, swapped))
+        for bad_sha in ("a" * 63, "a" * 65, "g" * 64, ""):
+            bad = json.loads(json.dumps(manifest))
+            bad["platforms"]["linux-amd64"]["archive"]["sha256"] = bad_sha
+            self.assertTrue(docker_consistency_issues(dockerfile, bad))
+        comment_only = dockerfile.replace(
+            "expected_sha=163a972a27fd8d268f6ffbaceca82fd3be0bcb47b1150fbdd0377867862384b3",
+            "expected_sha=0" * 0 + "expected_sha=0000000000000000000000000000000000000000000000000000000000000000",
+        )
+        self.assertTrue(docker_consistency_issues(comment_only, manifest))
+        self.assertTrue(docker_consistency_issues(dockerfile + "\n# 163a972a27fd8d268f6ffbaceca82fd3be0bcb47b1150fbdd0377867862384b3", manifest) == [])
 
     def test_verified_tools_stage_only_with_matching_sha(self) -> None:
         manifest = self.manifest(True)

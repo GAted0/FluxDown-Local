@@ -9,7 +9,6 @@ never used unless the workflow is explicitly changed and the gap is recorded.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -146,7 +145,7 @@ def main() -> int:
     common.run(["docker", "save", "--output", str(image_tar), image_ref])
     if not image_tar.is_file() or image_tar.stat().st_size == 0:
         fail("docker save produced an empty image.tar")
-    image_tar_sha256 = hashlib.sha256(image_tar.read_bytes()).hexdigest()
+    image_tar_sha256 = media_tools.file_sha256(image_tar)
 
     compose = "\n".join(
         [
