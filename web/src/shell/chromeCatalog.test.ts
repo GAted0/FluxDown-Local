@@ -34,21 +34,20 @@ describe('dynamic chrome catalog', () => {
 })
 
 describe('static chrome catalog', () => {
-  test('assistantPanel 默认落在状态栏右侧、紧挨 appVersion 之前，且没有旧 assistant 路由条目', () => {
+  test('assistantPanel 和旧 assistant 条目都不再出现在 chrome catalog', () => {
     const ids = CHROME_CATALOG.map((spec) => spec.id)
     expect(ids.includes('assistant')).toBe(false)
-    expect(ids.indexOf('assistantPanel')).toBe(ids.indexOf('appVersion') - 1)
-    const spec = CHROME_CATALOG.find((item) => item.id === 'assistantPanel')
-    expect(spec?.defaultZone).toBe('statusTrailing')
-    expect(spec?.families).toEqual(['rail', 'title', 'status'])
-    expect(spec?.fixed).toBeUndefined()
-    const layout = normalizeLayout(null, CHROME_CATALOG)
-    expect(layout.statusTrailing.slice(-2)).toEqual(['assistantPanel', 'appVersion'])
+    expect(ids.includes('assistantPanel')).toBe(false)
   })
 
-  test('旧布局里存的 assistant 被丢弃，assistantPanel 落到默认位置', () => {
-    const layout = normalizeLayout({ railTop: ['downloads', 'assistant', 'rss'] }, CHROME_CATALOG)
+  test('旧布局里的 assistant 和 assistantPanel 被丢弃，其他顺序保留且不生成空入口', () => {
+    const layout = normalizeLayout(
+      { railTop: ['downloads', 'assistant', 'assistantPanel', 'rss'], statusTrailing: ['downloadLimit', 'assistantPanel', 'appVersion'] },
+      CHROME_CATALOG,
+    )
     expect(layout.railTop.includes('assistant')).toBe(false)
-    expect(layout.statusTrailing.includes('assistantPanel')).toBe(true)
+    expect(layout.railTop.includes('assistantPanel')).toBe(false)
+    expect(layout.railTop).toEqual(['downloads', 'rss', 'webhooks'])
+    expect(layout.statusTrailing).toEqual(['downloadLimit', 'uploadLimit', 'proxy', 'diskFree', 'appVersion'])
   })
 })
