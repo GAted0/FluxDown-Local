@@ -1055,14 +1055,14 @@ mod install {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    use super::trusted_linux_tool;
     use super::{
         BundledToolTrust, CONFIG_FFMPEG_PATH, ComponentSource, ffmpeg_binary_name, ffmpeg_status,
         ffprobe_binary_name, ffprobe_sibling, managed_ffmpeg_path, resolve_ffmpeg,
         resolve_ffmpeg_source, resolve_ffprobe, trusted_bundled_binary, trusted_manual_path,
         verified_bundled_binary,
     };
-    #[cfg(target_os = "linux")]
-    use super::trusted_linux_tool;
     use std::path::Path;
 
     fn sha256_hex(bytes: &[u8]) -> String {
@@ -1190,10 +1190,7 @@ mod tests {
         let sha = sha256_hex(content);
         let good: &'static str = Box::leak(sha.clone().into_boxed_str());
         let path = binary.to_string_lossy();
-        assert_eq!(
-            trusted_linux_tool(&path, Some(good)),
-            Some(binary.clone())
-        );
+        assert_eq!(trusted_linux_tool(&path, Some(good)), Some(binary.clone()));
         let wrong: &'static str = Box::leak("0".repeat(64).into_boxed_str());
         assert!(trusted_linux_tool(&path, Some(wrong)).is_none());
         assert!(trusted_linux_tool("ffmpeg", Some(Box::leak(sha.into_boxed_str()))).is_none());

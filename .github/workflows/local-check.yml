@@ -49,6 +49,9 @@ jobs:
       - name: Media tool manifest self-test
         shell: bash
         run: python3 scripts/local/media_tools.py --self-test
+      - name: Final acceptance self-test
+        shell: bash
+        run: python3 scripts/local/verify_acceptance.py --self-test
       - name: P04 contract fixtures and static checks
         shell: bash
         run: |

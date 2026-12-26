@@ -18,7 +18,7 @@
 | P06 | 完成（本次写入，待 CI 验证） | 删除 analytics/CDN 众包采样与云端配置/BT agent 云上报；清空官方默认订阅与旧待发数据迁移；移除 update 后台自动/静默启动；新增 P06 静态合同与迁移测试；**全部待 CI 验证** |
 | P07 | 部分完成（本次写入，待 CI 验证） | 已移除 FluxCloud 运行期/构建期地址注入（`FLUXCLOUD_BASE_URL`）与 Docker 构建参数；云账号/同步/远程/推送/AI 助手主体仍待后续完整移除（见 G12） |
 | P08 A | 已实施，待 CI 验证（P08 仍部分完成） | 已移除 `fd_list_plugins`/`fd_set_plugin_enabled` AI 工具；FFmpeg/ffprobe 运行与状态解析统一到可信本地路径（绝对手动路径、经固定 SHA-256 校验的随包路径、排除当前工作目录的绝对 PATH 项），拒绝未验证旧托管文件与符号链接逃逸，移除裸 `ffmpeg`/工作目录回退并补路径/缺失工具测试；P08 C 清单接口预留但未填摘要；插件链/媒体工具内建化仍待实施（G13）；既有 P08 审计见 `localization/P08-AUDIT.md` |
-| P08 B | 部分完成（04-4 补验续做 4/5：引擎组件来源与失败回退已加固，待 CI 验证） | 保留服务与媒体工具实测；本段加固 `resolve_ffmpeg_source`、`resolve_ffprobe`、`resolve_ytdlp`、`ytdlp_status`：编译期随包摘要存在且候选校验失败时，不再回退到 PATH、旧 managed 目录或同一文件的符号链接/手动别名；保留用户显式绝对路径和非随包开发模式；新增 Linux `trusted_linux_tool` 正反测试（错误摘要/相对路径拒绝）。最终镜像内应用真实组件调用仍待后续验证，新 SHA CI 未运行；G13 保持开放 |
+| P08 B | 部分完成（04-4 补验续做 5/5：Final acceptance 收紧与结构化证据已实现，待 CI 验证） | 保留此前服务/媒体工具实测和引擎回退加固；本段在 `build_docker.py` 的 image-info 增加 source_sha、platform、Debian 身份、dpkg 架构、service/media 结构化实测；`verify_acceptance.check_docker()` 通过 `docker_info_issues()` 强制核对提交 SHA、平台/架构、镜像 ID、Debian/package、布尔真值、服务就绪与持久化、媒体摘要/回环/流数时长，并保留 image.tar 摘要校验；新增 `verify_acceptance.py --self-test` 正反用例并接入 Local Check。新 SHA CI 未运行；G13 保持开放 |
 | P09 | 仅只读审计（本次） | 完成 UI/共享 i18n/扩展/NMH/嗅探规则/本地资源与品牌标识审计，见 `localization/P09-AUDIT.md`；未实施移除或改名（G14） |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |

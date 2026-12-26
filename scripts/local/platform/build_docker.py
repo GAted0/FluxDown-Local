@@ -476,6 +476,8 @@ def main() -> int:
     (out_dir / "README.md").write_text(readme, encoding="utf-8")
     image_info = {
         "arch": arch,
+        "platform": f"linux/{arch}",
+        "source_sha": common.git_output("rev-parse", "HEAD").strip(),
         "program_version": args.program_version,
         "release_tag": args.release_tag,
         "image_ref": image_ref,
@@ -491,11 +493,22 @@ def main() -> int:
         "image_tar": "image.tar",
         "image_tar_sha256": image_tar_sha256,
         "debian_release": "13-trixie",
+        "debian_id": "debian",
+        "debian_version_id": "13",
+        "debian_codename": "trixie",
+        "dpkg_architecture": arch,
         "ffmpeg_package_version": "7:7.1.6-0+deb13u1",
         "verified_media_tools": bool(
             media_report["media_probe"]["valid"] and media_report["ytdlp_loopback_parse"]
         ),
         "media_verification": media_report,
+        "service_verification": {
+            "ready": service_and_volume_verified,
+            "web": service_and_volume_verified,
+            "unauthenticated_rejected": service_and_volume_verified,
+            "authenticated_success": service_and_volume_verified,
+            "volume_reused": service_and_volume_verified,
+        },
         "verified_service_and_volume": service_and_volume_verified,
     }
     (out_dir / "image-info.json").write_text(

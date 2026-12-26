@@ -14,8 +14,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import struct
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -288,9 +290,73 @@ def check_extension(out: Path, program_version: str, mode: str, upstream: dict, 
         report.ok("extension chrome/firefox packages accepted (numeric manifest, checksums, reports)")
 
 
+def expected_source_sha(explicit: str | None = None) -> str:
+    value = (explicit or os.environ.get("GITHUB_SHA", "")).strip()
+    if not value:
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, check=False,
+        )
+        value = result.stdout.strip() if result.returncode == 0 else ""
+    return value
+
+
+def docker_info_issues(info: object, arch: str, mode: str, expected_sha: str) -> list[str]:
+    if not isinstance(info, dict):
+        return [f"docker/{arch}: image-info.json is not an object"]
+    issues: list[str] = []
+    expected_ref = f"fluxdown-server:{info.get('program_version', '')}"
+    if info.get("arch") != arch or info.get("architecture") != arch:
+        issues.append(f"docker/{arch}: architecture mismatch")
+    if info.get("platform") != f"linux/{arch}":
+        issues.append(f"docker/{arch}: platform mismatch")
+    if info.get("os") != "linux":
+        issues.append(f"docker/{arch}: os mismatch")
+    if expected_sha and info.get("source_sha") != expected_sha:
+        issues.append(f"docker/{arch}: source_sha mismatch")
+    if mode == "full" and not re.fullmatch(r"[0-9a-f]{40}", str(info.get("source_sha", ""))):
+        issues.append(f"docker/{arch}: source_sha invalid")
+    if info.get("debian_id") != "debian" or info.get("debian_version_id") != "13" or info.get("debian_codename") != "trixie":
+        issues.append(f"docker/{arch}: Debian 13 identity mismatch")
+    if info.get("dpkg_architecture") != arch:
+        issues.append(f"docker/{arch}: dpkg architecture mismatch")
+    if info.get("ffmpeg_package_version") != "7:7.1.6-0+deb13u1":
+        issues.append(f"docker/{arch}: ffmpeg package version mismatch")
+    if not isinstance(info.get("image_id"), str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", info["image_id"]):
+        issues.append(f"docker/{arch}: image_id invalid")
+    for flag in ("loaded", "saved", "verified_agent_and_daemon"):
+        if info.get(flag) is not True:
+            issues.append(f"docker/{arch}: {flag} must be boolean true")
+    if info.get("pushed") is not False:
+        issues.append(f"docker/{arch}: pushed must be false")
+    if info.get("image_ref") != expected_ref:
+        issues.append(f"docker/{arch}: image_ref mismatch")
+    if mode == "full":
+        for flag in ("verified_service_and_volume", "verified_media_tools"):
+            if info.get(flag) is not True:
+                issues.append(f"docker/{arch}: {flag} must be boolean true")
+        service = info.get("service_verification")
+        if not isinstance(service, dict) or not all(service.get(key) is True for key in (
+            "ready", "web", "unauthenticated_rejected", "authenticated_success", "volume_reused"
+        )):
+            issues.append(f"docker/{arch}: service_verification incomplete")
+        media = info.get("media_verification")
+        if not isinstance(media, dict):
+            issues.append(f"docker/{arch}: media_verification missing")
+        else:
+            if not isinstance(media.get("tools"), dict) or set(media["tools"]) != {"ffmpeg", "ffprobe", "yt-dlp"}:
+                issues.append(f"docker/{arch}: media tools missing")
+            if not isinstance(media.get("media_probe"), dict) or media["media_probe"].get("valid") is not True:
+                issues.append(f"docker/{arch}: media probe not valid")
+            if media.get("ytdlp_loopback_parse") is not True:
+                issues.append(f"docker/{arch}: yt-dlp loopback parse missing")
+    return issues
+
+
 def check_docker(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
     before = report.failed
     image_ref = f"fluxdown-server:{program_version}"
+    source_sha = expected_source_sha()
     tars: dict[str, str] = {}
     for arch in ["amd64", "arm64"]:
         directory = out / "docker" / arch
@@ -342,6 +408,8 @@ def check_docker(out: Path, program_version: str, mode: str, upstream: dict, rep
                 report.bad(f"docker/{arch}: pushed must be false")
             if info.get("emulated") is True:
                 check_report(directory / "BUILD-REPORT.md", report, ["模拟"], f"docker/{arch}/BUILD-REPORT.md")
+            for issue in docker_info_issues(info, arch, mode, source_sha):
+                report.bad(issue)
         compose_path = directory / "compose.yaml"
         if compose_path.is_file():
             compose = compose_path.read_text(encoding="utf-8")
@@ -416,13 +484,80 @@ def check_source(out: Path, program_version: str, mode: str, upstream: dict, rep
         report.ok("source bundle accepted (tracked HEAD, required inputs, checksums)")
 
 
+def self_test() -> int:
+    def good(arch: str) -> dict:
+        info = {
+            "arch": arch,
+            "architecture": arch,
+            "platform": f"linux/{arch}",
+            "os": "linux",
+            "source_sha": "a" * 40,
+            "program_version": "0.6.14-local",
+            "image_ref": "fluxdown-server:0.6.14-local",
+            "image_id": "sha256:" + "b" * 64,
+            "loaded": True,
+            "saved": True,
+            "verified_agent_and_daemon": True,
+            "verified_service_and_volume": True,
+            "verified_media_tools": True,
+            "debian_id": "debian",
+            "debian_version_id": "13",
+            "debian_codename": "trixie",
+            "dpkg_architecture": arch,
+            "ffmpeg_package_version": "7:7.1.6-0+deb13u1",
+            "service_verification": {
+                "ready": True,
+                "web": True,
+                "unauthenticated_rejected": True,
+                "authenticated_success": True,
+                "volume_reused": True,
+            },
+            "media_verification": {
+                "tools": {"ffmpeg": {}, "ffprobe": {}, "yt-dlp": {}},
+                "media_probe": {"valid": True},
+                "ytdlp_loopback_parse": True,
+            },
+        }
+        return info
+
+    assert docker_info_issues(good("amd64"), "amd64", "full", "a" * 40) == []
+    cases = []
+    missing = good("amd64")
+    del missing["source_sha"]
+    cases.append(missing)
+    string_true = good("amd64")
+    string_true["verified_media_tools"] = "true"
+    cases.append(string_true)
+    swapped = good("arm64")
+    swapped["dpkg_architecture"] = "amd64"
+    cases.append(swapped)
+    wrong_sha = good("amd64")
+    wrong_sha["source_sha"] = "c" * 40
+    cases.append(wrong_sha)
+    failed_service = good("amd64")
+    failed_service["service_verification"]["ready"] = False
+    cases.append(failed_service)
+    missing_track = good("amd64")
+    missing_track["media_verification"]["media_probe"]["valid"] = False
+    cases.append(missing_track)
+    for item in cases:
+        assert docker_info_issues(item, "amd64", "full", "a" * 40), item
+    print("verify_acceptance self-test passed")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["full", "baseline"], required=True)
-    parser.add_argument("--program-version", required=True)
-    parser.add_argument("--release-tag", required=True)
-    parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--mode", choices=["full", "baseline"])
+    parser.add_argument("--program-version")
+    parser.add_argument("--release-tag")
+    parser.add_argument("--out-dir")
+    parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    if not all((args.mode, args.program_version, args.release_tag, args.out_dir)):
+        parser.error("mode, program-version, release-tag and out-dir are required")
     if not VER_RE.match(args.program_version) or not VER_RE.match(args.release_tag):
         print("ERROR: invalid version/tag", file=sys.stderr)
         return 1
