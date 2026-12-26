@@ -4956,7 +4956,7 @@ mod tests {
         for (index, method_name) in fluxdown_protocol::method::ALL_METHODS
             .iter()
             .copied()
-            .filter(|name| name.starts_with("agent."))
+            .filter(|name| name.starts_with("agent.") && !name.starts_with("agent.assistant."))
             .enumerate()
         {
             // 版本检查会真的访问官方站点；用非法渠道让它在触网前返回 InvalidArgument。
@@ -4986,6 +4986,29 @@ mod tests {
             {
                 panic!("{method_name} fell through agent dispatch");
             }
+        }
+        for method_name in fluxdown_protocol::method::ALL_METHODS
+            .iter()
+            .copied()
+            .filter(|name| name.starts_with("agent.assistant."))
+        {
+            let response = service
+                .call_with(
+                    &super::SessionContext::local(!service.server_mode),
+                    RpcRequest::new(
+                        RequestId::Integer(0),
+                        method_name,
+                        Some(serde_json::json!({})),
+                    ),
+                )
+                .await;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method_name} must not dispatch after assistant removal");
+            };
+            assert_eq!(
+                failure.error.data.as_ref().map(|data| data.code),
+                Some(ApplicationErrorCode::Unsupported)
+            );
         }
         harness.finish().await;
         shutdown.cancel();
