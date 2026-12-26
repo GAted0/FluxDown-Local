@@ -137,7 +137,7 @@ def main() -> int:
             "ffprobe -v error -show_streams -show_format -of json \"$d/m.mp4\" > \"$d/p.json\"; "
             "test \"$(grep -c '\"codec_type\": \"video\"' \"$d/p.json\")\" -eq 1; "
             "test \"$(grep -c '\"codec_type\": \"audio\"' \"$d/p.json\")\" -eq 1; "
-            "ffprobe -v error -show_entries format=duration -of csv=p=0 \"$d/m.mp4\" | awk 'BEGIN{exit !($1+0>0)}'",
+            "ffprobe -v error -show_entries format=duration -of csv=p=0 \"$d/m.mp4\" | grep -Eq '^[0-9]*[1-9]'",
             arch,
         ]
     )
