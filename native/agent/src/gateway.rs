@@ -786,10 +786,6 @@ impl GatewayService {
                 self.capture_create_group(params_or_empty(request.params))
                     .await
             }
-            method::AGENT_PLUGIN_INSTALL_FILE => {
-                self.plugin_install_file(params_or_empty(request.params))
-                    .await
-            }
             method::AGENT_PLATFORM_OPEN_TASK => {
                 self.platform_task(params_or_empty(request.params), false)
                     .await
@@ -1611,22 +1607,6 @@ impl GatewayService {
             start_paused: params.start_paused.unwrap_or(false),
         };
         capture_value(self.capture.create_torrent(request, blob_id, options).await)
-    }
-
-    /// 读取本机插件包，上传 daemon blob 后转 `daemon.plugin.install`。
-    async fn plugin_install_file(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let path = PathBuf::from(required_string(&params, "path")?);
-        let bytes = read_upload_file(&path).await?;
-        let blob_id = blob_value(self.blobs.upload(BlobKind::Plugin, bytes).await)?;
-        self.daemon
-            .call::<serde_json::Value, serde_json::Value>(
-                method::DAEMON_PLUGIN_INSTALL,
-                Some(serde_json::json!({ "blobId": blob_id })),
-            )
-            .await
     }
 
     async fn update_check(
@@ -4889,7 +4869,6 @@ mod tests {
     async fn file_backed_methods_reject_missing_or_non_regular_paths() {
         let harness = TestGateway::new("file_paths").await;
         for method_name in [
-            fluxdown_protocol::method::AGENT_PLUGIN_INSTALL_FILE,
             fluxdown_protocol::method::AGENT_CAPTURE_SUBMIT_TORRENT_FILE,
         ] {
             for path in [
@@ -4937,6 +4916,7 @@ mod tests {
 
         let removed_assistant_or_plugin_route = |name: &str| {
             name.starts_with("agent.assistant.")
+                || name.starts_with("agent.plugin.")
                 || name.starts_with("agent.pluginFavorite.")
                 || name.starts_with("agent.privatePlugin.")
         };
