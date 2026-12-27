@@ -718,10 +718,3 @@ export interface CaptureResolveParams {
 
 /** 拒绝时 `{ accepted: false }`；接受时为 `daemon.task.create` 的 `{ taskId }`。 */
 export type CaptureResolveResult = { accepted: false } | { taskId: string };
-
-// ── agent.update ──
-
-export interface UpdateCheckParams {
-  /** `stable` | `frontier`；省略取偏好 `general.update_channel`。 */
-  channel?: 'stable' | 'frontier' | null;
-}

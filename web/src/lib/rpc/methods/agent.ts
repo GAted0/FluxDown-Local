@@ -116,8 +116,6 @@ import type {
   SyncScopeDto,
   SyncStatusDto,
   TtlResult,
-  UpdateCheckParams,
-  UpdateStatusDto,
   VerifyCodeParams,
 } from '../protocol';
 
@@ -340,13 +338,6 @@ const diagnostics = {
   logPaths: () => call<LogPathsDto>(METHOD.AGENT_DIAGNOSTICS_LOG_PATHS),
 };
 
-const update = {
-  check: (params?: UpdateCheckParams) => call<UpdateStatusDto>(METHOD.AGENT_UPDATE_CHECK, params),
-  download: () => call<UpdateStatusDto>(METHOD.AGENT_UPDATE_DOWNLOAD),
-  install: () => call<UpdateStatusDto>(METHOD.AGENT_UPDATE_INSTALL),
-  cancel: () => call<UpdateStatusDto>(METHOD.AGENT_UPDATE_CANCEL),
-};
-
 const power = {
   /** One-shot completion or low-speed power action; lowSpeed requires download work and allows 30 seconds to cancel. */
   arm: (params: PowerArmParams) => call<PowerArmResult>(METHOD.AGENT_POWER_ARM, params),
@@ -410,7 +401,6 @@ export const agent = {
   privatePlugin,
   capture,
   diagnostics,
-  update,
   power,
   cloudNotify,
   platform,

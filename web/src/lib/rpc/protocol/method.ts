@@ -329,10 +329,6 @@ export const METHOD = {
   AGENT_DIAGNOSTICS_REPAIR: 'agent.diagnostics.repair',
   AGENT_DIAGNOSTICS_LOG_PATHS: 'agent.diagnostics.logPaths',
   AGENT_DIAGNOSTICS_EXPORT_LOGS: 'agent.diagnostics.exportLogs',
-  AGENT_UPDATE_CHECK: 'agent.update.check',
-  AGENT_UPDATE_DOWNLOAD: 'agent.update.download',
-  AGENT_UPDATE_INSTALL: 'agent.update.install',
-  AGENT_UPDATE_CANCEL: 'agent.update.cancel',
   /** 定时关机 / 睡眠 `{delaySecs, action}` → `{armed}`；没有任务时立即倒计时，`delaySecs = 0` 仅有任务时受理。 */
   AGENT_POWER_ARM: 'agent.power.arm',
   AGENT_POWER_DISARM: 'agent.power.disarm',

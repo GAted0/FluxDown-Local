@@ -26,7 +26,7 @@ import { setChromeEditing, useChromeEdit } from './chromeStore'
 import { ChromeZoneView } from './ChromeZone'
 import { ConnectionBanner, ConnectionDot } from './ConnectionStatus'
 import { TitleBar, TitleBarSlotProvider } from './TitleBar'
-import { UpdateBanner, UpdateRestartOverlay } from './UpdateStatus'
+import { UpdateRestartOverlay } from './UpdateStatus'
 
 const TITLE_ZONE = 'flex shrink-0 items-center gap-1'
 
@@ -95,7 +95,6 @@ export function AppShell() {
           {mobile ? titleBar : <ChromeMenuArea>{titleBar}</ChromeMenuArea>}
           {mobile ? null : <ChromeEditBanner />}
           <ConnectionBanner />
-          {mobile ? <UpdateBanner /> : null}
           <div className="flex min-h-0 flex-1">
             {mobile ? null : <ActivityRail />}
             <div className="flex min-w-0 flex-1 flex-col">

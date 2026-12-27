@@ -1,7 +1,7 @@
-//! 关于：版本、软件更新、日志导出、浏览器扩展一键安装与捐赠链接。
+//! 关于：版本、日志导出、浏览器扩展一键安装与捐赠链接（官方软件更新入口已移除）。
 
 use fluxdown_protocol::browser_extension::{BrowserExtensionEntryDto, BrowserKind};
-use fluxdown_protocol::{ReleaseNoteDto, UpdateInstallKind, UpdatePhase, method};
+use fluxdown_protocol::{ReleaseNoteDto, method};
 use fluxdown_ui_components::{
     ButtonVariant, FluxIcon, button, icon_button, loading_button, tooltip_view,
 };
@@ -18,7 +18,6 @@ use std::sync::{Arc, LazyLock};
 use super::SectionContext;
 use crate::store::{BROWSER_EXTENSION_INSTALL, BROWSER_EXTENSION_LOAD};
 use crate::ui::{Control, SettingsPage, SettingsRow, SettingsSection, body_text, meta_text};
-use crate::update_view;
 
 pub(crate) const APP_VERSION: &str = fluxdown_protocol::APP_VERSION;
 const WEBSITE: &str = "https://fluxdown.com";
@@ -90,7 +89,6 @@ pub(crate) fn page(ctx: &SectionContext, cx: &mut App) -> SettingsPage {
     .sections(
         [
             Some(version_section(ctx)),
-            Some(update_section(ctx, cx)),
             Some(logs_section(ctx, cx)),
             Some(browser_extension_section(ctx, cx)),
             Some(links_section(ctx)),
@@ -143,163 +141,6 @@ fn version_section(ctx: &SectionContext) -> SettingsSection {
             None,
             Control::custom(move |_, _, _, cx: &mut App| body_text(cx).child(protocol.clone())),
         ))
-}
-
-fn update_section(ctx: &SectionContext, cx: &App) -> SettingsSection {
-    let channels = vec![
-        (SharedString::from("stable"), ctx.t("updateChannelStable")),
-        (
-            SharedString::from("frontier"),
-            ctx.t("updateChannelFrontier"),
-        ),
-    ];
-    let store = ctx.store.read(cx);
-    let silent_supported = matches!(
-        store.update_status().install_kind,
-        UpdateInstallKind::WindowsSetup
-            | UpdateInstallKind::WindowsPortable
-            | UpdateInstallKind::MacosApp
-            | UpdateInstallKind::LinuxAppImage
-            | UpdateInstallKind::LinuxPortable
-    );
-    let auto_check = store.pref_bool("general.auto_check_update", true);
-    let mut section = SettingsSection::new()
-        .title(ctx.t("softwareUpdate"))
-        .row(ctx.item(
-            "updateChannel",
-            Some("updateChannelDesc"),
-            ctx.pref_dropdown("general.update_channel", "stable", channels),
-        ))
-        .row(ctx.item(
-            "autoCheckUpdate",
-            Some("autoCheckUpdateBackgroundDesc"),
-            ctx.pref_switch("general.auto_check_update", true),
-        ));
-    if silent_supported {
-        section = section.row(
-            ctx.item(
-                "silentAutoUpdate",
-                Some("silentAutoUpdateDesc"),
-                ctx.pref_switch("general.silent_auto_update", false),
-            )
-            .disabled(!auto_check),
-        );
-    }
-    section.row(ctx.item(
-        "checkUpdate",
-        Some("checkUpdateDesc"),
-        check_update_control(ctx),
-    ))
-}
-
-fn check_update_control(ctx: &SectionContext) -> Control {
-    let store = ctx.store();
-    let translator = ctx.translator.clone();
-    let open_update_prompt = ctx.open_update_prompt.clone();
-    Control::custom(move |disabled, _key, _window, cx: &mut App| {
-        let tokens = active_theme(cx).tokens();
-        let (status, busy_checking, installing, cancelling) = {
-            let store = store.read(cx);
-            (
-                store.update_status().clone(),
-                store.is_busy("update"),
-                store.is_busy("updateInstall"),
-                store.is_busy("updateCancel"),
-            )
-        };
-        // 后台自动检查也让按钮转圈；「检查中」状态行由按钮 loading 承担，不再单独显示。
-        let checking = busy_checking || status.phase == UpdatePhase::Checking;
-        let lines: Vec<SharedString> = [
-            update_view::status_line(&status).filter(|_| status.phase != UpdatePhase::Checking),
-            update_view::manual_line(&status),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|line| SharedString::from(line.text(&translator)))
-        .collect();
-        let manual_url = update_view::manual_url(&status).map(str::to_owned);
-        let mut buttons = h_flex().gap(tokens.spacing.sm).items_center();
-        // 更新日志在独立的更新窗口里滚动阅读，关于页只放入口，不在这里展开长列表。
-        if let Some(open) = open_update_prompt
-            .clone()
-            .filter(|_| !status.notes.is_empty())
-        {
-            buttons = buttons.child(
-                button(
-                    "about-release-notes",
-                    SharedString::from(translator.text("viewReleaseNotes").to_owned()),
-                    ButtonVariant::Ghost,
-                    cx,
-                )
-                .on_click(move |_, _, cx| open(cx)),
-            );
-        }
-        if update_view::can_cancel(&status) {
-            let cancel_store = store.clone();
-            buttons = buttons.child(
-                loading_button(
-                    "about-update-cancel",
-                    SharedString::from(translator.text("cancel").to_owned()),
-                    ButtonVariant::Secondary,
-                    cancelling,
-                    cx,
-                )
-                .disabled(disabled || cancelling)
-                .on_click(move |_, _, cx| {
-                    cancel_store.update(cx, |store, cx| store.cancel_update(cx));
-                }),
-            );
-        }
-        if update_view::can_install(&status) {
-            let install_store = store.clone();
-            buttons = buttons.child(
-                loading_button(
-                    "about-update-install",
-                    SharedString::from(translator.text("updateRestartNow").to_owned()),
-                    ButtonVariant::Primary,
-                    installing,
-                    cx,
-                )
-                .disabled(disabled || installing)
-                .on_click(move |_, _, cx| {
-                    install_store.update(cx, |store, cx| store.install_update(cx));
-                }),
-            );
-        }
-        if let Some(url) = manual_url {
-            buttons = buttons.child(
-                button(
-                    "about-update-open-site",
-                    SharedString::from(translator.text("updateFailedOpenSite").to_owned()),
-                    ButtonVariant::Primary,
-                    cx,
-                )
-                .on_click(move |_, _, cx| cx.open_url(&url)),
-            );
-        }
-        let check_store = store.clone();
-        buttons = buttons.child(
-            loading_button(
-                "about-check-update",
-                SharedString::from(translator.text("checkUpdate").to_owned()),
-                ButtonVariant::Secondary,
-                checking,
-                cx,
-            )
-            .disabled(disabled || checking)
-            .on_click(move |_, _, cx| {
-                check_store.update(cx, |store, cx| {
-                    let channel = store.pref_str("general.update_channel", "stable");
-                    store.check_update(Some(channel), cx);
-                });
-            }),
-        );
-        v_flex()
-            .gap(tokens.spacing.xs)
-            .items_end()
-            .children(lines.into_iter().map(|line| meta_text(cx).child(line)))
-            .child(buttons)
-    })
 }
 
 /// 更新说明列表（最多 10 个版本，按界面语言取对应段落）；由独立的更新窗口展示。
