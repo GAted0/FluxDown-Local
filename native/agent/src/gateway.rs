@@ -5026,11 +5026,7 @@ mod tests {
         .await;
         assert!(matches!(before, RpcResponse::Success(_)), "{before:?}");
         for (id, method, params) in [
-            (
-                3,
-                "agent.assistant.get",
-                serde_json::json!({}),
-            ),
+            (3, "agent.assistant.get", serde_json::json!({})),
             (
                 4,
                 "agent.assistant.ask",

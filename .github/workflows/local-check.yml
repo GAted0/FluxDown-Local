@@ -139,8 +139,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo nextest list --locked -p fluxdown_agent --lib \
-            | grep -F "gateway::tests::removed_assistant_rpcs_over_authenticated_rpc_reject_without_tasks"
           cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib \
             -E 'test(removed_assistant_rpcs_over_authenticated_rpc_reject_without_tasks)'
 
