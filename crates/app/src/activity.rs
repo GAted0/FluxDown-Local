@@ -38,7 +38,7 @@ pub(crate) enum ActivityEntry {
 }
 
 impl ActivityEntry {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Downloads,
         Self::Rss,
         Self::Offline,

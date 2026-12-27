@@ -204,9 +204,21 @@ mod tests {
     fn legacy_assistant_entries_are_dropped_without_losing_other_chrome_items() {
         let items = catalog();
         let ids: Vec<String> = items.iter().map(|item| item.id.to_string()).collect();
-        assert!(!ids.iter().any(|id| id == "assistant" || id == "assistantPanel"));
-        for kept in ["downloads", "rss", "settings", "appVersion", "downloadLimit"] {
-            assert!(ids.iter().any(|id| id == kept), "missing chrome item: {kept}");
+        assert!(
+            !ids.iter()
+                .any(|id| id == "assistant" || id == "assistantPanel")
+        );
+        for kept in [
+            "downloads",
+            "rss",
+            "settings",
+            "appVersion",
+            "downloadLimit",
+        ] {
+            assert!(
+                ids.iter().any(|id| id == kept),
+                "missing chrome item: {kept}"
+            );
         }
         let stored = json!({
             "railTop": ["rss", "assistantPanel", "assistant", "downloads"],
@@ -218,13 +230,18 @@ mod tests {
         assert_eq!(layout.zone_of("assistant"), None);
         assert_eq!(layout.zone_of("downloads"), Some(ChromeZone::RailTop));
         assert_eq!(layout.zone_of("settings"), Some(ChromeZone::RailBottom));
-        assert_eq!(layout.zone_of("appVersion"), Some(ChromeZone::StatusTrailing));
+        assert_eq!(
+            layout.zone_of("appVersion"),
+            Some(ChromeZone::StatusTrailing)
+        );
         let rail: Vec<&str> = layout
             .items(ChromeZone::RailTop)
             .iter()
             .map(|id| id.as_ref())
             .collect();
-        assert!(rail.iter().position(|id| *id == "rss") < rail.iter().position(|id| *id == "downloads"));
+        assert!(
+            rail.iter().position(|id| *id == "rss") < rail.iter().position(|id| *id == "downloads")
+        );
         assert!(layout.is_hidden("diskFree"));
         assert!(!layout.is_hidden("assistantPanel"));
     }
