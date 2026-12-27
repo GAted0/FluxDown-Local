@@ -83,28 +83,6 @@ impl fluxdown_ui_plugin_ui::PluginUiPort for AgentPluginUiPort {
     }
 }
 
-/// AI 助手页的 `agent.assistant.*` 调用：全部走统一的 agent 客户端。
-pub struct AgentAssistantPort {
-    client: Arc<AgentClient>,
-}
-
-impl AgentAssistantPort {
-    pub fn new(client: Arc<AgentClient>) -> Self {
-        Self { client }
-    }
-
-    /// 只关心成败的调用：结果是 `{ "ok": true }`，内容不读。
-    fn call_ok<P>(&self, method: &str, params: P) -> fluxdown_ui_assistant::PortFuture<()>
-    where
-        P: serde::Serialize + Send + 'static,
-    {
-        let future = self
-            .client
-            .call::<P, serde_json::Value>(method, Some(params));
-        Box::pin(async move { future.await.map(|_| ()) })
-    }
-}
-
 /// 离线下载页的 `agent.offline.*` 调用：全部走统一的 agent 客户端。
 pub struct AgentOfflinePort {
     client: Arc<AgentClient>,
