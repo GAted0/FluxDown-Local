@@ -354,16 +354,8 @@ impl Engine {
         if let Err(error) = db.gc_empty_groups().await {
             logger::report_warning("engine", "garbage collect empty groups", &error);
         }
-        // 插件系统构造所需值需在 config 被 move 进 DownloadManagerConfig 前克隆。
         let activity_journal = task_activity::JournalSink::start(db.clone(), sink);
         let sink: Arc<dyn EventSink> = activity_journal.clone();
-        #[cfg(feature = "plugins")]
-        let plugin_ctx = (
-            config.proxy_config.clone(),
-            sink.clone(),
-            config.max_concurrent,
-            data_dir.clone(),
-        );
         let mut manager = DownloadManager::new(
             db.clone(),
             DownloadManagerConfig {
@@ -395,57 +387,6 @@ impl Engine {
                 Ok(rules) => manager.set_site_user_agent_rules(rules),
                 Err(error) => tracing::warn!(%error, "Ignoring invalid download User-Agent rules"),
             }
-        }
-        // 组装并注入插件管理器（feature 关时整块不编译，下载主链路零变化）。
-        #[cfg(feature = "plugins")]
-        {
-            let (proxy_cfg, plugin_sink, max_conc, data_dir_p) = plugin_ctx;
-            let retry_tx = manager.plugin_retry_sender();
-            let runtime: Arc<dyn plugin::ScriptRuntime> = Arc::new(
-                plugin::quickjs::QuickJsScriptRuntime::new(max_conc)
-                    .map_err(|e| EngineError::Plugin(e.to_string()))?,
-            );
-            let audit = plugin::audit::AuditLog::new(db.clone(), &runtime.spawn_handle());
-            let engine_bridge = Arc::new(
-                plugin::bridge::EngineBridge::new(
-                    db.clone(),
-                    &proxy_cfg,
-                    retry_tx,
-                    data_dir_p.clone(),
-                )
-                .map_err(|e| EngineError::Plugin(e.to_string()))?,
-            );
-            let bridge: Arc<dyn plugin::PluginBridge> = Arc::new(
-                plugin::audit::AuditingBridge::new(engine_bridge.clone(), audit.clone()),
-            );
-            let app_version = db
-                .get_config("app_version")
-                .await
-                .ok()
-                .flatten()
-                .unwrap_or_default();
-            let plugins_root = data_dir_p.join("plugins");
-            tokio::fs::create_dir_all(&plugins_root)
-                .await
-                .map_err(|error| {
-                    EngineError::Plugin(format!(
-                        "create plugin directory {}: {error}",
-                        plugins_root.display()
-                    ))
-                })?;
-            let pm = Arc::new(plugin::PluginManager::with_audit(
-                runtime,
-                bridge,
-                db.clone(),
-                plugins_root,
-                app_version,
-                plugin_sink,
-                audit,
-            ));
-            pm.load_all().await;
-            pm.start_archive_rule_updates();
-            manager.rss.set_fallback_provider(pm.subscription_router());
-            manager.install_plugin_manager(pm, engine_bridge);
         }
         // 装载 RSS 订阅到内存镜像——放在引擎构造而非交给宿主，保证任何
         // 宿主（daemon / CLI --local）都不必记得这一步就能让轮询生效。
