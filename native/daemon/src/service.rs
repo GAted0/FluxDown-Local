@@ -1689,15 +1689,6 @@ impl DaemonService {
                 })
             }
             #[cfg(feature = "plugins")]
-            method::DAEMON_PLUGIN_UNINSTALL => {
-                let params = parse_params::<PluginIdentityParams>(params)?;
-                self.plugin_manager()?
-                    .uninstall(&params.identity)
-                    .await
-                    .map_err(|error| invalid_argument("identity", &error.to_string()))?;
-                Ok(json!({ "ok": true }))
-            }
-            #[cfg(feature = "plugins")]
             method::DAEMON_PLUGIN_INSTALL_PRIVATE => {
                 let params = parse_params::<fluxdown_protocol::PluginInstallPrivateParams>(params)?;
                 if params.entry.channel.as_deref() != Some("private") {
@@ -1811,7 +1802,6 @@ impl DaemonService {
             | method::DAEMON_PLUGIN_INSTALL
             | method::DAEMON_PLUGIN_INSTALL_DEV
             | method::DAEMON_PLUGIN_RELOAD_DEV
-            | method::DAEMON_PLUGIN_UNINSTALL
             | method::DAEMON_PLUGIN_ARCHIVE_RULES
             | method::DAEMON_PLUGIN_SITE_DEFAULTS
             | method::DAEMON_PLUGIN_SET_SITE_DEFAULT
