@@ -54,7 +54,7 @@ use fluxdown_protocol::{setting_spec, validate_value, value_to_daemon_config};
 use apply::apply_pull;
 use catalog::now_unix_ms;
 use catalog::{parse_items, push_item, to_sync_wire};
-use collections::{DaemonRpc, PrivateInstaller};
+use collections::DaemonRpc;
 use observe::{daemon_config_values, daemon_loaded, daemon_revision, observe_daemon_config};
 use seed::{
     absent_theme_tombstones, dirty_entries, mark_local_value, reconcile_collection_resync,
@@ -150,8 +150,6 @@ pub struct SyncService {
     resume: Notify,
     /// 集合对账调用 daemon 的入口(生产为 `daemon`,测试可换脚本化实现)。
     rpc: Arc<dyn DaemonRpc>,
-    /// FluxCloud 私有目录的安装入口(网关装配后才有;缺席时私有插件不自动安装)。
-    private: OnceLock<Arc<dyn PrivateInstaller>>,
     /// 本机通知(自动安装插件后提醒用户)。
     notifier: OnceLock<Arc<crate::notification::Notifier>>,
     /// 上一轮集合对账有成员应用失败 / 被推迟:到点重试。
@@ -178,7 +176,6 @@ impl SyncService {
             wake: Notify::new(),
             resume: Notify::new(),
             rpc,
-            private: OnceLock::new(),
             notifier: OnceLock::new(),
             reconcile_retry: AtomicBool::new(false),
         }
@@ -417,13 +414,6 @@ impl SyncService {
             {
                 return;
             }
-        }
-    }
-
-    /// 装配 FluxCloud 私有目录的安装入口(网关构造时调用一次);缺席时私有来源插件不自动安装。
-    pub fn attach_private_plugins(&self, service: crate::private_plugin::PrivatePluginService) {
-        if self.private.set(Arc::new(service)).is_err() {
-            tracing::debug!("private plugin installer was already attached to config sync");
         }
     }
 

@@ -10,7 +10,7 @@ use fluxdown_protocol::sync_collections::collection_scope_of;
 use super::catalog::now_unix_ms;
 use super::collections::{
     self, Collection, CollectionError, Ctx, Mode, Observation, Op, Outcome, PlanInput,
-    PrivateInstaller, ScopeSummary, finish_scope, plan_scope,
+    ScopeSummary, finish_scope, plan_scope,
 };
 use super::observe::{daemon_data_epoch, daemon_loaded};
 use super::{SyncError, SyncService};
@@ -65,10 +65,7 @@ impl SyncService {
             daemon: self.rpc.as_ref(),
             policy,
             url_safe,
-            private: self
-                .private
-                .get()
-                .map(|service| &**service as &dyn PrivateInstaller),
+            private: None,
         }
     }
 

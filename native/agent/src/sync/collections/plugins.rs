@@ -12,7 +12,7 @@ use fluxdown_protocol::method;
 use fluxdown_protocol::sync_collections::{PLUGIN_SETTINGS_SCOPE, PLUGINS_SCOPE};
 use fluxdown_protocol::{
     APP_VERSION, ApplicationErrorCode, ErrorReason, MarketEntryDto, MarketInstallRequest,
-    PluginDto, PrivatePluginInstallRequest, RpcErrorData,
+    PluginDto, RpcErrorData,
 };
 use serde_json::{Map, Value, json};
 
@@ -21,7 +21,6 @@ use super::{
     Outcome, PrivateInstaller, WIRE_VERSION, failed, is_unsupported, observe_error, rpc_typed,
     text,
 };
-use crate::private_plugin::PrivatePluginService;
 use crate::update::is_newer;
 
 pub(in crate::sync) struct Plugins;
@@ -445,33 +444,6 @@ fn plugin_failure(what: &str, error: &RpcErrorData) -> Outcome {
             | ErrorReason::PluginPackageTooLarge,
         ) => Outcome::Unsupported("pluginUnavailable"),
         _ => failed(what, error),
-    }
-}
-
-#[async_trait]
-impl PrivateInstaller for PrivatePluginService {
-    async fn installable_entry(
-        &self,
-        identity: &str,
-    ) -> Result<Option<MarketEntryDto>, RpcErrorData> {
-        let listing = self.list().await?;
-        if !listing.signed_in {
-            return Err(RpcErrorData::new(ApplicationErrorCode::Unauthorized, false));
-        }
-        Ok(listing
-            .entries
-            .into_iter()
-            .filter(|entry| entry.plugin_id == identity && entry.yanked == NOT_YANKED)
-            .max_by_key(|entry| entry.sequence))
-    }
-
-    async fn install_entry(&self, identity: &str, version: &str) -> Result<(), RpcErrorData> {
-        self.install(PrivatePluginInstallRequest {
-            plugin_id: identity.to_owned(),
-            version: version.to_owned(),
-        })
-        .await
-        .map(|_| ())
     }
 }
 
