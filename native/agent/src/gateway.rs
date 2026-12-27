@@ -5969,8 +5969,7 @@ mod tests {
         let daemon = &snapshot.result["body"]["snapshot"]["daemon"];
         let total = daemon["taskTotal"]
             .as_u64()
-            .expect("snapshot daemon taskTotal")
-            as usize;
+            .expect("snapshot daemon taskTotal") as usize;
         assert!(
             daemon["tasks"]
                 .as_array()
