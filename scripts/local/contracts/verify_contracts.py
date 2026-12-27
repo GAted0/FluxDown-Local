@@ -193,7 +193,7 @@ def protocol_method_issues(all_methods: list[str], method_policy: dict) -> list[
 
 CLIENT_METHOD_TABLES = {
     "rust": ("native/protocol/src/method.rs", r'pub const [A-Z0-9_]+: &str = "([^"]+)";'),
-    "web": ("web/src/lib/rpc/protocol/method.ts", r'^\s*[A-Z0-9_]+:\s*[\'"]([^\'"]+)[\'"],',
+    "web": ("web/src/lib/rpc/protocol/method.ts", "^\\s*[A-Z0-9_]+:\\s*['\"]([^'\"]+)['\"],"),
     "kotlin": (
         "mobile/Android/core/src/main/java/com/fluxdown/core/protocol/HostMethod.kt",
         r'const val [A-Za-z0-9_]+ = "([^"]+)"',
