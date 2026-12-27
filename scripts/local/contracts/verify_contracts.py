@@ -191,6 +191,44 @@ def protocol_method_issues(all_methods: list[str], method_policy: dict) -> list[
     return issues
 
 
+CLIENT_METHOD_TABLES = {
+    "rust": ("native/protocol/src/method.rs", r'pub const [A-Z0-9_]+: &str = "([^"]+)";'),
+    "web": ("web/src/lib/rpc/protocol/method.ts", r'^\s*[A-Z0-9_]+:\s*[\'"]([^\'"]+)[\'"],',
+    "kotlin": (
+        "mobile/Android/core/src/main/java/com/fluxdown/core/protocol/HostMethod.kt",
+        r'const val [A-Za-z0-9_]+ = "([^"]+)"',
+    ),
+    "swift": (
+        "mobile/FluxDown/FluxKit/Sources/FluxDomain/Protocol/Methods.swift",
+        r'public static let [A-Za-z0-9_]+ = "([^"]+)"',
+    ),
+}
+
+
+def client_method_table_issues(kind: str, source: str) -> list[str]:
+    _, pattern = CLIENT_METHOD_TABLES[kind]
+    methods = re.findall(pattern, source, re.M)
+    if len(methods) < 20:
+        return [f"{kind}: production method table missing or incomplete ({len(methods)})"]
+    return [
+        f"{kind}: removed assistant method returned: {name}"
+        for name in methods
+        if name.startswith("agent.assistant.")
+    ]
+
+
+def check_client_method_tables() -> int:
+    checked = 0
+    for kind, (path, _) in CLIENT_METHOD_TABLES.items():
+        source = read(path)
+        issues = client_method_table_issues(kind, source)
+        if issues:
+            fail(issues[0])
+        checked += 1
+    print(f"OK  client method tables: {checked} files without assistant methods")
+    return checked
+
+
 def check_mcp_removed() -> int:
     fixture = load_fixture("rpc_surface_contract.json")["mcp_removed"]
     if (ROOT / "native/api/src/mcp.rs").exists():
@@ -303,6 +341,26 @@ def self_test() -> None:
     missing = [name for name in baseline if name != "daemon.task.list"]
     missing_issues = protocol_method_issues(missing, policy)
     assert any("preserved protocol method missing" in issue for issue in missing_issues)
+    for kind, (path, _) in CLIENT_METHOD_TABLES.items():
+        source = read(path)
+        assert not client_method_table_issues(kind, source), f"{kind} baseline should pass"
+        restored_source = source + '\nagent.assistant.ask\n'
+        if kind in ("rust", "kotlin", "swift"):
+            # The extra line is only a token; inject a syntactically shaped row too.
+            restored_source = source + (
+                '\npub const ASSISTANT_PROBE: &str = "agent.assistant.ask";\n'
+                if kind == "rust"
+                else 'const val assistantProbe = "agent.assistant.ask"\n'
+                if kind == "kotlin"
+                else 'public static let assistantProbe = "agent.assistant.ask"\n'
+            )
+        else:
+            restored_source = source + "\n  ASSISTANT_PROBE: 'agent.assistant.ask',\n"
+        assert any(
+            "removed assistant method returned" in issue
+            for issue in client_method_table_issues(kind, restored_source)
+        )
+        assert client_method_table_issues(kind, "")
     try:
         json.loads("{broken")
     except json.JSONDecodeError:
@@ -321,6 +379,7 @@ def main() -> int:
         return 0
     check_aria2()
     check_rpc_surface()
+    check_client_method_tables()
     check_mcp_removed()
     check_p06_outbound()
     check_test_evidence()
