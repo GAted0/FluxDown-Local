@@ -657,5 +657,4 @@ mod tests {
         assert_eq!(judge_frame("e", 5, &at(9, Some(6))), FrameVerdict::Resync);
         assert_eq!(judge_frame("f", 5, &at(6, None)), FrameVerdict::Resync);
     }
-
 }

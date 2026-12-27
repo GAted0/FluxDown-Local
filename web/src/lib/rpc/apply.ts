@@ -963,5 +963,8 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
     case 'captureTasksResumed':
     case 'sessionRevoked':
       return snapshot
+    default:
+      // 旧 agent 可能发送已移除的 assistantChanged 等历史事件；输入边界安全忽略。
+      return snapshot
   }
 }
