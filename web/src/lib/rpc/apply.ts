@@ -959,9 +959,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
       return { ...snapshot, gameMode: event.data }
     case 'cloudNotifyChanged':
       return { ...snapshot, cloudNotify: event.data }
-    case 'assistantChanged':
-      // 旧 agent 仍可能推送助手事件；Web 助手已移除，安全忽略。
-      return snapshot
     case 'captureTasksStarted':
     case 'captureTasksResumed':
     case 'sessionRevoked':

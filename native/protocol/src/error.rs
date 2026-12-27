@@ -198,12 +198,6 @@ pub enum ErrorReason {
     ReferralCodeTaken,
     /// 云端对象存储未启用 / 未配置（如头像上传）。
     StorageUnavailable,
-    /// AI 助手：本日提问次数已用完（套餐每日上限）。每分钟限频仍是 [`ErrorReason::RateLimited`]。
-    AssistantQuotaExceeded,
-    /// AI 助手：工具确认窗口已过期，该调用未执行。
-    AssistantConfirmExpired,
-    /// AI 助手：本会话提问次数已达套餐上限，须开始新对话。
-    AssistantSessionLimit,
     /// 主题市场：分享的文件不是有效的 GPUI 主题（格式、`meta.id` / `meta.name` 或大小不合规）。
     CloudThemeInvalid,
     /// 主题市场：分享内容与该主题已通过审核的修订相同。

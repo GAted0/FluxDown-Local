@@ -308,21 +308,26 @@ describe('apply cloud notify', () => {
 describe('apply legacy assistant events', () => {
   test('assistantChanged is ignored and does not create assistant state', () => {
     const initial = { daemon: daemon([]) } as unknown as AgentSnapshot
-    const next = applyAgentEvent(initial, {
+    const legacyEvent = {
       type: 'assistantChanged',
       data: { visible: true, runs: [] } as never,
-    })
+    } as unknown as AgentEvent
+    const next = applyAgentEvent(initial, legacyEvent)
     expect(next).toBe(initial)
-    expect(next.assistant).toBeUndefined()
+    expect((next as unknown as { assistant?: unknown }).assistant).toBeUndefined()
   })
 
   test('mixed assistant and daemon events still apply task updates', () => {
     const initial = { daemon: daemon([]) } as unknown as AgentSnapshot
+    const legacyEvent = {
+      type: 'assistantChanged',
+      data: { visible: true, runs: [] } as never,
+    } as unknown as AgentEvent
     const next = applyAgentEvents(initial, [
-      { type: 'assistantChanged', data: { visible: true, runs: [] } as never },
+      legacyEvent,
       { type: 'daemon', data: { type: 'taskChanged', data: task('t1', 1) } },
     ])
-    expect(next.assistant).toBeUndefined()
+    expect((next as unknown as { assistant?: unknown }).assistant).toBeUndefined()
     expect(next.daemon.tasks.map((item) => item.taskId)).toEqual(['t1'])
   })
 
@@ -331,14 +336,14 @@ describe('apply legacy assistant events', () => {
     const snapshot = { assistant: legacyAssistant, cloudDevices: [], remoteTasks: [] } as unknown as AgentSnapshot
     const next = applyAgentEvent(snapshot, { type: 'sessionChanged', data: null })
     expect(next.session).toBeNull()
-    expect(next.assistant).toBe(legacyAssistant)
+    expect((next as unknown as { assistant?: unknown }).assistant).toBe(legacyAssistant)
   })
 
   test('a new session leaves legacy assistant state untouched without restoring an entry', () => {
     const legacyAssistant = { visible: false, runs: [] }
     const snapshot = { assistant: legacyAssistant, cloudDevices: [], remoteTasks: [] } as unknown as AgentSnapshot
     const next = applyAgentEvent(snapshot, { type: 'sessionChanged', data: { userId: 'u' } as unknown as AgentSessionDto })
-    expect(next.assistant).toBe(legacyAssistant)
+    expect((next as unknown as { assistant?: unknown }).assistant).toBe(legacyAssistant)
   })
 })
 
