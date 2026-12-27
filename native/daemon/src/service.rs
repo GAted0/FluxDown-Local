@@ -1735,49 +1735,6 @@ impl DaemonService {
                 Ok(json!({ "ok": true }))
             }
             #[cfg(feature = "plugins")]
-            method::DAEMON_PLUGIN_MARKET_LIST => {
-                let index = self
-                    .market_client()
-                    .await?
-                    .fetch_index()
-                    .await
-                    .map_err(|error| market_error(&error))?;
-                // 被标记 vulnerable / malicious 的版本：已装的同版本插件强制禁用。
-                let revoked: std::collections::HashSet<(String, String)> = index
-                    .entries
-                    .iter()
-                    .filter(|entry| matches!(entry.yanked.as_str(), "vulnerable" | "malicious"))
-                    .map(|entry| (entry.plugin_id.clone(), entry.version.clone()))
-                    .collect();
-                // 撤回结果由引擎经 `PluginsChanged` 广播，这里无需再发。
-                self.plugin_manager()?
-                    .apply_market_revocations(&revoked)
-                    .await
-                    .map_err(|error| internal_error(format!("{error:#}")))?;
-                to_value(
-                    index
-                        .entries
-                        .into_iter()
-                        .map(fluxdown_engine_protocol::market_entry_to_dto)
-                        .collect::<Vec<_>>(),
-                )
-            }
-            #[cfg(feature = "plugins")]
-            method::DAEMON_PLUGIN_MARKET_INSTALL => {
-                let request = parse_params::<fluxdown_protocol::MarketInstallRequest>(params)?;
-                let identity = self
-                    .market_client()
-                    .await?
-                    .install_latest(&request.plugin_id, request.version.as_deref())
-                    .await
-                    .map_err(|error| market_error(&error))?;
-                let missing_components = self.plugin_missing_components(&identity).await;
-                to_value(fluxdown_protocol::InstalledPlugin {
-                    identity,
-                    missing_components,
-                })
-            }
-            #[cfg(feature = "plugins")]
             method::DAEMON_PLUGIN_INSTALL_PRIVATE => {
                 let params = parse_params::<fluxdown_protocol::PluginInstallPrivateParams>(params)?;
                 if params.entry.channel.as_deref() != Some("private") {
@@ -1913,8 +1870,6 @@ impl DaemonService {
             | method::DAEMON_PLUGIN_INSTALL_DEV
             | method::DAEMON_PLUGIN_RELOAD_DEV
             | method::DAEMON_PLUGIN_UNINSTALL
-            | method::DAEMON_PLUGIN_MARKET_LIST
-            | method::DAEMON_PLUGIN_MARKET_INSTALL
             | method::DAEMON_PLUGIN_IGNORE_RETRY
             | method::DAEMON_PLUGIN_ARCHIVE_RULES
             | method::DAEMON_PLUGIN_SITE_DEFAULTS
