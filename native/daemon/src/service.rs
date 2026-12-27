@@ -1481,19 +1481,6 @@ impl DaemonService {
             #[cfg(feature = "plugins")]
             method::DAEMON_PLUGIN_LIST => to_value(self.list_plugins().await?),
             #[cfg(feature = "plugins")]
-            method::DAEMON_PLUGIN_SNIFF_RULES => {
-                let manager = self.plugin_manager()?;
-                let plugins = manager.list().await;
-                let result = fluxdown_engine::plugin::sniff_pack::query(&plugins, &self.db)
-                    .await
-                    .map_err(|error| internal_error(format!("{error:#}")))?;
-                to_value(fluxdown_protocol::PluginSniffRulesDto {
-                    sequence: result.sequence,
-                    epoch: result.epoch,
-                    pack: result.pack,
-                })
-            }
-            #[cfg(feature = "plugins")]
             method::DAEMON_PLUGIN_PAGE_SCRIPTS => {
                 let manager = self.plugin_manager()?;
                 let plugins = manager.list().await;
@@ -1689,15 +1676,6 @@ impl DaemonService {
                         other => invalid_argument("entries", &other.to_string()),
                     })?;
                 Ok(json!({ "ok": true }))
-            }
-            #[cfg(feature = "plugins")]
-            method::DAEMON_PLUGIN_REMOVALS => {
-                let removals = self
-                    .plugin_manager()?
-                    .removals()
-                    .await
-                    .map_err(|error| internal_error(format!("{error:#}")))?;
-                to_value(fluxdown_protocol::daemon::PluginRemovalsDto { removals })
             }
             #[cfg(feature = "plugins")]
             method::DAEMON_PLUGIN_INSTALL => {
@@ -1927,7 +1905,6 @@ impl DaemonService {
             }
             #[cfg(not(feature = "plugins"))]
             method::DAEMON_PLUGIN_LIST
-            | method::DAEMON_PLUGIN_SNIFF_RULES
             | method::DAEMON_PLUGIN_PAGE_SCRIPTS
             | method::DAEMON_PLUGIN_PAGE_SCRIPT_SOURCE
             | method::DAEMON_PLUGIN_SET_ENABLED
@@ -1936,7 +1913,6 @@ impl DaemonService {
             | method::DAEMON_PLUGIN_INSTALL_DEV
             | method::DAEMON_PLUGIN_RELOAD_DEV
             | method::DAEMON_PLUGIN_UNINSTALL
-            | method::DAEMON_PLUGIN_REMOVALS
             | method::DAEMON_PLUGIN_MARKET_LIST
             | method::DAEMON_PLUGIN_MARKET_INSTALL
             | method::DAEMON_PLUGIN_IGNORE_RETRY
