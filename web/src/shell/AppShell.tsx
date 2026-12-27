@@ -17,7 +17,7 @@ import { SeedLocalDialog } from '../pages/downloads/dialogs/SeedLocalDialog'
 import { SelectionHost } from '../pages/downloads/dialogs/SelectionDialogs'
 import { useDialogsState } from '../pages/downloads/dialogs/store'
 import { isPluginEntryActive } from '../pages/plugins/contributions'
-import { usePluginActivityEntries, usePluginShellBridge } from '../pages/plugins/usePluginContributions'
+import { usePluginActivityEntries } from '../pages/plugins/usePluginContributions'
 import { useIsMobile } from '../ui'
 import { AccountGuards } from './AccountGuards'
 import { ActivityRail } from './ActivityRail'
@@ -84,7 +84,6 @@ export function AppShell() {
   const defaultTitle = useDefaultTitle()
   const mobile = useIsMobile()
   useExitChromeEditing(mobile)
-  usePluginShellBridge()
   const titleBar = (
     <TitleBar
       defaultTitle={defaultTitle}
