@@ -1,5 +1,5 @@
 // Real Chrome + ChromeDriver smoke check for the built Web shell (CI only).
-// The loopback server implements only the login/API/WS handshake needed by the shell.
+// Only the loopback login, shell, and single-URL create flow are simulated.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -23,13 +23,22 @@ const version = (bin) => Bun.spawnSync([bin, "--version"], { stdout: "pipe", std
 console.log(`browser check tools: chrome=${chrome} (${version(chrome)}), driver=${driver}`);
 
 const TEST_KEY = "ci9-" + randomUUID();
-const scenario = process.env.SCENARIO === "legacy" ? "legacy" : "clean";
+const scenario = process.env.SCENARIO;
+if (scenario !== "clean" && scenario !== "legacy") throw new Error("expected SCENARIO=clean or legacy");
+const labels = await Bun.file(join(root, "assets", "i18n", "en.json")).json();
+if (![labels.newTask, labels.startDownload].every((s) => typeof s === "string" && s.trim())) {
+  throw new Error("missing newTask or startDownload translation");
+}
 const tokenProtocol = "fluxdown.token." + Buffer.from(TEST_KEY, "utf8").toString("base64url");
 let authenticatedUpgrades = 0;
 let taskPages = 0;
 let createCalls = 0;
-let lastCreateParams;
-let createdTaskId = "fd-ci-new-1";
+const createdTaskId = "fd-ci-new-1";
+let sequence = 1;
+let previewOk = false;
+let createProblem;
+let submitted = false;
+const preferences = { revision: 1, values: { "general.locale": "en" } };
 const rpcMethods = [];
 const rpcIds = new Set();
 const apiPaths = [];
@@ -50,19 +59,19 @@ const newTask = () => ({
   ...fixtureTask(),
   taskId: createdTaskId,
   fileName: "fd-ci-after.bin",
-  url: `${server.url.origin}/fixture/fd-ci-after.bin`,
+  url: fixtureUrl,
 });
 let tasks = [];
 const snapshot = () => ({
   epoch: "ci",
-  sequence: 1,
+  sequence,
   body: {
     role: "agent",
     snapshot: {
       daemonConnected: true,
       // This is an AppShell fixture. RPC reducer tests alone do not exercise
       // preferences, shell controls, the download table or the status bar.
-      preferences: { revision: 1, values: {} },
+      preferences,
       daemon: {
         tasks: [], taskTotal: tasks.length, taskRuntime: {},
         queues: [], queuePositions: [], queueTotal: 0, groups: [],
@@ -100,7 +109,7 @@ const snapshot = () => ({
 });
 const page = (section) => ({
   epoch: "ci",
-  sequence: 1,
+  sequence,
   section,
   total: section === "tasks" ? tasks.length : 0,
   ...(section === "tasks" ? { tasks } : { queue: [] }),
@@ -109,6 +118,23 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
   headers: { "content-type": "application/json" },
 });
+
+// Only accept the local, non-paused single-item request issued by the primary action.
+function invalidCreate(params) {
+  if (!submitted) return "create before confirmation";
+  if (!previewOk) return "missing single-file preview";
+  if (createCalls !== 1) return "duplicate createMany";
+  if (typeof params?.batchId !== "string" || !params.batchId.trim()) return "invalid batchId";
+  if (!Array.isArray(params.items) || params.items.length !== 1 || params.items[0]?.url !== fixtureUrl) {
+    return "invalid createMany items";
+  }
+  const common = params.common;
+  if (typeof common?.saveDir !== "string" || !common.saveDir.trim() || common.startPaused !== false) {
+    return "invalid saveDir or startPaused";
+  }
+  if (tasks.some((t) => t.taskId === createdTaskId || t.url === fixtureUrl)) return "task already exists";
+  return null;
+}
 
 server = Bun.serve({
   port: 0,
@@ -166,14 +192,45 @@ server = Bun.serve({
         }
       } else if (method === "system.ping") {
         response = rpcFrame(id, {});
+      } else if (method === "daemon.siteAuth.match") {
+        response = rpcFrame(id, null);
+      } else if (method === "daemon.fs.defaultFileExists") {
+        response = rpcFrame(id, false);
+      } else if (method === "daemon.link.probe" && frame.params?.url === fixtureUrl) {
+        response = rpcFrame(id, {
+          verdict: "resource", finalUrl: fixtureUrl, fileName: "fd-ci-after.bin",
+          mime: "application/octet-stream", totalBytes: 1024,
+        });
+      } else if (method === "daemon.group.resolvePreview") {
+        // An ordinary URL is not a multi-file manifest. Do not rely on the error fallback.
+        if (id === undefined || frame.params?.url !== fixtureUrl) {
+          response = rpcError(id, -32602, "unexpected preview");
+        } else {
+          previewOk = true;
+          response = rpcFrame(id, { name: "", sourceUrl: fixtureUrl, error: "", items: [] });
+        }
+      } else if (method === "agent.preferences.patch" && frame.params?.sync === false) {
+        Object.assign(preferences.values, frame.params.values);
+        preferences.revision += 1;
+        response = rpcFrame(id, { ok: true, revision: preferences.revision });
       } else if (method === "daemon.task.createMany") {
         createCalls += 1;
-        lastCreateParams = frame?.params;
-        if (!tasks.some((item) => item.taskId === createdTaskId)) tasks = [...tasks, newTask()];
-        response = rpcFrame(id, { results: [{ taskId: createdTaskId }] });
-        if (id !== undefined) {
-          ws.send(response);
-          ws.send(JSON.stringify({ method: "service.event", params: { epoch: "ci", sequence: 2, event: { service: "agent", event: { type: "daemon", data: { type: "taskChanged", data: newTask() } } } } }));
+        createProblem = id === undefined ? "missing request id" : invalidCreate(frame.params);
+        if (createProblem) {
+          response = rpcError(id, -32602, createProblem);
+        } else {
+          const task = newTask();
+          tasks = [...tasks, task];
+          const previous = sequence;
+          sequence += 1;
+          ws.send(rpcFrame(id, { results: [{ taskId: task.taskId }] }));
+          ws.send(JSON.stringify({
+            method: "service.event",
+            params: {
+              epoch: "ci", previous, sequence,
+              event: { service: "agent", event: { type: "daemon", data: { type: "taskChanged", data: task } } },
+            },
+          }));
           return;
         }
       } else if (method.startsWith("daemon.task.list")) {
@@ -185,6 +242,8 @@ server = Bun.serve({
     },
   },
 });
+// Anything depending on the ephemeral port must run after Bun.serve.
+const fixtureUrl = `${server.url.origin}/fixture/fd-ci-after.bin`;
 tasks = [fixtureTask()];
 
 const freePort = () => {
@@ -215,18 +274,85 @@ async function wd(method, path, body) {
 const summary = [];
 let sessionId;
 let lastObserved;
+let downloadUi;
 let stage = "driver";
 const countRpc = (name) => rpcMethods.filter((method) => method === name).length;
 function diagnostics() {
   return {
-    stage, setupRequested: apiPaths.includes("/api/v1/setup/status"),
+    scenario, stage, setupRequested: apiPaths.includes("/api/v1/setup/status"),
     rpcRequested: apiPaths.includes("/rpc"), upgrades: authenticatedUpgrades,
     hello: countRpc("system.hello"), snapshot: countRpc("system.snapshot"),
     taskPages, allPages: countRpc("system.taskPage"),
+    previews: countRpc("daemon.group.resolvePreview"), previewOk, createCalls,
+    createProblem: createProblem ?? null, download: downloadUi ?? null,
     assistant: rpcMethods.filter((name) => name.startsWith("agent.assistant.")).length,
     ui: lastObserved ?? null,
   };
 }
+
+// Read the real DOM. ChromeDriver returns a W3C element reference for the requested
+// control. Never assign a React input value, synthesize a click or submit a form here.
+async function readDownloads(target = "") {
+  const { control, ...state } = await wd("POST", `/session/${sessionId}/execute/sync`, {
+    script: `
+      const [target, openLabel, startLabel, url] = arguments;
+      const visible = el => !!el && el.getClientRects().length > 0 &&
+        getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+      const ready = el => visible(el) && !el.disabled && !el.readOnly &&
+        el.getAttribute("aria-disabled") !== "true";
+      const openings = [...document.querySelectorAll("header button[aria-label]")]
+        .filter(b => visible(b) && b.getAttribute("aria-label") === openLabel);
+      const input = document.getElementById("new-download-urls");
+      const dialog = input?.closest('[role="dialog"]');
+      // SplitButton also renders an icon-only menu button with the same aria-label.
+      // Only the primary button has the visible single-download label.
+      const starts = dialog ? [...dialog.querySelectorAll("button")]
+        .filter(b => visible(b) && b.innerText.trim() === startLabel) : [];
+      const rows = [...document.querySelectorAll('main [role="row"]')].filter(visible);
+      const count = name => rows.filter(row => row.innerText.includes(name)).length;
+      const state = {
+        onDownloads: location.pathname === "/" && !!document.querySelector('nav[aria-label="Activity"]'),
+        openButtons: openings.length, startButtons: starts.length,
+        dialogs: [...document.querySelectorAll('[role="dialog"],[role="alertdialog"]')].filter(visible).length,
+        input: visible(input), urlMatches: input?.value === url,
+        canStart: starts.length === 1 && ready(starts[0]),
+        beforeRows: count("fd-ci-before.bin"), afterRows: count("fd-ci-after.bin"),
+        assistantUi: !!document.querySelector("[data-assistant-trigger], #assistant-panel"),
+        errors: window.__fdErrors ?? [],
+      };
+      let control = null;
+      if (target === "open" && openings.length === 1 && ready(openings[0])) control = openings[0];
+      if (target === "input" && visible(dialog) && ready(input)) control = input;
+      if (target === "start" && state.urlMatches && state.canStart) control = starts[0];
+      return { ...state, control };
+    `,
+    args: [target, labels.newTask, labels.startDownload, fixtureUrl],
+  });
+  downloadUi = state;
+  if (createProblem) throw new Error(createProblem);
+  if (state.errors.length) throw new Error("uncaught browser error");
+  if (state.assistantUi || rpcMethods.some((m) => m.startsWith("agent.assistant."))) {
+    throw new Error("assistant UI or RPC observed");
+  }
+  if (state.afterRows > 1 || createCalls > 1) throw new Error("duplicate task or request");
+  if (!submitted && (state.afterRows || createCalls)) throw new Error("task created before submit");
+  return control?.["element-6066-11e4-a52e-4f735466cecf"];
+}
+
+async function waitForControl(target) {
+  stage = "wait-" + target;
+  for (let n = 0; n < 80; n += 1) {
+    const id = await readDownloads(target);
+    if (id) return id;
+    await sleep(125);
+  }
+  throw new Error("missing or disabled download control");
+}
+
+const click = (id) => wd("POST", `/session/${sessionId}/element/${id}/click`, {});
+const onTaskList = () => downloadUi.onDownloads && downloadUi.dialogs === 0 &&
+  !downloadUi.input && downloadUi.beforeRows === 1;
+
 try {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     try { await fetch(`${base}/status`); break; } catch { await sleep(100); }
@@ -300,6 +426,7 @@ try {
   if (!observed || observed.path === "/login" || observed.path === "/setup") throw new Error("login did not leave /login or /setup");
   if (!observed.nav) throw new Error("Activity navigation missing");
   if (!observed.task) throw new Error("fixture task not visible");
+  stage = "layout";
   const rssAt = observed.navOrder.indexOf("/rss");
   const downloadsAt = observed.navOrder.indexOf("/");
   if (scenario === "legacy" && !(rssAt >= 0 && downloadsAt > rssAt)) throw new Error("legacy layout order not restored");
@@ -308,7 +435,14 @@ try {
   if (authenticatedUpgrades < 1 || taskPages < 1) throw new Error("missing authenticated task page");
   stage = "shortcuts";
   await wd("POST", `/session/${sessionId}/execute/sync`, {
-    script: `window.__assistantKeyEvents = []; window.addEventListener('keydown', (event) => window.__assistantKeyEvents.push({ key: event.key, ctrl: event.ctrlKey, meta: event.metaKey }), true); return true;`,
+    script: `
+      window.__assistantKeyEvents = { ctrl: false, meta: false };
+      window.addEventListener("keydown", e => {
+        if (e.key.toLowerCase() !== "k") return;
+        if (e.ctrlKey) window.__assistantKeyEvents.ctrl = true;
+        if (e.metaKey) window.__assistantKeyEvents.meta = true;
+      }, true);
+    `,
     args: [],
   });
   const press = async (modifier) => {
@@ -317,72 +451,74 @@ try {
       { type: "keyUp", value: "k" }, { type: "keyUp", value: modifier },
     ] }] });
   };
-  await press("\uE009");
-  await press("\uE03D");
-  const result = await wd("POST", `/session/${sessionId}/execute/sync`, {
-    script: `return {
-      events: window.__assistantKeyEvents,
-      trigger: !!document.querySelector('[data-assistant-trigger]'),
-      panel: !!document.querySelector('#assistant-panel')
-    };`,
-    args: [],
-  });
-  const ctrl = result.events.find((event) => event.key.toLowerCase() === "k" && event.ctrl);
-  const meta = result.events.find((event) => event.key.toLowerCase() === "k" && event.meta);
-  if (!ctrl || !meta) throw new Error(`modified K not delivered: ${JSON.stringify(result.events)}`);
-  if (result.trigger || result.panel) throw new Error(`assistant UI present: ${JSON.stringify(result)}`);
-  if (rpcMethods.some((method) => method.startsWith("agent.assistant."))) throw new Error("assistant RPC method observed");
-  stage = "create-download";
-  await wd("POST", `/session/${sessionId}/actions`, { actions: [{ type: "key", id: "keyboard", actions: [
-    { type: "keyDown", value: "\uE009" }, { type: "keyDown", value: "n" },
-    { type: "keyUp", value: "n" }, { type: "keyUp", value: "\uE009" },
-  ] }] });
-  const urlInput = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "#new-download-urls" });
-  const urlId = urlInput["element-6066-11e4-a52e-4f735466cecf"];
-  if (!urlId) throw new Error("NewDownloadDialog did not open");
-  const fixtureUrl = `${server.url.origin}/fixture/fd-ci-after.bin`;
+  for (const [key, modifier] of [["ctrl", "\uE009"], ["meta", "\uE03D"]]) {
+    stage = "shortcut-" + key;
+    await press(modifier);
+    const delivered = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: "return window.__assistantKeyEvents?.[arguments[0]] === true;",
+      args: [key],
+    });
+    if (!delivered) throw new Error("modified K not delivered");
+    await readDownloads();
+    if (!onTaskList()) throw new Error("shortcut left the task list or opened a dialog");
+  }
+
+  // DownloadsTitleBar opens NewDownloadDialog. Ctrl+N is a browser shortcut.
+  const openId = await waitForControl("open");
+  stage = "click-open";
+  await click(openId);
+  const urlId = await waitForControl("input");
+  stage = "type-url";
   await wd("POST", `/session/${sessionId}/element/${urlId}/value`, { text: fixtureUrl, value: [...fixtureUrl] });
-  await wd("POST", `/session/${sessionId}/execute/sync`, {
-    script: `const form = document.querySelector('#new-download-urls')?.closest('form'); if (!form) return false; form.requestSubmit(); return true;`,
-    args: [],
-  });
+  const startId = await waitForControl("start");
+  stage = "click-start";
+  submitted = true;
+  await click(startId);
+
+  // A successful response alone cannot prove that the application applied taskChanged.
   let createdVisible = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    createdVisible = await wd("POST", `/session/${sessionId}/execute/sync`, {
-      script: `return Array.from(document.querySelectorAll('main [role="row"], main [title="fd-ci-after.bin"]')).some(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && el.innerText.includes('fd-ci-after.bin')) && !document.querySelector('#new-download-urls');`,
-      args: [],
-    });
-    if (createdVisible) break;
+    stage = createCalls ? "wait-rows" : previewOk ? "wait-create" : "wait-preview";
+    await readDownloads();
+    if (createCalls === 1 && onTaskList() && downloadUi.afterRows === 1) {
+      createdVisible = true;
+      break;
+    }
     await sleep(250);
   }
-  if (!createdVisible) throw new Error("created task row not visible after dialog submit");
-  if (createCalls !== 1) throw new Error(`expected exactly one createMany call, got ${createCalls}`);
-  const params = lastCreateParams;
-  if (!params || typeof params.batchId !== "string" || params.batchId.length === 0 || !Array.isArray(params.items) || params.items.length !== 1 || params.items[0]?.url !== fixtureUrl) {
-    throw new Error("createMany params invalid");
+  if (!createdVisible) throw new Error("expected one new row, one old row and a closed dialog");
+  stage = "verify-result";
+  await readDownloads();
+  if (createCalls !== 1 || !previewOk || !onTaskList() || downloadUi.afterRows !== 1) {
+    throw new Error("download result changed or request missing");
   }
-  if (!params.common || typeof params.common !== "object") throw new Error("createMany common missing");
-  if (createdTaskId === "fd-ci-task-1") throw new Error("created task id must differ from fixture");
-  const methodCounts = {};
-  for (const method of rpcMethods) methodCounts[method] = (methodCounts[method] ?? 0) + 1;
   const hello = rpcMethods.filter((method) => method === "system.hello").length;
   const snapshots = rpcMethods.filter((method) => method === "system.snapshot").length;
   const pages = rpcMethods.filter((method) => method === "system.taskPage").length;
-  if (hello < 1 || snapshots < 1 || pages < 1) throw new Error(`required RPC methods missing: ${JSON.stringify(methodCounts)}`);
-  summary.push(`scenario=${scenario} login=passed task_visible=passed nav_order=${JSON.stringify(observed.navOrder)} hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} create_calls=${createCalls} created_visible=${createdVisible} assistant=0 rpc_ids=${rpcIds.size}`);
-  console.log(`web assistant browser check passed: keys=${result.events.length} methods=${JSON.stringify(methodCounts)} assistant=0`);
+  if (hello < 1 || snapshots < 1 || pages < 1) throw new Error("required RPC methods missing");
+  const report = [
+    `scenario=${scenario} login=passed task_visible=passed nav_order=${JSON.stringify(observed.navOrder)}`,
+    `hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} ctrl_k=passed meta_k=passed`,
+    `preview=${previewOk} create_calls=${createCalls} created_visible=${createdVisible}`,
+    `before_rows=${downloadUi.beforeRows} after_rows=${downloadUi.afterRows} dialogs=${downloadUi.dialogs}`,
+    `assistant=${diagnostics().assistant} rpc_ids=${rpcIds.size}`,
+  ].join(" ");
+  summary.push(report);
+  console.log("web assistant browser check passed: " + report);
 } catch (error) {
   const info = JSON.stringify(diagnostics());
-  summary.push("FAILED " + info);
-  console.error("browser check diagnostics: " + info);
   const reason = error instanceof Error ? error.message : "browser check failed";
-  const safeReason = reason.replaceAll(TEST_KEY, "[redacted]").replaceAll(tokenProtocol, "[redacted]");
-  throw new Error(`D1 ${safeReason}: ${info}`);
+  const safeReason = reason.replaceAll(TEST_KEY, "[redacted]").replaceAll(tokenProtocol, "[redacted]")
+    .replace(/[\r\n]+/g, " ").slice(0, 160);
+  summary.push("FAILED " + safeReason, info);
+  console.error("browser check diagnostics: " + info);
+  throw new Error(`Web browser check [${scenario}/${stage}] ${safeReason}: ${info}`);
 } finally {
   if (process.env.GITHUB_STEP_SUMMARY) {
     try {
       const { appendFile } = await import("node:fs/promises");
-      await appendFile(process.env.GITHUB_STEP_SUMMARY, `\n## Web assistant browser check\n${summary.join("\n") || "failed before completion"}\n`);
+      await appendFile(process.env.GITHUB_STEP_SUMMARY,
+        `\n## Web assistant browser check — ${scenario}\n\n    ${summary.join("\n    ") || "failed before completion"}\n`);
     } catch {}
   }
   if (sessionId) await wd("DELETE", `/session/${sessionId}`).catch(() => {});

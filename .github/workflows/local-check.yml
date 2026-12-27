@@ -248,8 +248,11 @@ jobs:
             test -x "$(command -v chromedriver)"
           fi
           "$chrome_bin" --version
-          SCENARIO=clean bun scripts/local/web/assistant_browser_check.mjs
-          SCENARIO=legacy bun scripts/local/web/assistant_browser_check.mjs
+          # Always collect both independent scenarios. Fail if either one failed.
+          failed=0
+          if ! SCENARIO=clean bun scripts/local/web/assistant_browser_check.mjs; then failed=1; fi
+          if ! SCENARIO=legacy bun scripts/local/web/assistant_browser_check.mjs; then failed=1; fi
+          exit "$failed"
 
   extension:
     name: Browser extension test, typecheck and build
