@@ -16,8 +16,6 @@ import { NewDownloadDialog } from '../pages/downloads/dialogs/NewDownloadDialog'
 import { SeedLocalDialog } from '../pages/downloads/dialogs/SeedLocalDialog'
 import { SelectionHost } from '../pages/downloads/dialogs/SelectionDialogs'
 import { useDialogsState } from '../pages/downloads/dialogs/store'
-import { isPluginEntryActive } from '../pages/plugins/contributions'
-import { usePluginActivityEntries } from '../pages/plugins/usePluginContributions'
 import { useIsMobile } from '../ui'
 import { AccountGuards } from './AccountGuards'
 import { ActivityRail } from './ActivityRail'
@@ -36,11 +34,6 @@ const TITLE_ZONE = 'flex shrink-0 items-center gap-1'
 function useDefaultTitle(): string {
   const t = useT()
   const { pathname } = useLocation()
-  const pluginEntries = usePluginActivityEntries()
-  if (pathname.startsWith('/plugins/')) {
-    const entry = pluginEntries.find((item) => isPluginEntryActive(item, pathname))
-    if (entry) return entry.label
-  }
   if (pathname.startsWith('/rss')) return t('sidebarRss')
   if (pathname.startsWith('/webhooks')) return t('pushNavTitle')
   if (pathname.startsWith('/settings')) return t('settings')
