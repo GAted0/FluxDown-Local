@@ -4,6 +4,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { Buffer } from "node:buffer";
+import { randomUUID } from "node:crypto";
 
 const root = process.cwd();
 const dist = join(root, "web", "dist");
@@ -20,7 +22,10 @@ if (!chrome || !driver || !existsSync(join(dist, "index.html"))) {
 const version = (bin) => Bun.spawnSync([bin, "--version"], { stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
 console.log(`browser check tools: chrome=${chrome} (${version(chrome)}), driver=${driver}`);
 
-const TEST_KEY = "ci-browser-2026";
+const TEST_KEY = "ci9-" + randomUUID();
+const tokenProtocol = "fluxdown.token." + Buffer.from(TEST_KEY, "utf8").toString("base64url");
+let authenticatedUpgrades = 0;
+let taskPages = 0;
 const rpcMethods = [];
 const rpcIds = new Set();
 const apiPaths = [];
@@ -44,8 +49,34 @@ const snapshot = () => ({
     role: "agent",
     snapshot: {
       daemonConnected: true,
-      daemon: { tasks: [], taskTotal: 1, taskRuntime: {}, queuePositions: [], queueTotal: 0 },
-      preferences: {},
+      // This is an AppShell fixture. RPC reducer tests alone do not exercise
+      // preferences, shell controls, the download table or the status bar.
+      preferences: { revision: 1, values: {} },
+      daemon: {
+        tasks: [], taskTotal: 1, taskRuntime: {},
+        queues: [], queuePositions: [], queueTotal: 0, groups: [],
+        config: { revision: 1, values: { default_save_dir: "/tmp" } },
+        rssSources: [], rssItemRevisions: {}, plugins: [], components: [],
+        webhookDeliveries: [], priority: [], pendingSelections: [],
+        runtimeStats: {
+          activeTasks: 1, pendingTasks: 0, totalDownloadBps: 0, totalUploadBps: 0,
+          diskFreeBytes: null, saveDir: "/tmp", retryPendingTasks: 0, localWorkCount: 0,
+        },
+      },
+      sync: { enabled: false, revision: 0, dirtyKeys: [], lastError: null, connected: false },
+      update: {
+        phase: "idle", currentVersion: "0.0.0-local", channel: "stable", latestVersion: "",
+        hasUpdate: false, installKind: "docker", assetName: "", assetSize: 0,
+        downloadedBytes: 0, installPending: false, downloadUrl: "", releasePageUrl: "",
+        notes: [], errorDetail: "", checkedAtMs: 0,
+      },
+      gateway: {
+        takeoverEnabled: false, jsonrpcEnabled: true, apiEnabled: true, corsEnabled: false,
+        userTokenConfigured: true, port: server.port, portEditable: false,
+        lanEnabled: false, lanActive: false,
+      },
+      shell: { trayAvailable: false, trayUnavailableReason: null, resident: false },
+      power: { armedDelaySecs: null, countdownRemainingSecs: null },
       cloudDevices: [],
       linkedDevices: [],
       remoteTasks: [],
@@ -77,11 +108,15 @@ server = Bun.serve({
     if (url.pathname === "/rpc") {
       const protocols = (request.headers.get("sec-websocket-protocol") ?? "").split(",").map((v) => v.trim());
       if (!protocols.includes("fluxdown.rpc.v1")) return json({ error: "rpc subprotocol required" }, 400);
-      if (srv.upgrade(request, { headers: { "Sec-WebSocket-Protocol": "fluxdown.rpc.v1" } })) return;
+      if (!protocols.includes(tokenProtocol)) return json({ error: "unauthorized" }, 401);
+      if (srv.upgrade(request, { headers: { "Sec-WebSocket-Protocol": "fluxdown.rpc.v1" } })) {
+        authenticatedUpgrades += 1;
+        return;
+      }
       return json({ error: "upgrade failed" }, 400);
     }
     if (url.pathname === "/api/v1/setup/status") {
-      return json({ setupRequired: false, minLength: 1, needsBootstrap: false });
+      return json({ setupRequired: false, minLength: 8, needsBootstrap: false });
     }
     if (url.pathname === "/ping") return json({ language: "" });
     if (url.pathname === "/api/v1/info") {
@@ -104,12 +139,20 @@ server = Bun.serve({
       if (id !== undefined) rpcIds.add(String(id));
       let response;
       if (method === "system.hello") {
-        response = rpcFrame(id, { protocolVersion: 36, serviceVersion: "ci", minProtocolVersion: 19, maxProtocolVersion: 36, capabilities: [] });
+        response = rpcFrame(id, {
+          role: "agent", serviceName: "fluxdown-agent", serviceVersion: "0.0.0-local",
+          protocolVersion: 36, instanceId: "ci-agent", capabilities: [],
+        });
       } else if (method === "system.snapshot") {
         response = rpcFrame(id, snapshot());
       } else if (method === "system.taskPage") {
-        const section = frame?.params?.section === "queue" ? "queue" : "tasks";
-        response = rpcFrame(id, page(section));
+        const section = frame?.params?.section;
+        if (section !== "tasks" && section !== "queue") {
+          response = rpcError(id, -32602, "unknown table section");
+        } else {
+          if (section === "tasks" && id !== undefined) taskPages += 1;
+          response = rpcFrame(id, page(section));
+        }
       } else if (method === "system.ping") {
         response = rpcFrame(id, {});
       } else if (method.startsWith("daemon.task.create") || method.startsWith("daemon.task.list")) {
@@ -140,12 +183,28 @@ async function wd(method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json();
-  if (!response.ok || data.value?.error) throw new Error(`WebDriver ${method} ${path}: ${JSON.stringify(data)}`);
+  if (!response.ok || data.value?.error) {
+    // WebDriver responses can contain the input value or application text.
+    const kind = String(data.value?.error ?? "request failed").replace(/[^a-z ]/gi, "").slice(0, 64);
+    throw new Error(`WebDriver ${method} ${path.split("/").at(-1)}: ${response.status} ${kind}`);
+  }
   return data.value;
 }
 const summary = [];
 let sessionId;
 let lastObserved;
+let stage = "driver";
+const countRpc = (name) => rpcMethods.filter((method) => method === name).length;
+function diagnostics() {
+  return {
+    stage, setupRequested: apiPaths.includes("/api/v1/setup/status"),
+    rpcRequested: apiPaths.includes("/rpc"), upgrades: authenticatedUpgrades,
+    hello: countRpc("system.hello"), snapshot: countRpc("system.snapshot"),
+    taskPages, allPages: countRpc("system.taskPage"),
+    assistant: rpcMethods.filter((name) => name.startsWith("agent.assistant.")).length,
+    ui: lastObserved ?? null,
+  };
+}
 try {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     try { await fetch(`${base}/status`); break; } catch { await sleep(100); }
@@ -157,24 +216,50 @@ try {
     } } },
   });
   sessionId = created.sessionId;
+  stage = "login-form";
+  await wd("POST", `/session/${sessionId}/timeouts`, { implicit: 5000 });
   await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/` });
+  // Capture runtime errors before the click. Only report a category and
+  // allow-listed property names, never page text, raw WS frames or credentials.
+  await wd("POST", `/session/${sessionId}/execute/sync`, {
+    script: `
+      window.__fdErrors = [];
+      const record = (kind, err) => {
+        if (window.__fdErrors.length >= 3) return;
+        const message = String(err?.message || "");
+        const field = ["general.locale", "values", "saveDir", "length", "filter", "map"]
+          .find(key => message.includes("'" + key + "'"));
+        window.__fdErrors.push({ kind, typeError: err?.name === "TypeError", field: field || null });
+      };
+      window.addEventListener("error", e => record("error", e.error));
+      window.addEventListener("unhandledrejection", e => record("rejection", e.reason));
+      return true;
+    `,
+    args: [],
+  });
   const input = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "#access-key" });
   const elementId = input["element-6066-11e4-a52e-4f735466cecf"];
   await wd("POST", `/session/${sessionId}/element/${elementId}/value`, { text: TEST_KEY, value: [...TEST_KEY] });
   const submit = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "button[type=submit]" });
   const submitId = submit["element-6066-11e4-a52e-4f735466cecf"];
-  if (submitId) await wd("POST", `/session/${sessionId}/element/${submitId}/click`, {});
+  if (!submitId) throw new Error("missing login submit button");
+  stage = "login-submit";
+  await wd("POST", `/session/${sessionId}/element/${submitId}/click`, {});
+  stage = "wait-for-shell";
   let observed;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     observed = await wd("POST", `/session/${sessionId}/execute/sync`, {
       script: `return {
-        path: location.pathname,
+        path: ["/login", "/setup", "/"].includes(location.pathname) ? location.pathname : "other",
         nav: !!document.querySelector('nav[aria-label="Activity"]'),
-        task: document.body.innerText.includes('fd-ci-before.bin'),
+        task: Array.from(document.querySelectorAll('main [role="row"], main [title="fd-ci-before.bin"]'))
+          .some(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"
+            && el.innerText.includes("fd-ci-before.bin")),
         trigger: !!document.querySelector('[data-assistant-trigger]'),
         panel: !!document.querySelector('#assistant-panel'),
-        error: document.querySelector('[role="alert"]')?.textContent ?? '',
-        body: document.body.innerText.slice(0, 300)
+        hasAlert: !!document.querySelector('[role="alert"]'),
+        blank: !document.body.innerText.trim(),
+        errors: window.__fdErrors ?? []
       };`,
       args: [],
     });
@@ -182,9 +267,12 @@ try {
     if (observed.path !== "/login" && observed.path !== "/setup" && observed.task && observed.nav) break;
     await sleep(250);
   }
-  if (!observed || observed.path === "/login" || observed.path === "/setup") throw new Error(`login did not leave /login or /setup: ${JSON.stringify(observed)}`);
-  if (!observed.nav) throw new Error(`Activity navigation missing: ${JSON.stringify(observed)}`);
-  if (!observed.task) throw new Error(`fixture task not visible: ${JSON.stringify(observed)}`);
+  if (!observed || observed.path === "/login" || observed.path === "/setup") throw new Error("login did not leave /login or /setup");
+  if (!observed.nav) throw new Error("Activity navigation missing");
+  if (!observed.task) throw new Error("fixture task not visible");
+  if (observed.trigger || observed.panel) throw new Error("assistant UI present after login");
+  if (authenticatedUpgrades < 1 || taskPages < 1) throw new Error("missing authenticated task page");
+  stage = "shortcuts";
   await wd("POST", `/session/${sessionId}/execute/sync`, {
     script: `window.__assistantKeyEvents = []; window.addEventListener('keydown', (event) => window.__assistantKeyEvents.push({ key: event.key, ctrl: event.ctrlKey, meta: event.metaKey }), true); return true;`,
     args: [],
@@ -216,13 +304,15 @@ try {
   const snapshots = rpcMethods.filter((method) => method === "system.snapshot").length;
   const pages = rpcMethods.filter((method) => method === "system.taskPage").length;
   if (hello < 1 || snapshots < 1 || pages < 1) throw new Error(`required RPC methods missing: ${JSON.stringify(methodCounts)}`);
-  summary.push(`login=passed task_visible=passed hello=${hello} snapshot=${snapshots} taskPage=${pages} assistant=0 rpc_ids=${rpcIds.size}`);
+  summary.push(`login=passed task_visible=passed hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} assistant=0 rpc_ids=${rpcIds.size}`);
   console.log(`web assistant browser check passed: keys=${result.events.length} methods=${JSON.stringify(methodCounts)} assistant=0`);
 } catch (error) {
-  console.error(`web assistant browser check failed: ${error instanceof Error ? error.message : String(error)}`);
-  console.error(`browser check diagnostics: api=${JSON.stringify([...new Set(apiPaths)])} rpc=${JSON.stringify([...new Set(rpcMethods)])}`);
-  console.error(`browser check last observed: ${JSON.stringify(lastObserved)}`);
-  throw error;
+  const info = JSON.stringify(diagnostics());
+  summary.push("FAILED " + info);
+  console.error("browser check diagnostics: " + info);
+  const reason = error instanceof Error ? error.message : "browser check failed";
+  const safeReason = reason.replaceAll(TEST_KEY, "[redacted]").replaceAll(tokenProtocol, "[redacted]");
+  throw new Error(`D1 ${safeReason}: ${info}`);
 } finally {
   if (process.env.GITHUB_STEP_SUMMARY) {
     try {
