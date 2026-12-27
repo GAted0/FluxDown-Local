@@ -286,7 +286,12 @@ def check_outbound_baseline() -> int:
             fail(f"outbound baseline anchor drift: {anchor['id']} ({anchor['file']})")
     for removed in fixture.get("removed", []):
         if (ROOT / removed["file"]).exists():
-            fail(f"assistant removal incomplete: {removed['file']}")
+            fail(f"outbound baseline removal incomplete: {removed['file']}")
+    for item in fixture.get("forbidden_tokens", []):
+        text = read(item["file"])
+        for token in item["tokens"]:
+            if token in text:
+                fail(f"outbound baseline forbidden token returned: {item['file']} :: {token}")
     print(f"OK  outbound baseline anchors: {len(fixture['anchors'])} (removal targets, not exceptions)")
     return len(fixture["anchors"])
 

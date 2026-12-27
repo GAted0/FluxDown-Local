@@ -6,8 +6,8 @@ mod avatar;
 mod client;
 mod models;
 
-pub use api::{CloudApi, NotifyReportResponse, NotifyReportResult};
 pub(crate) use api::encode as encode_path_segment;
+pub use api::{CloudApi, NotifyReportResponse, NotifyReportResult};
 pub use auth::CloudAuthService;
 pub(crate) use avatar::{
     AvatarError, decode_param as decode_avatar_param, normalize as normalize_avatar,

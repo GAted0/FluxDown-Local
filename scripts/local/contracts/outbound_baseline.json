@@ -34,6 +34,23 @@
   ],
   "removed": [
     { "id": "agent-assistant-module", "file": "native/agent/src/assistant/mod.rs" },
-    { "id": "agent-assistant-cloud", "file": "native/agent/src/assistant/cloud.rs" }
+    { "id": "agent-assistant-cloud", "file": "native/agent/src/assistant/cloud.rs" },
+    { "id": "agent-private-plugin-module", "file": "native/agent/src/private_plugin.rs" },
+    { "id": "agent-private-plugin-tests", "file": "native/agent/src/private_plugin/tests.rs" },
+    { "id": "agent-plugin-revocation-module", "file": "native/agent/src/plugin_revocation.rs" }
+  ],
+  "forbidden_tokens": [
+    {
+      "file": "native/agent/src/cloud/api.rs",
+      "tokens": ["/api/v1/private-plugins", "fn private_plugins", "fn private_plugin_ticket"]
+    },
+    {
+      "file": "native/agent/src/runtime.rs",
+      "tokens": ["plugin_revocation::spawn", "private_plugin::PrivatePluginService"]
+    },
+    {
+      "file": "native/agent/src/gateway.rs",
+      "tokens": ["PrivatePluginService", "attach_private_plugins"]
+    }
   ]
 }
