@@ -4952,32 +4952,55 @@ mod tests {
                 panic!("{method_name} fell through agent dispatch");
             }
         }
-        for method_name in fluxdown_protocol::method::ALL_METHODS
-            .iter()
-            .copied()
-            .filter(|name| removed_assistant_or_plugin_route(name))
-        {
-            let response = service
-                .call_with(
-                    &super::SessionContext::local(!service.server_mode),
-                    RpcRequest::new(
-                        RequestId::Integer(0),
-                        method_name,
-                        Some(serde_json::json!({})),
-                    ),
-                )
-                .await;
-            let RpcResponse::Failure(failure) = response else {
-                panic!("{method_name} must not dispatch after assistant/plugin removal");
-            };
-            assert_eq!(
-                failure.error.data.as_ref().map(|data| data.code),
-                Some(ApplicationErrorCode::Unsupported)
-            );
-        }
         harness.finish().await;
         shutdown.cancel();
         cloud_server.await.expect("join cloud fixture");
+    }
+
+    #[tokio::test]
+    async fn removed_assistant_methods_are_rejected_for_authenticated_local_sessions() {
+        let harness = TestGateway::new("removed_assistant").await;
+        let historical = [
+            "agent.assistant.get",
+            "agent.assistant.refresh",
+            "agent.assistant.sessions",
+            "agent.assistant.session",
+            "agent.assistant.deleteSession",
+            "agent.assistant.clearSessions",
+            "agent.assistant.ask",
+            "agent.assistant.cancel",
+            "agent.assistant.confirm",
+            "agent.assistant.rate",
+            "agent.assistant.confirmIssue",
+            "agent.assistant.discardIssue",
+            "agent.assistant.renameSession",
+            "agent.assistant.exportSession",
+            "agent.assistant.attachment",
+        ];
+        assert_eq!(historical.len(), 15);
+        for (index, method_name) in historical.into_iter().enumerate() {
+            let params = match method_name {
+                "agent.assistant.ask" => serde_json::json!({
+                    "text": "test",
+                    "kind": "ask",
+                    "channel": "web"
+                }),
+                "agent.assistant.confirm" => {
+                    serde_json::json!({ "requestId": "r1", "approved": true })
+                }
+                _ => serde_json::json!({}),
+            };
+            let response = harness.call(method_name, params).await;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method_name} must not dispatch after assistant removal");
+            };
+            assert_eq!(
+                failure.error.data.as_ref().map(|data| data.code),
+                Some(ApplicationErrorCode::Unsupported),
+                "unexpected rejection for {method_name} at index {index}"
+            );
+        }
+        harness.finish().await;
     }
 
     /// `daemon.bt.guard.cloud.apply` 携带「agent 已验签」的云名单、`daemon.bt.guard.evidence.drain` 弹出

@@ -159,25 +159,36 @@ def check_rpc_surface() -> int:
         all_methods.append(consts[ident.group(1)])
     if len(all_methods) != len(set(all_methods)):
         fail("ALL_METHODS has duplicates")
+    issues = protocol_method_issues(all_methods, method_policy)
+    if issues:
+        fail(issues[0])
     prefixes = tuple(method_policy["removable_prefixes"])
-    forbidden_prefixes = tuple(method_policy.get("forbidden_prefixes", []))
-    for name in all_methods:
-        if name.startswith(forbidden_prefixes):
-            fail(f"forbidden protocol method prefix returned: {name}")
     exact = set(method_policy["removable_exact"])
-    for prefix in prefixes:
-        if not any(name.startswith(prefix) for name in all_methods):
-            fail(f"removable prefix matches no method: {prefix}")
     removed = [name for name in all_methods if name.startswith(prefixes) or name in exact]
     preserved = [name for name in all_methods if name not in set(removed)]
-    for name in method_policy["preserved_must_exist"]:
-        if name not in preserved:
-            fail(f"preserved protocol method missing/classified removable: {name}")
     print(
         f"OK  rpc surface: endpoints={checked} protocol_methods total={len(all_methods)} "
         f"preserved={len(preserved)} removable={len(removed)}"
     )
     return checked + len(all_methods)
+
+
+def protocol_method_issues(all_methods: list[str], method_policy: dict) -> list[str]:
+    issues: list[str] = []
+    forbidden_prefixes = tuple(method_policy.get("forbidden_prefixes", []))
+    for name in all_methods:
+        if name.startswith(forbidden_prefixes):
+            issues.append(f"forbidden protocol method prefix returned: {name}")
+    prefixes = tuple(method_policy["removable_prefixes"])
+    exact = set(method_policy["removable_exact"])
+    for prefix in prefixes:
+        if not any(name.startswith(prefix) for name in all_methods):
+            issues.append(f"removable prefix matches no method: {prefix}")
+    removed = {name for name in all_methods if name.startswith(prefixes) or name in exact}
+    for name in method_policy["preserved_must_exist"]:
+        if name in removed or name not in all_methods:
+            issues.append(f"preserved protocol method missing/classified removable: {name}")
+    return issues
 
 
 def check_mcp_removed() -> int:
@@ -271,11 +282,27 @@ def self_test() -> None:
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
     assert not "daemon.task.list".startswith(("agent.cloud.",))
     policy = load_fixture("rpc_surface_contract.json")["protocol_methods"]
-    forbidden = tuple(policy["forbidden_prefixes"])
-    assert "agent.assistant.ask".startswith(forbidden)
-    assert not "daemon.task.list".startswith(forbidden)
-    assert "daemon.task.list" in policy["preserved_must_exist"]
-    assert "agent.assistant." not in policy["removable_prefixes"]
+    method_src = read("native/protocol/src/method.rs")
+    consts = dict(re.findall(r'pub const ([A-Z0-9_]+): &str = "([^"]+)";', method_src))
+    block = re.search(
+        r"pub const ALL_METHODS: &\[&str\] = &\[(.*?)\];", method_src, re.S
+    )
+    assert block is not None
+    baseline = []
+    for line in block.group(1).splitlines():
+        line = line.split("//", 1)[0].strip()
+        if not line:
+            continue
+        ident = re.match(r"^([A-Z][A-Z0-9_]*),?$", line)
+        assert ident is not None
+        baseline.append(consts[ident.group(1)])
+    assert not protocol_method_issues(baseline, policy), "baseline policy should pass"
+    restored = [*baseline, "agent.assistant.ask"]
+    restored_issues = protocol_method_issues(restored, policy)
+    assert any("forbidden protocol method prefix returned" in issue for issue in restored_issues)
+    missing = [name for name in baseline if name != "daemon.task.list"]
+    missing_issues = protocol_method_issues(missing, policy)
+    assert any("preserved protocol method missing" in issue for issue in missing_issues)
     try:
         json.loads("{broken")
     except json.JSONDecodeError:
