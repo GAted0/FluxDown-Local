@@ -161,7 +161,9 @@ try {
   const input = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "#access-key" });
   const elementId = input["element-6066-11e4-a52e-4f735466cecf"];
   await wd("POST", `/session/${sessionId}/element/${elementId}/value`, { text: TEST_KEY, value: [...TEST_KEY] });
-  await wd("POST", `/session/${sessionId}/element/${elementId}/value`, { text: "\uE007", value: ["\uE007"] });
+  const submit = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "button[type=submit]" });
+  const submitId = submit["element-6066-11e4-a52e-4f735466cecf"];
+  if (submitId) await wd("POST", `/session/${sessionId}/element/${submitId}/click`, {});
   let observed;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     observed = await wd("POST", `/session/${sessionId}/execute/sync`, {
