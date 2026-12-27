@@ -19,6 +19,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -145,6 +146,52 @@ def pe_machine(path: Path) -> int | None:
     return struct.unpack_from("<H", data, offset + 4)[0]
 
 
+WINDOWS_MEDIA_TOOLS = {
+    "ffmpeg": ("bin/ffmpeg.exe", "9.1", "GyanD/codexffmpeg 9.1"),
+    "ffprobe": ("bin/ffprobe.exe", "9.1", "GyanD/codexffmpeg 9.1"),
+    "yt-dlp": ("bin/yt-dlp.exe", "2026.12.12", "yt-dlp/yt-dlp 2026.12.12"),
+}
+
+
+def windows_media_report_issues(report: object, zip_path: Path, expected_sha: str) -> list[str]:
+    issues: list[str] = []
+    if not isinstance(report, dict):
+        return ["windows: media-report must be an object"]
+    if expected_sha and report.get("source_sha") != expected_sha:
+        issues.append("windows: media-report source_sha mismatch")
+    if not zip_path.is_file() or report.get("archive_sha256") != sha256_file(zip_path):
+        issues.append("windows: media-report archive_sha256 mismatch")
+    tools = report.get("tools")
+    if not isinstance(tools, list):
+        return issues + ["windows: media-report tools must be an array"]
+    names = [item.get("name") for item in tools if isinstance(item, dict)]
+    if len(tools) != 3 or len(set(names)) != 3 or set(names) != set(WINDOWS_MEDIA_TOOLS):
+        issues.append("windows: media-report must contain exactly ffmpeg, ffprobe and yt-dlp")
+        return issues
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            members = set(zf.namelist())
+            for item in tools:
+                name = item["name"]
+                path, version, source = WINDOWS_MEDIA_TOOLS[name]
+                if item.get("path") != path:
+                    issues.append(f"windows: media-report tool path mismatch for {name}")
+                if item.get("version") != version or item.get("source") != source or item.get("architecture") != "x64":
+                    issues.append(f"windows: media-report provenance mismatch for {name}")
+                sha = item.get("sha256")
+                if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                    issues.append(f"windows: media-report sha256 invalid for {name}")
+                elif path not in members:
+                    issues.append(f"windows: ZIP missing {path}")
+                else:
+                    actual = hashlib.sha256(zf.read(path)).hexdigest()
+                    if actual != sha:
+                        issues.append(f"windows: media-report hash mismatch for {name}")
+    except (OSError, zipfile.BadZipFile) as error:
+        issues.append(f"windows: cannot read media ZIP: {error}")
+    return issues
+
+
 def check_windows(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
     directory = out / "windows"
     if not directory.is_dir():
@@ -179,19 +226,9 @@ def check_windows(out: Path, program_version: str, mode: str, upstream: dict, re
             report.bad(f"windows: invalid media-report.json: {error}")
             media_report = {}
         expected_sha = expected_source_sha()
-        if expected_sha and media_report.get("source_sha") != expected_sha:
-            report.bad("windows: media-report source_sha mismatch")
-        tools = media_report.get("tools")
-        if not isinstance(tools, list) or {
-            item.get("name") for item in tools if isinstance(item, dict)
-        } != {"ffmpeg", "ffprobe", "yt-dlp"}:
-            report.bad("windows: media-report must contain ffmpeg, ffprobe and yt-dlp")
-        else:
-            for item in tools:
-                if not isinstance(item, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256", ""))):
-                    report.bad("windows: media-report tool sha256 invalid")
-                if item.get("path") not in ("bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/yt-dlp.exe"):
-                    report.bad("windows: media-report tool path invalid")
+        if zips and zips[0].is_file():
+            for issue in windows_media_report_issues(media_report, zips[0], expected_sha):
+                report.bad(issue)
     if zips:
         archive = zips[0]
         if archive.is_file():
@@ -544,6 +581,50 @@ def self_test() -> int:
         }
         return info
 
+    with tempfile.TemporaryDirectory() as tmp:
+        zpath = Path(tmp) / "portable.zip"
+        members = {
+            "bin/ffmpeg.exe": b"ffmpeg-fixture",
+            "bin/ffprobe.exe": b"ffprobe-fixture",
+            "bin/yt-dlp.exe": b"ytdlp-fixture",
+        }
+        with zipfile.ZipFile(zpath, "w") as zf:
+            for name, data in members.items():
+                zf.writestr(name, data)
+        report = {
+            "source_sha": "a" * 40,
+            "archive_sha256": sha256_file(zpath),
+            "tools": [
+                {
+                    "name": name,
+                    "path": f"bin/{name}.exe" if name != "yt-dlp" else "bin/yt-dlp.exe",
+                    "version": "9.1" if name != "yt-dlp" else "2026.12.12",
+                    "source": "GyanD/codexffmpeg 9.1" if name != "yt-dlp" else "yt-dlp/yt-dlp 2026.12.12",
+                    "architecture": "x64",
+                    "sha256": hashlib.sha256(members["bin/" + ("yt-dlp.exe" if name == "yt-dlp" else f"{name}.exe")]).hexdigest(),
+                }
+                for name in ("ffmpeg", "ffprobe", "yt-dlp")
+            ],
+        }
+        assert windows_media_report_issues(report, zpath, "a" * 40) == []
+        for mutate in ("missing", "duplicate", "path", "sha", "arch", "source", "archive"):
+            bad = json.loads(json.dumps(report))
+            if mutate == "missing":
+                bad["tools"].pop()
+            elif mutate == "duplicate":
+                bad["tools"][1]["name"] = "ffmpeg"
+            elif mutate == "path":
+                bad["tools"][0]["path"], bad["tools"][1]["path"] = bad["tools"][1]["path"], bad["tools"][0]["path"]
+            elif mutate == "sha":
+                bad["tools"][0]["sha256"] = "0" * 64
+            elif mutate == "arch":
+                bad["tools"][0]["architecture"] = "arm64"
+            elif mutate == "source":
+                bad["tools"][2]["source"] = "unknown"
+            else:
+                bad["archive_sha256"] = "0" * 64
+            assert windows_media_report_issues(bad, zpath, "a" * 40), mutate
+        assert windows_media_report_issues(report, zpath, "b" * 40)
     assert docker_info_issues(good("amd64"), "amd64", "full", "a" * 40) == []
     cases = []
     missing = good("amd64")
