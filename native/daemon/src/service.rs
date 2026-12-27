@@ -1641,43 +1641,6 @@ impl DaemonService {
                 Ok(json!({ "ok": true }))
             }
             #[cfg(feature = "plugins")]
-            method::DAEMON_PLUGIN_UPDATE_SETTINGS => {
-                let params = parse_params::<PluginSettingsParams>(params)?;
-                let entries = params.entries.into_iter().collect::<Vec<_>>();
-                if params.lenient {
-                    // 云同步应用插件配置：逐键校验，合法键写入，被拒的键逐条返回。
-                    let rejected = self
-                        .plugin_manager()?
-                        .update_settings_lenient(&params.identity, &entries)
-                        .await
-                        // 被拒的单键已在结果里；到这里的是插件缺失 / 写库失败等整体错误，
-                        // 不能报 InvalidArgument（agent 会当作旧 daemon 整批拒收而不再重试）。
-                        .map_err(|error| internal_error(format!("{error:#}")))?;
-                    return to_value(fluxdown_protocol::daemon::PluginSettingsUpdateResultDto {
-                        ok: true,
-                        rejected: rejected
-                            .into_iter()
-                            .map(|(key, message)| {
-                                fluxdown_protocol::daemon::PluginSettingRejectionDto {
-                                    key,
-                                    message,
-                                }
-                            })
-                            .collect(),
-                    });
-                }
-                self.plugin_manager()?
-                    .update_settings(&params.identity, &entries)
-                    .await
-                    .map_err(|error| match error {
-                        fluxdown_engine::plugin::PluginError::InvalidSetting { key, message } => {
-                            invalid_argument(&key, &message)
-                        }
-                        other => invalid_argument("entries", &other.to_string()),
-                    })?;
-                Ok(json!({ "ok": true }))
-            }
-            #[cfg(feature = "plugins")]
             method::DAEMON_PLUGIN_INSTALL => {
                 let params = parse_params::<PluginInstallParams>(params)?;
                 let bytes = self
@@ -1784,26 +1747,6 @@ impl DaemonService {
                 Ok(json!({ "ok": true }))
             }
             #[cfg(feature = "plugins")]
-            method::DAEMON_PLUGIN_IGNORE_RETRY => {
-                let params = parse_params::<TaskIdParams>(params)?;
-                if self.task(&params.task_id).is_none() {
-                    return Err(not_found());
-                }
-                self.plugin_manager()?
-                    .clear_task_resolver(&params.task_id)
-                    .await
-                    .map_err(|error| match error {
-                        fluxdown_engine::plugin::PluginError::InvalidSetting { key, message } => {
-                            invalid_argument(&key, &message)
-                        }
-                        other => internal_error(format!("{other:#}")),
-                    })?;
-                self.execute_unit(ActorOperation::ResumeTask {
-                    task_id: params.task_id,
-                })
-                .await
-            }
-            #[cfg(feature = "plugins")]
             method::DAEMON_PLUGIN_SITE_DEFAULTS => {
                 let defaults = self
                     .plugin_manager()?
@@ -1865,12 +1808,10 @@ impl DaemonService {
             | method::DAEMON_PLUGIN_PAGE_SCRIPTS
             | method::DAEMON_PLUGIN_PAGE_SCRIPT_SOURCE
             | method::DAEMON_PLUGIN_SET_ENABLED
-            | method::DAEMON_PLUGIN_UPDATE_SETTINGS
             | method::DAEMON_PLUGIN_INSTALL
             | method::DAEMON_PLUGIN_INSTALL_DEV
             | method::DAEMON_PLUGIN_RELOAD_DEV
             | method::DAEMON_PLUGIN_UNINSTALL
-            | method::DAEMON_PLUGIN_IGNORE_RETRY
             | method::DAEMON_PLUGIN_ARCHIVE_RULES
             | method::DAEMON_PLUGIN_SITE_DEFAULTS
             | method::DAEMON_PLUGIN_SET_SITE_DEFAULT
