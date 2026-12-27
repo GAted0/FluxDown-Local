@@ -145,6 +145,7 @@ async function wd(method, path, body) {
 }
 const summary = [];
 let sessionId;
+let lastObserved;
 try {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     try { await fetch(`${base}/status`); break; } catch { await sleep(100); }
@@ -169,10 +170,13 @@ try {
         nav: !!document.querySelector('nav[aria-label="Activity"]'),
         task: document.body.innerText.includes('fd-ci-before.bin'),
         trigger: !!document.querySelector('[data-assistant-trigger]'),
-        panel: !!document.querySelector('#assistant-panel')
+        panel: !!document.querySelector('#assistant-panel'),
+        error: document.querySelector('[role="alert"]')?.textContent ?? '',
+        body: document.body.innerText.slice(0, 300)
       };`,
       args: [],
     });
+    lastObserved = observed;
     if (observed.path !== "/login" && observed.path !== "/setup" && observed.task && observed.nav) break;
     await sleep(250);
   }
@@ -215,6 +219,7 @@ try {
 } catch (error) {
   console.error(`web assistant browser check failed: ${error instanceof Error ? error.message : String(error)}`);
   console.error(`browser check diagnostics: api=${JSON.stringify([...new Set(apiPaths)])} rpc=${JSON.stringify([...new Set(rpcMethods)])}`);
+  console.error(`browser check last observed: ${JSON.stringify(lastObserved)}`);
   throw error;
 } finally {
   if (process.env.GITHUB_STEP_SUMMARY) {
