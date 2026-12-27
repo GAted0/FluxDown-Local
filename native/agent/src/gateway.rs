@@ -5331,10 +5331,6 @@ mod tests {
             Lane::Slow
         ));
         assert!(matches!(lane_for("agent.remote.reconnect"), Lane::Local));
-        for name in [
-        ] {
-            assert!(matches!(lane_for(name), Lane::Cloud), "{name}");
-        }
         // 取同步闸门的同步方法可能排在分钟级的集合对账之后:不占用串行的 Cloud 通道;只读 / 开关方法仍走 Cloud。
         for name in [
             fluxdown_protocol::method::AGENT_SYNC_NOW,
