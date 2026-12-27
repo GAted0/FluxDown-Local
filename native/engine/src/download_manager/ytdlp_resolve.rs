@@ -442,10 +442,24 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(unix)]
     #[tokio::test]
     async fn ordinary_download_does_not_require_or_invoke_ytdlp() {
+        use std::os::unix::fs::PermissionsExt;
+
         let root = temp_root("ordinary");
         let (db, mut mgr) = manager(&root).await;
+        let marker = root.join("ytdlp-was-invoked");
+        let script = root.join("must-not-run-ytdlp");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\ntouch '{}'\nexit 42\n", marker.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        db.set_config(CONFIG_YTDLP_PATH, &script.to_string_lossy())
+            .await
+            .unwrap();
         let task_id = mgr
             .create_task(ordinary_spec(&root))
             .await
@@ -454,6 +468,7 @@ mod tests {
         assert_eq!(task.url, "https://example.test/plain.bin");
         assert!(db.load_audio_url(&task_id).await.unwrap().is_none());
         assert_eq!(db.load_all_tasks().await.unwrap().len(), 1);
+        assert!(!marker.exists(), "ordinary download must not invoke yt-dlp");
         drop(mgr);
         let _ = std::fs::remove_dir_all(&root);
     }
