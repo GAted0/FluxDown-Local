@@ -248,7 +248,8 @@ jobs:
             test -x "$(command -v chromedriver)"
           fi
           "$chrome_bin" --version
-          bun scripts/local/web/assistant_browser_check.mjs
+          SCENARIO=clean bun scripts/local/web/assistant_browser_check.mjs
+          SCENARIO=legacy bun scripts/local/web/assistant_browser_check.mjs
 
   extension:
     name: Browser extension test, typecheck and build

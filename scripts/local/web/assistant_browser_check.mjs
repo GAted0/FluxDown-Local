@@ -23,9 +23,13 @@ const version = (bin) => Bun.spawnSync([bin, "--version"], { stdout: "pipe", std
 console.log(`browser check tools: chrome=${chrome} (${version(chrome)}), driver=${driver}`);
 
 const TEST_KEY = "ci9-" + randomUUID();
+const scenario = process.env.SCENARIO === "legacy" ? "legacy" : "clean";
 const tokenProtocol = "fluxdown.token." + Buffer.from(TEST_KEY, "utf8").toString("base64url");
 let authenticatedUpgrades = 0;
 let taskPages = 0;
+let createCalls = 0;
+let lastCreateParams;
+let createdTaskId = "fd-ci-new-1";
 const rpcMethods = [];
 const rpcIds = new Set();
 const apiPaths = [];
@@ -42,6 +46,13 @@ const fixtureTask = () => ({
   totalBytes: 1024,
   createdAt: "1",
 });
+const newTask = () => ({
+  ...fixtureTask(),
+  taskId: createdTaskId,
+  fileName: "fd-ci-after.bin",
+  url: `${server.url.origin}/fixture/fd-ci-after.bin`,
+});
+let tasks = [fixtureTask()];
 const snapshot = () => ({
   epoch: "ci",
   sequence: 1,
@@ -53,7 +64,7 @@ const snapshot = () => ({
       // preferences, shell controls, the download table or the status bar.
       preferences: { revision: 1, values: {} },
       daemon: {
-        tasks: [], taskTotal: 1, taskRuntime: {},
+        tasks: [], taskTotal: tasks.length, taskRuntime: {},
         queues: [], queuePositions: [], queueTotal: 0, groups: [],
         config: { revision: 1, values: { default_save_dir: "/tmp" } },
         rssSources: [], rssItemRevisions: {}, plugins: [], components: [],
@@ -91,8 +102,8 @@ const page = (section) => ({
   epoch: "ci",
   sequence: 1,
   section,
-  total: section === "tasks" ? 1 : 0,
-  ...(section === "tasks" ? { tasks: [fixtureTask()] } : { queue: [] }),
+  total: section === "tasks" ? tasks.length : 0,
+  ...(section === "tasks" ? { tasks } : { queue: [] }),
 });
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
@@ -155,8 +166,18 @@ server = Bun.serve({
         }
       } else if (method === "system.ping") {
         response = rpcFrame(id, {});
-      } else if (method.startsWith("daemon.task.create") || method.startsWith("daemon.task.list")) {
-        response = rpcFrame(id, { tasks: [fixtureTask()], total: 1, task: fixtureTask() });
+      } else if (method === "daemon.task.createMany") {
+        createCalls += 1;
+        lastCreateParams = frame?.params;
+        if (!tasks.some((item) => item.taskId === createdTaskId)) tasks = [...tasks, newTask()];
+        response = rpcFrame(id, { results: [{ taskId: createdTaskId }] });
+        if (id !== undefined) {
+          ws.send(response);
+          ws.send(JSON.stringify({ method: "service.event", params: { epoch: "ci", sequence: 2, event: { service: "agent", event: { type: "daemon", data: { type: "taskChanged", data: newTask() } } } } }));
+          return;
+        }
+      } else if (method.startsWith("daemon.task.list")) {
+        response = rpcFrame(id, { tasks, total: tasks.length });
       } else {
         response = rpcError(id, -32601, `unsupported test method: ${method}`);
       }
@@ -219,6 +240,13 @@ try {
   stage = "login-form";
   await wd("POST", `/session/${sessionId}/timeouts`, { implicit: 5000 });
   await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/` });
+  if (scenario === "legacy") {
+    await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `localStorage.setItem('fluxdown.chromeLayout', JSON.stringify({ railTop: ['rss', 'assistantPanel', 'assistant', 'downloads', 'webhooks'], railBottom: [], titleLeading: [], titleTrailing: [], statusLeading: [], statusTrailing: [], hidden: [] })); return true;`,
+      args: [],
+    });
+    await wd("POST", `/session/${sessionId}/refresh`, {});
+  }
   // Capture runtime errors before the click. Only report a category and
   // allow-listed property names, never page text, raw WS frames or credentials.
   await wd("POST", `/session/${sessionId}/execute/sync`, {
@@ -255,6 +283,7 @@ try {
         task: Array.from(document.querySelectorAll('main [role="row"], main [title="fd-ci-before.bin"]'))
           .some(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"
             && el.innerText.includes("fd-ci-before.bin")),
+        navOrder: [...document.querySelectorAll('nav[aria-label="Activity"] a')].map((link) => new URL(link.href).pathname),
         trigger: !!document.querySelector('[data-assistant-trigger]'),
         panel: !!document.querySelector('#assistant-panel'),
         hasAlert: !!document.querySelector('[role="alert"]'),
@@ -270,6 +299,10 @@ try {
   if (!observed || observed.path === "/login" || observed.path === "/setup") throw new Error("login did not leave /login or /setup");
   if (!observed.nav) throw new Error("Activity navigation missing");
   if (!observed.task) throw new Error("fixture task not visible");
+  const rssAt = observed.navOrder.indexOf("/rss");
+  const downloadsAt = observed.navOrder.indexOf("/");
+  if (scenario === "legacy" && !(rssAt >= 0 && downloadsAt > rssAt)) throw new Error("legacy layout order not restored");
+  if (scenario === "clean" && !(downloadsAt >= 0 && rssAt > downloadsAt)) throw new Error("clean layout order unexpected");
   if (observed.trigger || observed.panel) throw new Error("assistant UI present after login");
   if (authenticatedUpgrades < 1 || taskPages < 1) throw new Error("missing authenticated task page");
   stage = "shortcuts";
@@ -298,13 +331,44 @@ try {
   if (!ctrl || !meta) throw new Error(`modified K not delivered: ${JSON.stringify(result.events)}`);
   if (result.trigger || result.panel) throw new Error(`assistant UI present: ${JSON.stringify(result)}`);
   if (rpcMethods.some((method) => method.startsWith("agent.assistant."))) throw new Error("assistant RPC method observed");
+  stage = "create-download";
+  await wd("POST", `/session/${sessionId}/actions`, { actions: [{ type: "key", id: "keyboard", actions: [
+    { type: "keyDown", value: "\uE009" }, { type: "keyDown", value: "n" },
+    { type: "keyUp", value: "n" }, { type: "keyUp", value: "\uE009" },
+  ] }] });
+  const urlInput = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "#new-download-urls" });
+  const urlId = urlInput["element-6066-11e4-a52e-4f735466cecf"];
+  if (!urlId) throw new Error("NewDownloadDialog did not open");
+  const fixtureUrl = `${server.url.origin}/fixture/fd-ci-after.bin`;
+  await wd("POST", `/session/${sessionId}/element/${urlId}/value`, { text: fixtureUrl, value: [...fixtureUrl] });
+  await wd("POST", `/session/${sessionId}/execute/sync`, {
+    script: `const form = document.querySelector('#new-download-urls')?.closest('form'); if (!form) return false; form.requestSubmit(); return true;`,
+    args: [],
+  });
+  let createdVisible = false;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    createdVisible = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `return Array.from(document.querySelectorAll('main [role="row"], main [title="fd-ci-after.bin"]')).some(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && el.innerText.includes('fd-ci-after.bin')) && !document.querySelector('#new-download-urls');`,
+      args: [],
+    });
+    if (createdVisible) break;
+    await sleep(250);
+  }
+  if (!createdVisible) throw new Error("created task row not visible after dialog submit");
+  if (createCalls !== 1) throw new Error(`expected exactly one createMany call, got ${createCalls}`);
+  const params = lastCreateParams;
+  if (!params || typeof params.batchId !== "string" || params.batchId.length === 0 || !Array.isArray(params.items) || params.items.length !== 1 || params.items[0]?.url !== fixtureUrl) {
+    throw new Error("createMany params invalid");
+  }
+  if (!params.common || typeof params.common !== "object") throw new Error("createMany common missing");
+  if (createdTaskId === "fd-ci-task-1") throw new Error("created task id must differ from fixture");
   const methodCounts = {};
   for (const method of rpcMethods) methodCounts[method] = (methodCounts[method] ?? 0) + 1;
   const hello = rpcMethods.filter((method) => method === "system.hello").length;
   const snapshots = rpcMethods.filter((method) => method === "system.snapshot").length;
   const pages = rpcMethods.filter((method) => method === "system.taskPage").length;
   if (hello < 1 || snapshots < 1 || pages < 1) throw new Error(`required RPC methods missing: ${JSON.stringify(methodCounts)}`);
-  summary.push(`login=passed task_visible=passed hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} assistant=0 rpc_ids=${rpcIds.size}`);
+  summary.push(`scenario=${scenario} login=passed task_visible=passed nav_order=${JSON.stringify(observed.navOrder)} hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} create_calls=${createCalls} created_visible=${createdVisible} assistant=0 rpc_ids=${rpcIds.size}`);
   console.log(`web assistant browser check passed: keys=${result.events.length} methods=${JSON.stringify(methodCounts)} assistant=0`);
 } catch (error) {
   const info = JSON.stringify(diagnostics());
