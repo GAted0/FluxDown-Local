@@ -663,20 +663,6 @@ export interface PageParams {
   pageSize?: number;
 }
 
-export interface ReferralListRecordsParams extends PageParams {
-  /** 按买家昵称/邮箱子串过滤。 */
-  search?: string;
-}
-
-export interface ReferralCreateCodeParams {
-  /** 空 / 省略 = 服务端随机生成 8 位。 */
-  code?: string;
-}
-
-export interface ReferralDeleteCodeParams {
-  id: string;
-}
-
 export interface ReferralValidateParams {
   code: string;
   planCode: string;

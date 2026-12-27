@@ -212,56 +212,6 @@ export interface CloudOrder {
   expiresAt: string;
 }
 
-export interface CloudReferralRule {
-  planCode: string;
-  planName: string;
-  priceMinor: number;
-  discountMinor: number;
-  rewardPercent: number;
-}
-
-export interface CloudReferralSummary {
-  enabled: boolean;
-  description: string;
-  rewardEnabled: boolean;
-  contact: string;
-  invitedCount: number;
-  pendingRewardMinor: number;
-  paidRewardMinor: number;
-  totalRewardMinor: number;
-  rules: CloudReferralRule[];
-}
-
-export interface CloudReferralCode {
-  id: string;
-  code: string;
-  paidOrderCount: number;
-  rewardMinor: number;
-  createdAt: string;
-}
-
-export interface CloudReferralCodesResult {
-  total: number;
-  items: CloudReferralCode[];
-}
-
-export interface CloudReferralRecord {
-  id: string;
-  buyerLabel: string;
-  orderAmountMinor: number;
-  rewardMinor: number;
-  rewardPercent: number;
-  status: string;
-  createdAt: string;
-  paidAt: string | null;
-  referralCode: string | null;
-}
-
-export interface CloudReferralRecordsResult {
-  total: number;
-  items: CloudReferralRecord[];
-}
-
 export interface CloudReferralValidateResult {
   valid: boolean;
   discountMinor: number;

@@ -39,10 +39,6 @@ import type {
   CloudOrder,
   CloudPlan,
   CloudProfile,
-  CloudReferralCode,
-  CloudReferralCodesResult,
-  CloudReferralRecordsResult,
-  CloudReferralSummary,
   CloudReferralValidateResult,
   InstalledPlugin,
   PrivatePluginInstallRequest,
@@ -65,16 +61,12 @@ import type {
   OrderCreateParams,
   OrderGetParams,
   OriginIdCheckResult,
-  PageParams,
   PendingCaptureDto,
   PowerArmParams,
   PowerArmResult,
   PreferencesPatchParams,
   PreferencesPatchResult,
   RandomOriginIdResult,
-  ReferralCreateCodeParams,
-  ReferralDeleteCodeParams,
-  ReferralListRecordsParams,
   ReferralValidateParams,
   RegisterParams,
   RegisterVerifyParams,
@@ -281,16 +273,6 @@ const order = {
 };
 
 const referral = {
-  summary: () => call<CloudReferralSummary>(METHOD.AGENT_REFERRAL_SUMMARY),
-  listCodes: (params?: PageParams) =>
-    call<CloudReferralCodesResult>(METHOD.AGENT_REFERRAL_LIST_CODES, params),
-  createCode: (params?: ReferralCreateCodeParams) =>
-    call<CloudReferralCode>(METHOD.AGENT_REFERRAL_CREATE_CODE, params),
-  /** FluxCloud 原样响应（结构未固定）。 */
-  deleteCode: (params: ReferralDeleteCodeParams) =>
-    call<JsonValue>(METHOD.AGENT_REFERRAL_DELETE_CODE, params),
-  listRecords: (params?: ReferralListRecordsParams) =>
-    call<CloudReferralRecordsResult>(METHOD.AGENT_REFERRAL_LIST_RECORDS, params),
   validate: (params: ReferralValidateParams) =>
     call<CloudReferralValidateResult>(METHOD.AGENT_REFERRAL_VALIDATE, params),
 };
