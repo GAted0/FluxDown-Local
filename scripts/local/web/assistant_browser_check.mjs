@@ -52,7 +52,7 @@ const newTask = () => ({
   fileName: "fd-ci-after.bin",
   url: `${server.url.origin}/fixture/fd-ci-after.bin`,
 });
-let tasks = [fixtureTask()];
+let tasks = [];
 const snapshot = () => ({
   epoch: "ci",
   sequence: 1,
@@ -185,6 +185,7 @@ server = Bun.serve({
     },
   },
 });
+tasks = [fixtureTask()];
 
 const freePort = () => {
   const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
