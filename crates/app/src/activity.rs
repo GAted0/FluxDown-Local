@@ -23,8 +23,7 @@ pub(crate) const RSS_ROUTE: RouteId = RouteId::new(RSS_ID);
 pub(crate) const OFFLINE_ROUTE: RouteId = RouteId::new(OFFLINE_ID);
 pub(crate) const WEBHOOKS_ROUTE: RouteId = RouteId::new(WEBHOOKS_ID);
 
-/// chrome 条目，按自上而下顺序（路由在上，动作在下）。AI 助手不是路由：它是窗口右侧面板的
-/// 开关，默认摆在状态栏（见 `chrome_layout::catalog`）。
+/// chrome 条目，按自上而下顺序（路由在上，动作在下）。
 ///
 /// [`Self::ALL`] 是唯一构造点：新增变体未登记进 `ALL` 会触发 `dead_code`（`clippy -D warnings` 拦截），
 /// 而 [`Self::button_id`] / [`Self::toggle`] 与主窗口装配的穷尽 `match` 迫使补齐元数据与内容。
@@ -34,13 +33,12 @@ pub(crate) enum ActivityEntry {
     Rss,
     Offline,
     Webhooks,
-    Assistant,
     Account,
     Settings,
 }
 
 impl ActivityEntry {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Downloads,
         Self::Rss,
         Self::Offline,
@@ -56,7 +54,6 @@ impl ActivityEntry {
             Self::Rss => "activity-rss",
             Self::Offline => "activity-offline",
             Self::Webhooks => "activity-webhooks",
-            Self::Assistant => "activity-assistant",
             Self::Account => "activity-account",
             Self::Settings => "activity-settings",
         }
@@ -70,7 +67,6 @@ impl ActivityEntry {
             Self::Rss => RSS_ID,
             Self::Offline => OFFLINE_ID,
             Self::Webhooks => WEBHOOKS_ID,
-            Self::Assistant => "assistantPanel",
             Self::Account => "account",
             Self::Settings => "settings",
         }
@@ -83,7 +79,6 @@ impl ActivityEntry {
             Self::Rss => "sidebarRss",
             Self::Offline => "offlineNavTitle",
             Self::Webhooks => "pushNavTitle",
-            Self::Assistant => "assistantNavTitle",
             Self::Account => "settingsCatAccount",
             Self::Settings => fluxdown_ui_i18n::keys::SETTINGS,
         }
@@ -96,7 +91,7 @@ impl ActivityEntry {
             Self::Rss => Some(RSS_ROUTE),
             Self::Offline => Some(OFFLINE_ROUTE),
             Self::Webhooks => Some(WEBHOOKS_ROUTE),
-            Self::Assistant | Self::Account | Self::Settings => None,
+            Self::Account | Self::Settings => None,
         }
     }
 
@@ -119,11 +114,6 @@ impl ActivityEntry {
                 title_key: "showActivityWebhooks",
                 desc_key: "showActivityWebhooksDesc",
             }),
-            Self::Assistant => Some(ActivityBarToggle::Pref {
-                pref_key: "ui.show_activity_assistant",
-                title_key: "showActivityAssistant",
-                desc_key: "showActivityAssistantDesc",
-            }),
             Self::Account => Some(ActivityBarToggle::Pref {
                 pref_key: "ui.show_activity_account",
                 title_key: "showActivityAccount",
@@ -135,7 +125,6 @@ impl ActivityEntry {
     /// 云端门控与 agent 能力决定对应条目是否可用（活动栏与设置开关）。
     fn available(self, desktop: &Desktop) -> bool {
         match self {
-            Self::Assistant => desktop.assistant_visible,
             Self::Offline => desktop.offline_supported,
             Self::Downloads | Self::Rss | Self::Webhooks | Self::Account | Self::Settings => true,
         }
@@ -204,31 +193,6 @@ pub(crate) fn set_offline_supported(cx: &mut App, supported: bool) {
     };
     let preferences = Desktop::preferences(cx).clone();
     shell.update(cx, |shell, cx| apply_visibility(shell, &preferences, cx));
-}
-
-/// 云端入口可见性 → 主窗口状态栏按钮（与偏好取与）；变为不可见时收起已打开的助手面板。
-/// 命令面板与设置页在构建时读 [`Desktop::assistant_visible`]。
-pub(crate) fn set_assistant_visible(cx: &mut App, visible: bool) {
-    let desktop = Desktop::global_mut(cx);
-    if desktop.assistant_visible == visible {
-        return;
-    }
-    desktop.assistant_visible = visible;
-    sync_settings_activity_bar(cx);
-    let Some(shell) = Desktop::global(cx)
-        .main_shell
-        .as_ref()
-        .and_then(WeakEntity::upgrade)
-    else {
-        return;
-    };
-    let preferences = Desktop::preferences(cx).clone();
-    shell.update(cx, |shell, cx| {
-        apply_visibility(shell, &preferences, cx);
-        if !visible {
-            shell.set_side_panel_open(false, cx);
-        }
-    });
 }
 
 /// 偏好 → 活动栏可选入口可见性；幂等，窗口创建与每次偏好快照/事件都走这里。

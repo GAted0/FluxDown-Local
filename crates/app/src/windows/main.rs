@@ -163,7 +163,6 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
                         })
                     }),
                 ),
-                ActivityEntry::Assistant => {}
                 ActivityEntry::Webhooks => routes.push(ShellRoute::new(
                     crate::activity::WEBHOOKS_ROUTE,
                     button_id,

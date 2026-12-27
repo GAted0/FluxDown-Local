@@ -197,6 +197,16 @@ jobs:
           cargo check --locked
           -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh
           --features fluxdown_agent/desktop --bins
+      - name: GPUI assistant removal regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- --list \
+            | grep -F "chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items"
+          cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- \
+            chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items --exact
+          cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- \
+            command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered --exact
 
   web:
     name: Web SPA lint, test and build

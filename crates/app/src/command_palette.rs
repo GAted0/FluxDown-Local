@@ -290,7 +290,6 @@ fn commands(labels: &Labels, cx: &App) -> Vec<PaletteItem> {
                     .keywords([page.to_owned()]),
                 );
             }
-            ActivityEntry::Assistant => {}
             ActivityEntry::Account => items.push(labels.command(
                 "cmd.open_account",
                 label_key,
@@ -421,12 +420,11 @@ fn run_in_downloads(cx: &mut App, command: PageCommand) {
 #[cfg(test)]
 mod tests {
     use super::command_shortcut_id;
-    use crate::activity::{ActivityEntry, pref_key_for_layout_id};
+    use crate::activity::pref_key_for_layout_id;
 
     #[test]
     fn removed_assistant_commands_and_legacy_layout_entries_are_not_registered() {
         assert_eq!(command_shortcut_id("cmd.toggle_assistant"), None);
-        assert!(!ActivityEntry::ALL.contains(&ActivityEntry::Assistant));
         assert_eq!(pref_key_for_layout_id("assistantPanel"), None);
     }
 }

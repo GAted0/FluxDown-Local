@@ -24,7 +24,7 @@ use crate::activity::{ActivityEntry, DOWNLOADS_ROUTE};
 pub(crate) const CHROME_LAYOUT_PREF: &str = "ui.chrome_layout";
 
 /// 布局目录：活动栏条目在前（路由在上、动作在下），随后是下载控件（状态栏自左向右）、
-/// AI 助手面板开关与版本条目（默认状态栏最右，有更新时兼作更新入口），最后是下载页顶栏控件。
+/// 版本条目（默认状态栏最右，有更新时兼作更新入口），最后是下载页顶栏控件。
 /// 全部条目均可移动、可隐藏（下载页与设置也不例外，便于只剩两者时隐藏其一触发活动栏自动收起）。
 pub(crate) fn catalog() -> Vec<ChromeItemSpec> {
     let activity = ActivityEntry::ALL.into_iter().filter_map(|entry| {
@@ -33,8 +33,6 @@ pub(crate) fn catalog() -> Vec<ChromeItemSpec> {
             | ActivityEntry::Rss
             | ActivityEntry::Offline
             | ActivityEntry::Webhooks => (ChromeZone::RailTop, ChromeFamilies::ALL),
-            // AI 助手开关默认紧挨版本号左侧，在下方 `assistant` 处按序登记。
-            ActivityEntry::Assistant => return None,
             // 账户头像是固定 32px 的自绘视图，高于状态栏。
             ActivityEntry::Account => (ChromeZone::RailBottom, ChromeFamilies::RAIL_TITLE),
             ActivityEntry::Settings => (ChromeZone::RailBottom, ChromeFamilies::ALL),
@@ -75,12 +73,6 @@ pub(crate) fn catalog() -> Vec<ChromeItemSpec> {
             ChromeFamilies::TITLE,
         )
     });
-    // AI 助手开关紧挨版本号左侧：目录顺序决定默认区域内的先后。
-    let assistant = ChromeItemSpec::new(
-        ActivityEntry::Assistant.layout_id(),
-        ChromeZone::StatusTrailing,
-        ChromeFamilies::ALL,
-    );
     // 版本号是文字条目，放不进窄活动栏。
     let version = ChromeItemSpec::new(
         VERSION_WIDGET_ID,
@@ -89,7 +81,7 @@ pub(crate) fn catalog() -> Vec<ChromeItemSpec> {
     );
     activity
         .chain(widgets)
-        .chain([assistant, version])
+        .chain([version])
         .chain(page_widgets)
         .collect()
 }
@@ -194,6 +186,8 @@ pub(crate) fn apply(
 #[cfg(test)]
 mod tests {
     use super::catalog;
+    use fluxdown_ui_shell::{ChromeLayout, ChromeZone};
+    use serde_json::json;
 
     /// 全部目录条目均可隐藏（含下载页与设置），避免活动栏只剩这两项时无法再隐藏其中之一。
     #[test]
@@ -204,5 +198,34 @@ mod tests {
             .map(|spec| spec.id.to_string())
             .collect();
         assert!(fixed.is_empty(), "unexpected fixed chrome items: {fixed:?}");
+    }
+
+    #[test]
+    fn legacy_assistant_entries_are_dropped_without_losing_other_chrome_items() {
+        let items = catalog();
+        let ids: Vec<String> = items.iter().map(|item| item.id.to_string()).collect();
+        assert!(!ids.iter().any(|id| id == "assistant" || id == "assistantPanel"));
+        for kept in ["downloads", "rss", "settings", "appVersion", "downloadLimit"] {
+            assert!(ids.iter().any(|id| id == kept), "missing chrome item: {kept}");
+        }
+        let stored = json!({
+            "railTop": ["rss", "assistantPanel", "assistant", "downloads"],
+            "statusTrailing": ["downloadLimit", "assistantPanel", "appVersion"],
+            "hidden": ["assistantPanel", "diskFree"],
+        });
+        let layout = ChromeLayout::from_value(Some(&stored), &items);
+        assert_eq!(layout.zone_of("assistantPanel"), None);
+        assert_eq!(layout.zone_of("assistant"), None);
+        assert_eq!(layout.zone_of("downloads"), Some(ChromeZone::RailTop));
+        assert_eq!(layout.zone_of("settings"), Some(ChromeZone::RailBottom));
+        assert_eq!(layout.zone_of("appVersion"), Some(ChromeZone::StatusTrailing));
+        let rail: Vec<&str> = layout
+            .items(ChromeZone::RailTop)
+            .iter()
+            .map(|id| id.as_ref())
+            .collect();
+        assert!(rail.iter().position(|id| *id == "rss") < rail.iter().position(|id| *id == "downloads"));
+        assert!(layout.is_hidden("diskFree"));
+        assert!(!layout.is_hidden("assistantPanel"));
     }
 }
