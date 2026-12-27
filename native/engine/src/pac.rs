@@ -11,7 +11,7 @@
 //!
 //! # 决策
 //!
-//! 带 `plugins` feature（桌面 / NAS）时经 `pac_js` 执行 `FindProxyForURL`，
+//! 带 `pac-js` feature（桌面 / NAS）时经 `pac_js` 执行 `FindProxyForURL`，
 //! 按 Chromium 约定传 URL（https 只传 `scheme://host[:port]/`，不暴露路径与查询），
 //! 结果按 (PAC URL, URL) 缓存 60s。无 JS 引擎（手机 / CLI）或脚本执行失败时
 //! 退化为「脚本里出现的代理端点」（`evaluated = false`）：Auto 用它作系统代理
@@ -50,13 +50,13 @@ const FAILURE_TTL: Duration = Duration::from_secs(30);
 /// 脚本缓存条目上限；PAC URL 实际只有 1~2 个，超限直接清空重来。
 const CACHE_MAX_ENTRIES: usize = 16;
 /// 单次 `FindProxyForURL` 执行的总预算（含脚本内 DNS）。
-#[cfg(feature = "plugins")]
+#[cfg(feature = "pac-js")]
 const EVAL_BUDGET: Duration = Duration::from_secs(3);
 /// 决策缓存时长。
-#[cfg(feature = "plugins")]
+#[cfg(feature = "pac-js")]
 const DECISION_TTL: Duration = Duration::from_secs(60);
 /// 决策缓存条目上限。
-#[cfg(feature = "plugins")]
+#[cfg(feature = "pac-js")]
 const DECISION_CACHE_MAX: usize = 256;
 /// 失败代理的冷却时长（Chromium 默认 5 分钟）。
 const BAD_PROXY_TTL: Duration = Duration::from_secs(300);
@@ -300,7 +300,7 @@ async fn fetch_file(url: &Url, max_bytes: usize) -> Result<String, String> {
 /// 按下载链接做一次 PAC 决策。脚本取不到 → `None`（调用方按「没有 PAC」处理）。
 pub(crate) async fn decide(pac_url: &str, url: &str) -> Option<PacDecision> {
     let script = script_for_task(pac_url).await?;
-    #[cfg(feature = "plugins")]
+    #[cfg(feature = "pac-js")]
     if let Some((target, host)) = pac_target(url) {
         match evaluate(&script, pac_url, target, host).await {
             Ok(entries) => {
@@ -314,7 +314,7 @@ pub(crate) async fn decide(pac_url: &str, url: &str) -> Option<PacDecision> {
             }
         }
     }
-    #[cfg(not(feature = "plugins"))]
+    #[cfg(not(feature = "pac-js"))]
     let _no_js_engine = url;
     Some(PacDecision {
         entries: extract_proxy_endpoints(&script)
@@ -325,20 +325,20 @@ pub(crate) async fn decide(pac_url: &str, url: &str) -> Option<PacDecision> {
     })
 }
 
-#[cfg(feature = "plugins")]
+#[cfg(feature = "pac-js")]
 struct DecisionSlot {
     script: Arc<str>,
     expires: Instant,
     entries: Vec<PacEntry>,
 }
 
-#[cfg(feature = "plugins")]
+#[cfg(feature = "pac-js")]
 type DecisionCache = HashMap<(String, String), DecisionSlot>;
 
-#[cfg(feature = "plugins")]
+#[cfg(feature = "pac-js")]
 static DECISIONS: Mutex<Option<DecisionCache>> = Mutex::new(None);
 
-#[cfg(feature = "plugins")]
+#[cfg(feature = "pac-js")]
 async fn evaluate(
     script: &Arc<str>,
     pac_url: &str,
@@ -385,7 +385,7 @@ async fn evaluate(
 /// 下载链接 → 传给 `FindProxyForURL` 的 `(url, host)`（Chromium 约定）：https/wss
 /// 只传 `scheme://host[:port]/`；其余协议去掉用户信息与片段后原样传；host 小写、
 /// IPv6 不带方括号。非层级 URL（无 host）→ `None`。
-#[cfg_attr(not(feature = "plugins"), allow(dead_code))] // 仅执行 PAC 脚本（plugins）时调用；其余构建保留供单测覆盖
+#[cfg_attr(not(feature = "pac-js"), allow(dead_code))] // 仅执行 PAC 脚本（pac-js）时调用；其余构建保留供单测覆盖
 pub(crate) fn pac_target(url: &str) -> Option<(String, String)> {
     let mut parsed = Url::parse(url).ok()?;
     let host = match parsed.host()? {
@@ -410,7 +410,7 @@ pub(crate) fn pac_target(url: &str) -> Option<(String, String)> {
 
 /// 解析 `FindProxyForURL` 的返回串（`"PROXY a:1; SOCKS5 b:2; DIRECT"`），按顺序
 /// 保留可用指令；无法识别的指令跳过（与浏览器一致）。
-#[cfg_attr(not(feature = "plugins"), allow(dead_code))] // 仅执行 PAC 脚本（plugins）时调用；其余构建保留供单测覆盖
+#[cfg_attr(not(feature = "pac-js"), allow(dead_code))] // 仅执行 PAC 脚本（pac-js）时调用；其余构建保留供单测覆盖
 pub(crate) fn parse_pac_result(raw: &str) -> Vec<PacEntry> {
     raw.split(';').filter_map(parse_directive).collect()
 }
@@ -572,7 +572,7 @@ fn parse_endpoint(raw: &str) -> Option<(String, u16)> {
 }
 
 /// 剩余预算；耗尽返回错误（`recv_timeout` 的 0 时长没有意义）。
-#[cfg_attr(not(feature = "plugins"), allow(dead_code))] // 仅 PAC 脚本内 DNS（plugins）调用
+#[cfg_attr(not(feature = "pac-js"), allow(dead_code))] // 仅 PAC 脚本内 DNS（pac-js）调用
 fn remaining(deadline: Instant) -> Result<Duration, String> {
     let left = deadline.saturating_duration_since(Instant::now());
     if left.is_zero() {
@@ -585,7 +585,7 @@ fn remaining(deadline: Instant) -> Result<Duration, String> {
 /// 在独立线程里解析域名，调用方最多等到 `deadline`；超时按失败处理，解析线程
 /// 自然结束、不 join。`localhost` 直接解析（走 hosts，不会卡网络）。PAC 脚本里
 /// 的 `dnsResolve` 等经此保证有界。
-#[cfg_attr(not(feature = "plugins"), allow(dead_code))] // 仅 PAC 脚本内 DNS（plugins）调用
+#[cfg_attr(not(feature = "pac-js"), allow(dead_code))] // 仅 PAC 脚本内 DNS（pac-js）调用
 pub(crate) fn resolve_bounded<F>(
     name: &str,
     port: u16,

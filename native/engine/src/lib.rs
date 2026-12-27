@@ -99,8 +99,8 @@ pub mod net_probe;
 pub(crate) mod output;
 /// 系统 PAC：脚本获取与缓存、按下载链接决策、失败代理记忆。
 pub(crate) mod pac;
-/// 系统 PAC 脚本的 `FindProxyForURL` JS 执行器（QuickJS，仅 `plugins` feature）。
-#[cfg(feature = "plugins")]
+/// 系统 PAC 脚本的 `FindProxyForURL` JS 执行器（QuickJS，`pac-js` feature）。
+#[cfg(feature = "pac-js")]
 pub(crate) mod pac_js;
 /// 任务起跑时按系统 PAC 修正出口（System / Auto 模式）。
 pub(crate) mod pac_route;

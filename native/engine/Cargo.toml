@@ -88,8 +88,11 @@ if-addrs = "0.15"
 http = "1.4.0"
 
 [features]
-# 默认关闭；desktop/server 构建显式开启，mobile（Android/iOS）保持关闭以免背 JS 引擎债。
-plugins = ["dep:rquickjs", "dep:zip", "dep:ed25519-dalek", "dep:file-format"]
+# 插件系统（已移除其启动路径，等待后续删除）。PAC 脚本执行已拆为独立 `pac-js`。
+plugins = ["pac-js", "dep:zip", "dep:ed25519-dalek", "dep:file-format"]
+# 系统 PAC 脚本的 `FindProxyForURL` JS 执行器（QuickJS）。与插件系统无关，
+# 桌面 / 服务端（Daemon）默认开启以保留系统 PAC 行为。
+pac-js = ["dep:rquickjs"]
 # 组件托管安装（ffmpeg 下载/解压）；desktop/server 开启，mobile/CLI 关闭。
 components = ["dep:zip"]
 # P2P 能力（BitTorrent / eD2K）。默认开启；App Store 的 iOS 商店构建通过

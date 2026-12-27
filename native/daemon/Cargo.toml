@@ -30,9 +30,11 @@ tracing = "0.1"
 uuid = { version = "1.23.4", features = ["v4"] }
 
 [features]
-# fluxdownd 只作为桌面/headless 下载核心分发：插件、受管组件与 P2P（BT / eD2K）默认开启；
-# 移动端不打包 daemon，需要裁剪时用 --no-default-features（iOS 商店构建关闭 bt / ed2k）。
-default = ["components", "bt", "ed2k"]
+# fluxdownd 只作为桌面/headless 下载核心分发：PAC 脚本执行、受管组件与 P2P（BT / eD2K）默认开启；
+# 插件不再是默认构建的一部分。移动端不打包 daemon，需要裁剪时用 --no-default-features。
+default = ["pac-js", "components", "bt", "ed2k"]
+# 系统 PAC 脚本执行（QuickJS）；与插件 feature 无关，桌面 / 服务端默认保留。
+pac-js = ["fluxdown_engine/pac-js"]
 plugins = ["fluxdown_engine/plugins", "fluxdown_engine_protocol/plugins"]
 components = ["fluxdown_engine/components", "fluxdown_engine_protocol/components"]
 bt = ["fluxdown_engine/bt", "fluxdown_engine_protocol/bt"]

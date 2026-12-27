@@ -3,7 +3,7 @@
 //! 每次调用新建 Runtime + Context（无状态、无跨线程问题）；内存上限 + 同一截止时间的
 //! 中断处理器兜住死循环与 OOM。PAC 标准函数与微软扩展以 JS 实现注入（见 [`PRELUDE`]），
 //! DNS / 本机地址 / 当前时间由 Rust 原生函数提供（DNS 走有界解析，总时限含脚本内 DNS）。
-#![cfg(feature = "plugins")]
+#![cfg(feature = "pac-js")]
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs, UdpSocket};

@@ -2,7 +2,7 @@
 //! start 与 resume 共用（`run_http_family_task`），覆盖 HTTP / FTP / HLS / DASH。
 //!
 //! - **System 模式**：只在「系统没有启用静态代理、配置了 PAC（含 WPAD）、且本机
-//!   能执行 PAC 脚本（`plugins` feature）」时生效，按 `FindProxyForURL` 对本任务
+//!   能执行 PAC 脚本（`pac-js` feature）」时生效，按 `FindProxyForURL` 对本任务
 //!   链接的结论选出口；列表中经 PAC 选中的代理传输失败后 5 分钟内排到最后
 //!   （Chromium 语义），下一次自动重试自然换到下一条。其余情况行为与历史一致
 //!   （静态代理照用；PAC 无法执行时直连）。
@@ -513,7 +513,7 @@ mod tests {
     }
 
     /// 把 PAC 脚本写进临时文件，返回 `file://` 地址（每个测试独立文件，缓存互不干扰）。
-    #[cfg(feature = "plugins")]
+    #[cfg(feature = "pac-js")]
     fn pac_file(name: &str, script: &str) -> Result<String, Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir().join(format!("fluxdown-pac-route-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
@@ -524,14 +524,14 @@ mod tests {
             .to_string())
     }
 
-    #[cfg(feature = "plugins")]
+    #[cfg(feature = "pac-js")]
     async fn params_for(url: &str) -> Result<DownloadParams, Box<dyn std::error::Error>> {
         crate::downloader::test_support::params_with_interceptor(url, crate::intercept::noop())
             .await
     }
 
     /// System 模式：PAC 按链接分流；静态代理优先；PAC 选中的代理失败后排到最后。
-    #[cfg(feature = "plugins")]
+    #[cfg(feature = "pac-js")]
     #[tokio::test]
     async fn system_mode_follows_pac_per_url_and_demotes_failed_proxy()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -586,7 +586,7 @@ mod tests {
 
     /// Auto 模式：PAC 对本链接说直连 → 系统代理路径与直连重合、去掉；说某代理 →
     /// 系统代理路径改指该端点；actor 决策时缺席的系统代理路径补上。
-    #[cfg(feature = "plugins")]
+    #[cfg(feature = "pac-js")]
     #[tokio::test]
     async fn auto_mode_retargets_system_path_per_url() -> Result<(), Box<dyn std::error::Error>> {
         let pac = pac_file(
