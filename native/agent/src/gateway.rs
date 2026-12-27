@@ -346,50 +346,6 @@ impl GatewayService {
                 let token = self.state.lock().await.gateway_user_token.clone();
                 Ok(serde_json::json!({ "userToken": token }))
             }
-            method::AGENT_AUTH_LOGIN => {
-                cloud_value(self.auth.login(&params_or_empty(request.params)).await)
-            }
-            method::AGENT_AUTH_LOGIN_VERIFY => cloud_value(
-                self.auth
-                    .login_verify(&params_or_empty(request.params))
-                    .await,
-            ),
-            method::AGENT_AUTH_REGISTER => {
-                cloud_value(self.auth.register(&params_or_empty(request.params)).await)
-            }
-            method::AGENT_AUTH_REGISTER_VERIFY => cloud_value(
-                self.auth
-                    .register_verify(&params_or_empty(request.params))
-                    .await,
-            ),
-            method::AGENT_AUTH_SEND_CODE => {
-                cloud_value(self.auth.send_code(&params_or_empty(request.params)).await)
-            }
-            method::AGENT_AUTH_VERIFY_CODE => cloud_value(
-                self.auth
-                    .verify_code(&params_or_empty(request.params))
-                    .await,
-            ),
-            method::AGENT_AUTH_SEND_PASSWORD_RESET_CODE => cloud_value(
-                self.auth
-                    .send_password_reset_code(&params_or_empty(request.params))
-                    .await,
-            ),
-            method::AGENT_AUTH_RESET_PASSWORD => cloud_value(
-                self.auth
-                    .reset_password(&params_or_empty(request.params))
-                    .await
-                    .map(|()| serde_json::json!({ "ok": true })),
-            ),
-            method::AGENT_AUTH_LOGOUT => cloud_value(
-                self.auth
-                    .logout()
-                    .await
-                    .map(|()| serde_json::json!({ "ok": true })),
-            ),
-            method::AGENT_AUTH_REFRESH_PROFILE => {
-                self.profile_request(Method::GET, "", None, true).await
-            }
             method::AGENT_PROFILE_SEND_EMAIL_CODE => {
                 self.profile_request(Method::POST, "/email/code", None, false)
                     .await
@@ -4895,6 +4851,7 @@ mod tests {
                 || name.starts_with("agent.pluginFavorite.")
                 || name.starts_with("agent.privatePlugin.")
                 || name.starts_with("agent.cloudTheme.")
+                || name.starts_with("agent.auth.")
         };
         for (index, method_name) in fluxdown_protocol::method::ALL_METHODS
             .iter()
