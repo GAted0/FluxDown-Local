@@ -3,7 +3,6 @@
 export * from './agent';
 export * from './btGuard';
 export * from './cloudNotify';
-export * from './cloudTheme';
 export * from './common';
 export * from './config';
 export * from './error';
