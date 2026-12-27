@@ -925,8 +925,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
         : { ...snapshot, session: event.data }
     case 'syncChanged':
       return { ...snapshot, sync: event.data }
-    case 'updateChanged':
-      return { ...snapshot, update: event.data }
     case 'cloudConnectionChanged':
       return {
         ...snapshot,

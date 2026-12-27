@@ -103,7 +103,7 @@ export function AboutSettings() {
             <span className="text-sm tabular text-foreground">{version ? `v${version}` : '—'}</span>
             <Button
               onClick={() => {
-                copyText(diagnosticText({ serviceVersion: version, protocolVersion: hello?.protocolVersion ?? null, status: null, locale, userAgent: navigator.userAgent }))
+                copyText(diagnosticText({ serviceVersion: version, protocolVersion: hello?.protocolVersion ?? null, locale, userAgent: navigator.userAgent }))
                 toast.success(t('diagnosticInfoCopied'))
               }}
             >

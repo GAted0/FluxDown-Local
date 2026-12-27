@@ -57,7 +57,7 @@ export function VersionControl({ orientation = 'horizontal', side }: WidgetProps
   }
   const openAbout = () => void navigate({ to: '/settings/$category', params: { category: 'about' } })
   const copyDiagnostics = () => {
-    copyText(diagnosticText({ serviceVersion: version, protocolVersion: hello?.protocolVersion ?? null, status: null, locale, userAgent: navigator.userAgent }))
+    copyText(diagnosticText({ serviceVersion: version, protocolVersion: hello?.protocolVersion ?? null, locale, userAgent: navigator.userAgent }))
     toast.success(t('diagnosticInfoCopied'))
   }
 
