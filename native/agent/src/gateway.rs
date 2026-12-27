@@ -500,18 +500,6 @@ impl GatewayService {
             ),
             method::AGENT_ORDER_GET => self.order_get(params_or_empty(request.params)).await,
             method::AGENT_ORDER_LIST => cloud_value(self.cloud.orders().await),
-            method::AGENT_CLOUD_THEME_LIST => cloud_value(self.cloud.cloud_themes().await),
-            method::AGENT_CLOUD_THEME_GET => {
-                let request =
-                    parse_params::<fluxdown_protocol::CloudThemeGetParams>(request.params)?;
-                cloud_value(self.cloud.cloud_theme(&request.theme_id).await)
-            }
-            method::AGENT_CLOUD_THEME_SHARE => {
-                let request =
-                    parse_params::<fluxdown_protocol::CloudThemeShareParams>(request.params)?;
-                cloud_value(self.cloud.share_cloud_theme(&request).await)
-            }
-            method::AGENT_CLOUD_THEME_MINE => cloud_value(self.cloud.cloud_theme_mine().await),
             method::AGENT_OFFLINE_VISIBILITY => cloud_value(self.cloud.offline_visibility().await),
             method::AGENT_OFFLINE_QUOTA => self.offline()?.quota().await.and_then(to_value),
             method::AGENT_OFFLINE_LIST => {
@@ -4906,6 +4894,7 @@ mod tests {
                 || name.starts_with("agent.plugin.")
                 || name.starts_with("agent.pluginFavorite.")
                 || name.starts_with("agent.privatePlugin.")
+                || name.starts_with("agent.cloudTheme.")
         };
         for (index, method_name) in fluxdown_protocol::method::ALL_METHODS
             .iter()
@@ -5343,10 +5332,6 @@ mod tests {
         ));
         assert!(matches!(lane_for("agent.remote.reconnect"), Lane::Local));
         for name in [
-            fluxdown_protocol::method::AGENT_CLOUD_THEME_LIST,
-            fluxdown_protocol::method::AGENT_CLOUD_THEME_GET,
-            fluxdown_protocol::method::AGENT_CLOUD_THEME_SHARE,
-            fluxdown_protocol::method::AGENT_CLOUD_THEME_MINE,
         ] {
             assert!(matches!(lane_for(name), Lane::Cloud), "{name}");
         }
