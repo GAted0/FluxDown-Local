@@ -10,9 +10,7 @@ import type { AgentSessionDto, AvatarCrop } from '../../../../lib/rpc'
 import { AvatarFace } from '../../../../shell/AvatarFace'
 import { avatarImageUrl } from '../../../../shell/accountAvatarState'
 import type { MenuEntry } from '../../../../ui'
-import { Button, Card, CheckRow, ConfirmFooter, ContextMenuArea, Dialog, FieldError, FieldHint, Form, FormField, Icon, Input, Switch, Tooltip, toast } from '../../../../ui'
-import { setPref, usePrefBoolean } from '../../kit'
-import { SHOW_REFERRAL_PREF } from '../referral/pref'
+import { Button, Card, CheckRow, ConfirmFooter, ContextMenuArea, Dialog, FieldError, FieldHint, Form, FormField, Icon, Input, Tooltip, toast } from '../../../../ui'
 import { localDate } from './billing'
 import { AVATAR_ACCEPT, avatarErrorKey, avatarSizeAcceptable, bytesToBase64 } from './avatarUpload'
 import { AvatarCropDialog } from './AvatarCropDialog'
@@ -167,7 +165,6 @@ export function ProfileCard({ session, disabled }: { session: AgentSessionDto; d
     if (disabled) setCropping(null)
   }, [disabled])
   const avatarInput = useRef<HTMLInputElement>(null)
-  const showReferral = usePrefBoolean(SHOW_REFERRAL_PREF, false)
   const originEditable = canEditOriginId(session)
   const activeEditing = !disabled && editing?.userId === session.user.id ? editing.kind : null
   useEffect(() => {
@@ -366,13 +363,6 @@ export function ProfileCard({ session, disabled }: { session: AgentSessionDto; d
         <Button variant="primary" className="ml-auto" disabled={disabled} onClick={() => setPlanOpen(true)}>
           {t('accountPlanUpgrade')}
         </Button>
-      </div>
-      <div className="flex items-center gap-3 border-t border-hairline pt-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="text-sm font-medium text-foreground">{t('accountFeatureReferral')}</div>
-          <div className="text-xs text-muted-foreground">{t('accountFeatureReferralDesc')}</div>
-        </div>
-        <Switch checked={showReferral} disabled={disabled} onCheckedChange={(next) => setPref(SHOW_REFERRAL_PREF, next)} aria-label={t('accountFeatureReferral')} />
       </div>
       {errorKey ? <FieldError>{t(errorKey)}</FieldError> : null}
       {planOpen && !disabled ? <PlanDialog session={session} onClose={() => setPlanOpen(false)} /> : null}
