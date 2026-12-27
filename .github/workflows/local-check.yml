@@ -207,13 +207,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- --list \
-            | grep -F -e "chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items" \
-              -e "command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered"
-          cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- \
-            chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items --exact
-          cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- \
-            command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered --exact
+          listing="$(cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- --list)"
+          printf '%s\n' "$listing" | grep -Fx "chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items: test"
+          printf '%s\n' "$listing" | grep -Fx "command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered: test"
+          one="$(cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items --exact)"
+          printf '%s\n' "$one" | grep -F "running 1 test"
+          two="$(cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered --exact)"
+          printf '%s\n' "$two" | grep -F "running 1 test"
 
   web:
     name: Web SPA lint, test and build

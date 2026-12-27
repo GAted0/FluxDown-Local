@@ -5005,9 +5005,24 @@ mod tests {
 
     #[tokio::test]
     async fn removed_assistant_rpcs_over_authenticated_rpc_reject_without_tasks() {
+        use fluxdown_protocol::{DaemonSnapshot, TaskDto};
+
+        fn task(task_id: &str) -> TaskDto {
+            serde_json::from_value(serde_json::json!({
+                "taskId": task_id, "url": "https://example.com/f",
+                "fileName": "f", "saveDir": "/tmp", "status": 2,
+                "downloadedBytes": 0, "totalBytes": 0, "createdAt": "1"
+            }))
+            .expect("task fixture")
+        }
+
         let host = TestGateway::new_server_mode("assistant_rpc_socket", true, false).await;
         host.patch_gateway(serde_json::json!({ "userToken": "flux2026abc" }))
             .await;
+        host.service.events.replace_daemon_snapshot(DaemonSnapshot {
+            tasks: vec![task("fd-ci-before-1"), task("fd-ci-before-2")],
+            ..DaemonSnapshot::default()
+        });
         let address = host.address().await;
         let error = connect_rpc(address, "wrongkey000")
             .await
@@ -5017,27 +5032,22 @@ mod tests {
             .await
             .expect("correct access key opens /rpc");
         rpc_hello(&mut socket, 1).await;
-        let before = socket_request(
-            &mut socket,
-            2,
-            fluxdown_protocol::method::SYSTEM_SNAPSHOT,
-            serde_json::json!({}),
-        )
-        .await;
-        assert!(matches!(before, RpcResponse::Success(_)), "{before:?}");
+        let (mut next_id, before_tasks) = socket_task_fingerprint(&mut socket, 2).await;
+        assert_eq!(before_tasks.len(), 2);
         for (id, method, params) in [
-            (3, "agent.assistant.get", serde_json::json!({})),
+            (next_id, "agent.assistant.get", serde_json::json!({})),
             (
-                4,
+                next_id + 1,
                 "agent.assistant.ask",
                 serde_json::json!({ "text": "test", "kind": "ask", "channel": "web" }),
             ),
             (
-                5,
+                next_id + 2,
                 "agent.assistant.confirm",
                 serde_json::json!({ "requestId": "r1", "approved": true }),
             ),
         ] {
+            next_id = id;
             let response = socket_request(&mut socket, id, method, params).await;
             let RpcResponse::Failure(failure) = response else {
                 panic!("{method} must be explicitly rejected");
@@ -5048,15 +5058,10 @@ mod tests {
                 "unexpected failure reason for {method}"
             );
         }
-        let after = socket_request(
-            &mut socket,
-            6,
-            fluxdown_protocol::method::SYSTEM_SNAPSHOT,
-            serde_json::json!({}),
-        )
-        .await;
-        assert!(matches!(after, RpcResponse::Success(_)), "{after:?}");
-        assert_rpc_alive(&mut socket, 7).await;
+        let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id + 2).await;
+        assert_eq!(after_tasks, before_tasks);
+        assert!(after_tasks.iter().any(|(id, _)| id == "fd-ci-before-1"));
+        assert_rpc_alive(&mut socket, after_id).await;
         host.finish().await;
     }
 
@@ -5943,6 +5948,66 @@ mod tests {
         tokio_tungstenite::connect_async(request)
             .await
             .map(|(socket, _)| socket)
+    }
+
+    async fn socket_task_fingerprint(
+        socket: &mut TestSocket,
+        start_id: i64,
+    ) -> (i64, Vec<(String, i64)>) {
+        let mut id = start_id;
+        let RpcResponse::Success(snapshot) = socket_request(
+            socket,
+            id,
+            fluxdown_protocol::method::SYSTEM_SNAPSHOT,
+            serde_json::json!({}),
+        )
+        .await
+        else {
+            panic!("snapshot failed");
+        };
+        id += 1;
+        let daemon = &snapshot.result["body"]["snapshot"]["daemon"];
+        let total = daemon["taskTotal"]
+            .as_u64()
+            .expect("snapshot daemon taskTotal")
+            as usize;
+        assert!(
+            daemon["tasks"]
+                .as_array()
+                .is_some_and(|rows| rows.is_empty()),
+            "snapshot must be a header"
+        );
+        let epoch = snapshot.result["epoch"].clone();
+        let mut cursor: Option<String> = None;
+        let mut seen: Vec<(String, i64)> = Vec::new();
+        loop {
+            let RpcResponse::Success(page) = socket_request(
+                socket,
+                id,
+                fluxdown_protocol::method::SYSTEM_TASK_PAGE,
+                serde_json::json!({ "section": "tasks", "cursor": cursor, "limit": 1000 }),
+            )
+            .await
+            else {
+                panic!("task page failed");
+            };
+            id += 1;
+            assert_eq!(page.result["epoch"], epoch);
+            assert_eq!(page.result["total"].as_u64(), Some(total as u64));
+            let rows = page.result["tasks"].as_array().expect("task rows");
+            for row in rows {
+                seen.push((
+                    row["taskId"].as_str().expect("task id").to_owned(),
+                    row["status"].as_i64().expect("task status"),
+                ));
+            }
+            cursor = page.result["nextCursor"].as_str().map(str::to_owned);
+            if cursor.is_none() {
+                break;
+            }
+        }
+        assert_eq!(seen.len(), total, "task pages incomplete");
+        (id, seen)
     }
 
     fn rejected_with(error: &tokio_tungstenite::tungstenite::Error, status: u16) -> bool {
