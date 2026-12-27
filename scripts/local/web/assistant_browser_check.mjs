@@ -23,6 +23,7 @@ console.log(`browser check tools: chrome=${chrome} (${version(chrome)}), driver=
 const TEST_KEY = "ci-browser-2026";
 const rpcMethods = [];
 const rpcIds = new Set();
+const apiPaths = [];
 let server;
 const rpcFrame = (id, result) => JSON.stringify({ jsonrpc: "2.0", id, result });
 const rpcError = (id, code, message) => JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
@@ -72,6 +73,7 @@ server = Bun.serve({
   hostname: "127.0.0.1",
   fetch(request, srv) {
     const url = new URL(request.url);
+    apiPaths.push(url.pathname);
     if (url.pathname === "/rpc") {
       const protocols = (request.headers.get("sec-websocket-protocol") ?? "").split(",").map((v) => v.trim());
       if (!protocols.includes("fluxdown.rpc.v1")) return json({ error: "rpc subprotocol required" }, 400);
@@ -158,8 +160,7 @@ try {
   const input = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "#access-key" });
   const elementId = input["element-6066-11e4-a52e-4f735466cecf"];
   await wd("POST", `/session/${sessionId}/element/${elementId}/value`, { text: TEST_KEY, value: [...TEST_KEY] });
-  const submit = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "button[type=submit]" });
-  await wd("POST", `/session/${sessionId}/element/${submit["element-6066-11e4-a52e-4f735466cecf"]}/click`, {});
+  await wd("POST", `/session/${sessionId}/element/${elementId}/value`, { text: "\uE007", value: ["\uE007"] });
   let observed;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     observed = await wd("POST", `/session/${sessionId}/execute/sync`, {
@@ -213,6 +214,7 @@ try {
   console.log(`web assistant browser check passed: keys=${result.events.length} methods=${JSON.stringify(methodCounts)} assistant=0`);
 } catch (error) {
   console.error(`web assistant browser check failed: ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`browser check diagnostics: api=${JSON.stringify([...new Set(apiPaths)])} rpc=${JSON.stringify([...new Set(rpcMethods)])}`);
   throw error;
 } finally {
   if (process.env.GITHUB_STEP_SUMMARY) {
