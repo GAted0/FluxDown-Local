@@ -217,7 +217,7 @@ jobs:
 
   web:
     name: Web SPA lint, test and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -236,6 +236,19 @@ jobs:
       - name: Lockfiles unchanged by web build
         shell: bash
         run: git diff --exit-code -- web/bun.lock Cargo.lock
+      - name: Real Web assistant removal browser check
+        shell: bash
+        run: |
+          set -euo pipefail
+          chrome_bin="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome_bin"
+          if [ -n "${CHROMEWEBDRIVER:-}" ] && [ -x "$CHROMEWEBDRIVER/chromedriver" ]; then
+            test -x "$CHROMEWEBDRIVER/chromedriver"
+          else
+            test -x "$(command -v chromedriver)"
+          fi
+          "$chrome_bin" --version
+          bun scripts/local/web/assistant_browser_check.mjs
 
   extension:
     name: Browser extension test, typecheck and build
