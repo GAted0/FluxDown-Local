@@ -129,6 +129,12 @@ jobs:
       - name: Engine tests
         shell: bash
         run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_engine
+      - name: Native download and media tests without plugins feature
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo nextest run --locked --no-tests=fail -p fluxdown_engine --no-default-features --lib \
+            -E 'test(ordinary_download_does_not_require_or_invoke_ytdlp) | test(resolved_default_format_creates_a_real_paused_queue_task) | test(duplicate_confirmation_reuses_batch_result_and_cancel_creates_nothing)'
       - name: Daemon tests
         shell: bash
         run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_daemon
