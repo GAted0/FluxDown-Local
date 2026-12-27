@@ -135,6 +135,14 @@ jobs:
       - name: Agent tests
         shell: bash
         run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_agent
+      - name: Authenticated assistant rejection regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo nextest list --locked -p fluxdown_agent --lib \
+            | grep -F "gateway::tests::removed_assistant_rpcs_over_authenticated_rpc_reject_without_tasks"
+          cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib \
+            -E 'test(removed_assistant_rpcs_over_authenticated_rpc_reject_without_tasks)'
 
   contract-tests:
     name: P04 protocol and download contract tests
@@ -202,7 +210,8 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- --list \
-            | grep -F "chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items"
+            | grep -F -e "chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items" \
+              -e "command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered"
           cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- \
             chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items --exact
           cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- \

@@ -5003,6 +5003,67 @@ mod tests {
         harness.finish().await;
     }
 
+    #[tokio::test]
+    async fn removed_assistant_rpcs_over_authenticated_rpc_reject_without_tasks() {
+        let host = TestGateway::new_server_mode("assistant_rpc_socket", true, false).await;
+        host.patch_gateway(serde_json::json!({ "userToken": "flux2026abc" }))
+            .await;
+        let address = host.address().await;
+        let error = connect_rpc(address, "wrongkey000")
+            .await
+            .expect_err("wrong credential must be rejected");
+        assert!(rejected_with(&error, 401), "{error:?}");
+        let mut socket = connect_rpc(address, "flux2026abc")
+            .await
+            .expect("correct access key opens /rpc");
+        rpc_hello(&mut socket, 1).await;
+        let before = socket_request(
+            &mut socket,
+            2,
+            fluxdown_protocol::method::SYSTEM_SNAPSHOT,
+            serde_json::json!({}),
+        )
+        .await;
+        assert!(matches!(before, RpcResponse::Success(_)), "{before:?}");
+        for (id, method, params) in [
+            (
+                3,
+                "agent.assistant.get",
+                serde_json::json!({}),
+            ),
+            (
+                4,
+                "agent.assistant.ask",
+                serde_json::json!({ "text": "test", "kind": "ask", "channel": "web" }),
+            ),
+            (
+                5,
+                "agent.assistant.confirm",
+                serde_json::json!({ "requestId": "r1", "approved": true }),
+            ),
+        ] {
+            let response = socket_request(&mut socket, id, method, params).await;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method} must be explicitly rejected");
+            };
+            assert_eq!(
+                failure.error.data.as_ref().map(|data| data.code),
+                Some(ApplicationErrorCode::Unsupported),
+                "unexpected failure reason for {method}"
+            );
+        }
+        let after = socket_request(
+            &mut socket,
+            6,
+            fluxdown_protocol::method::SYSTEM_SNAPSHOT,
+            serde_json::json!({}),
+        )
+        .await;
+        assert!(matches!(after, RpcResponse::Success(_)), "{after:?}");
+        assert_rpc_alive(&mut socket, 7).await;
+        host.finish().await;
+    }
+
     /// `daemon.bt.guard.cloud.apply` 携带「agent 已验签」的云名单、`daemon.bt.guard.evidence.drain` 弹出
     /// 待上报证据、`daemon.plugin.{installPrivate,revokePrivate}` 只接受 agent 校验过的 FluxCloud 私有包 /
     /// 撤回清单：它们只有 agent 自己的模块调用，经 Gateway 的任何会话（本机 UI、访问密钥、
