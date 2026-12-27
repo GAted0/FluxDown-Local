@@ -48,7 +48,6 @@ use crate::lifecycle::Lifecycle;
 use crate::link::LinkService;
 use crate::platform::PlatformError;
 use crate::power::PowerService;
-use crate::private_plugin::PrivatePluginService;
 use crate::remote::{RemoteError, RemoteTaskService};
 use crate::server_mode::{AuthThrottle, ServerHandle};
 use crate::shell::ShellState;
@@ -77,7 +76,6 @@ pub struct GatewayService {
     notify: Arc<CloudNotifyService>,
     capture: Arc<CaptureService>,
     blobs: Arc<DaemonBlobClient>,
-    private_plugins: PrivatePluginService,
     diagnostics: Arc<DiagnosticsService>,
     update: Arc<UpdateService>,
     state: Arc<tokio::sync::Mutex<crate::state::AgentState>>,
@@ -129,14 +127,6 @@ impl GatewayService {
             events.clone(),
             Arc::clone(&local.notifier),
         );
-        let private_plugins =
-            PrivatePluginService::new(Arc::clone(&cloud), Arc::clone(&daemon), Arc::clone(&blobs));
-        // 云同步的集合对账用:私有来源插件走与「安装私有插件」同一条路径;自动安装插件后发本机通知。
-        sync.attach_private_plugins(PrivatePluginService::new(
-            Arc::clone(&cloud),
-            Arc::clone(&daemon),
-            Arc::clone(&blobs),
-        ));
         sync.attach_notifier(Arc::clone(&local.notifier));
         Self {
             daemon,
@@ -148,7 +138,6 @@ impl GatewayService {
             notify,
             capture,
             blobs,
-            private_plugins,
             diagnostics,
             update,
             state,
