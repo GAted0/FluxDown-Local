@@ -460,12 +460,13 @@ mod tests {
         db.set_config(CONFIG_YTDLP_PATH, &script.to_string_lossy())
             .await
             .unwrap();
-        let task_id = mgr
-            .create_task(ordinary_spec(&root))
-            .await
-            .expect("ordinary task");
+        let mut spec = ordinary_spec(&root);
+        // A URL that looks like a media page must still use the ordinary
+        // download path unless the user explicitly starts yt-dlp resolution.
+        spec.url = "https://example.test/watch?v=1".to_owned();
+        let task_id = mgr.create_task(spec).await.expect("ordinary task");
         let task = db.load_task_by_id(&task_id).await.unwrap().unwrap();
-        assert_eq!(task.url, "https://example.test/plain.bin");
+        assert_eq!(task.url, "https://example.test/watch?v=1");
         assert!(db.load_audio_url(&task_id).await.unwrap().is_none());
         assert_eq!(db.load_all_tasks().await.unwrap().len(), 1);
         assert!(!marker.exists(), "ordinary download must not invoke yt-dlp");
