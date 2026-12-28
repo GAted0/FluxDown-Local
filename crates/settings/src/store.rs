@@ -15,7 +15,7 @@ use fluxdown_protocol::{
     ConnPolicySummaryDto, DaemonConfigPatch, DaemonConfigSnapshot, DaemonEvent,
     DiagnosticsReportDto, ErrorReason, GatewayPatchParams, GatewayStatusDto,
     PlatformIntegrationDto, PluginDto, QueueDto, RpcErrorData, ServiceEvent, SettingOwner,
-    ShellStatusDto, SiteAuthEntryDto, SyncStatusDto, SystemProxyDto, UpdateStatusDto,
+    ShellStatusDto, SiteAuthEntryDto, SyncStatusDto, SystemProxyDto,
     WebhookDeliveryDto, method, setting_spec, setting_value_kind, value_to_daemon_config,
 };
 use fluxdown_ui_components::BusyHold;
@@ -167,7 +167,6 @@ pub struct SettingsStore {
     system_proxy: Option<SystemProxyDto>,
     /// BT 端口映射实况（`daemon.bt.portStatus`）；BT「连接」页签可见时由视图轮询，失败保留旧值。
     bt_port_status: Option<BtPortStatusDto>,
-    update: UpdateStatusDto,
     /// BT 防吸血总览（`daemon.bt.guard.state`）；按需加载，`BtGuardChanged` 后重新放行加载。
     bt_guard: Option<BtGuardStateDto>,
     /// 每收到一次 `BtGuardChanged` +1：条目 / 事件面板据此重新拉取。
@@ -230,7 +229,6 @@ impl SettingsStore {
             conn_policy: None,
             system_proxy: None,
             bt_port_status: None,
-            update: UpdateStatusDto::default(),
             bt_guard: None,
             bt_guard_revision: 0,
             busy: BTreeSet::new(),
@@ -253,7 +251,6 @@ impl SettingsStore {
         self.shell.clone_from(&snapshot.shell);
         self.preferences.clone_from(&snapshot.preferences);
         self.sync.clone_from(&snapshot.sync);
-        self.update.clone_from(&snapshot.update);
         self.queues.clone_from(&snapshot.daemon.queues);
         self.plugins.clone_from(&snapshot.daemon.plugins);
         self.components.clone_from(&snapshot.daemon.components);
@@ -340,7 +337,6 @@ impl SettingsStore {
                 self.overlay_local_edits();
             }
             AgentEvent::SyncChanged(sync) => self.sync.clone_from(sync),
-            AgentEvent::UpdateChanged(update) => self.update.clone_from(update),
             AgentEvent::SessionChanged(session) => {
                 self.session.clone_from(session.as_ref());
                 if session.is_none() {
@@ -586,10 +582,6 @@ impl SettingsStore {
     #[must_use]
     pub fn bt_port_status(&self) -> Option<&BtPortStatusDto> {
         self.bt_port_status.as_ref()
-    }
-    #[must_use]
-    pub fn update_status(&self) -> &UpdateStatusDto {
-        &self.update
     }
     #[must_use]
     pub fn transient(&self, key: &str) -> Option<&Value> {

@@ -100,7 +100,6 @@ pub(crate) fn page(ctx: &SectionContext, cx: &mut App) -> SettingsPage {
 fn version_section(ctx: &SectionContext) -> SettingsSection {
     let version = SharedString::from(format!("v{APP_VERSION}"));
     let protocol = SharedString::from(fluxdown_protocol::PROTOCOL_VERSION.to_string());
-    let store = ctx.store();
     let translator = ctx.translator.clone();
     let copy = ctx.t("copyDiagnosticInfo");
     SettingsSection::new()
@@ -109,7 +108,6 @@ fn version_section(ctx: &SectionContext) -> SettingsSection {
             "currentVersion",
             None,
             Control::custom(move |_, _, _, cx: &mut App| {
-                let store = store.clone();
                 let translator = translator.clone();
                 h_flex()
                     .gap(active_theme(cx).tokens().spacing.sm)
@@ -123,12 +121,7 @@ fn version_section(ctx: &SectionContext) -> SettingsSection {
                             cx,
                         )
                         .on_click(move |_, window, cx| {
-                            crate::version_button::copy_diagnostics(
-                                &store,
-                                &translator,
-                                window,
-                                cx,
-                            );
+                            crate::version_button::copy_diagnostics(&translator, window, cx);
                         }),
                     )
             }),
