@@ -1,5 +1,5 @@
 // agent.* 方法：每个包装器接收与 wire 完全一致的 params 对象，返回 wire 结果。
-// 仅限 Web 可用的方法（不含读写宿主机路径的 platform.* / installFile / exportLogs 等）。
+// 仅限 Web 可用的方法（不含读写宿主机路径的 platform.* / exportLogs 等）。
 
 import { call } from '../client';
 import { METHOD } from '../protocol';
