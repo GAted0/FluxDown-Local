@@ -429,19 +429,30 @@ async fn run_agent(
             .with_cloud(cloud_api.clone());
         let nmh_cancel = cancel.clone();
         let (endpoint_ready, endpoint_live) = tokio::sync::oneshot::channel();
+        // 未经用户显式开启不写任何 NMH 注册表/清单：只登记端点，扩展由用户自行加载。
+        let nmh_auto_register = shared_state
+            .lock()
+            .await
+            .preferences
+            .values
+            .get("nmh.auto_register")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
         // 浏览器扩展靠 NMH 注册找到中继：端点开始监听后再按归属规则自愈，并存安装的中继
         // 要实测能连到本 agent 才保留，仍可用时不与它互相覆盖。
-        tokio::spawn(async move {
-            match crate::nmh::registry::auto_register(endpoint_live.await.is_ok()).await {
-                Ok(crate::nmh::registry::AutoRegisterOutcome::UpToDate) => {
-                    tracing::debug!("NMH registration up to date");
+        if nmh_auto_register {
+            tokio::spawn(async move {
+                match crate::nmh::registry::auto_register(endpoint_live.await.is_ok()).await {
+                    Ok(crate::nmh::registry::AutoRegisterOutcome::UpToDate) => {
+                        tracing::debug!("NMH registration up to date");
+                    }
+                    Ok(crate::nmh::registry::AutoRegisterOutcome::Registered(relay)) => {
+                        tracing::info!(relay = %relay.display(), "NMH registration repaired");
+                    }
+                    Err(error) => tracing::warn!(error = %error, "NMH auto-registration failed"),
                 }
-                Ok(crate::nmh::registry::AutoRegisterOutcome::Registered(relay)) => {
-                    tracing::info!(relay = %relay.display(), "NMH registration repaired");
-                }
-                Err(error) => tracing::warn!(error = %error, "NMH auto-registration failed"),
-            }
-        });
+            });
+        }
         tokio::spawn(async move {
             let outcome = nmh.run(nmh_cancel.clone(), endpoint_ready).await;
             if let Err(error) = &outcome {
