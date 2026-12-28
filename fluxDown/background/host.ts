@@ -30,8 +30,6 @@ interface CapabilitiesData {
   protocol?: number;
   pluginsSupported?: boolean;
   resolvers?: ResolverInfo[];
-  pluginRulesSequence?: number;
-  pluginRulesEpoch?: string | null;
   actions?: unknown;
   pageScriptsSequence?: unknown;
   pageScriptsEpoch?: unknown;
@@ -42,7 +40,6 @@ const PROTOCOL_ONE_OFFLINE: HostCapabilities = {
   pluginsSupported: false,
   resolvers: [],
   connected: false,
-  pluginRulesSequence: 0,
   actions: [],
   pageScriptsSequence: null,
   pageScriptsEpoch: null,
@@ -52,7 +49,7 @@ let cached: { value: HostCapabilities; expiresAt: number } | null = null;
 let inflight: Promise<HostCapabilities> | null = null;
 const capabilityListeners: Array<(caps: HostCapabilities) => void> = [];
 
-/** 每次探测到新能力后回调（rules-store 据此发现插件规则序号变化；避免 host ↔ rules-store 循环依赖）。 */
+/** 每次探测到新能力后回调（页面脚本 / 能力变化时通知订阅方）。 */
 export function onCapabilities(listener: (caps: HostCapabilities) => void): void {
   capabilityListeners.push(listener);
 }
@@ -83,14 +80,6 @@ async function probeCapabilities(): Promise<HostCapabilities> {
       pluginsSupported: data.pluginsSupported === true,
       resolvers: Array.isArray(data.resolvers) ? data.resolvers : [],
       connected: true,
-      pluginRulesSequence:
-        typeof data.pluginRulesSequence === "number" && data.pluginRulesSequence > 0
-          ? data.pluginRulesSequence
-          : 0,
-      pluginRulesEpoch:
-        typeof data.pluginRulesEpoch === "string" && data.pluginRulesEpoch !== ""
-          ? data.pluginRulesEpoch
-          : null,
       actions: Array.isArray(data.actions) ? data.actions.filter((a): a is string => typeof a === "string") : [],
       // 序号与 epoch 缺一不可：任一缺失 = 桌面端没有页面脚本信息（daemon 不支持 / 查询失败）。
       pageScriptsSequence: pageScriptsKnown ? (data.pageScriptsSequence as number) : null,
@@ -111,7 +100,6 @@ async function probeCapabilities(): Promise<HostCapabilities> {
     pluginsSupported: false,
     resolvers: [],
     connected: true,
-    pluginRulesSequence: 0,
     actions: [],
     pageScriptsSequence: null,
     pageScriptsEpoch: null,

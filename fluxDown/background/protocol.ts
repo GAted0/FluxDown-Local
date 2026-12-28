@@ -135,10 +135,6 @@ export interface HostCapabilities {
   pluginsSupported: boolean;
   resolvers: ResolverInfo[];
   connected: boolean;
-  /** 桌面端插件规则包当前序号；从未有过插件规则为 0。 */
-  pluginRulesSequence: number;
-  /** 桌面端 plugin 层实例标识（数据库重置后改变）；旧桌面端 / 无插件时缺省或 null。 */
-  pluginRulesEpoch?: string | null;
   /** 桌面端支持的 NMH 动作（`capabilities.actions`）；旧桌面端为空。含 `page_scripts` 才支持页面脚本。 */
   actions: string[];
   /** 页面脚本索引序号；桌面端 daemon 不支持 / 查询失败 / epoch 为空时为 null。 */
