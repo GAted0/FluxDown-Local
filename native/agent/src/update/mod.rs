@@ -896,10 +896,7 @@ impl UpdateService {
         tokio::spawn(Arc::clone(self).install_task(candidate));
     }
 
-    async fn install_task(
-        self: Arc<Self>,
-        candidate: Candidate,
-    ) {
+    async fn install_task(self: Arc<Self>, candidate: Candidate) {
         let dir = self.version_dir(&candidate.version);
         let package = dir.join(&candidate.asset_name);
         match &self.host {

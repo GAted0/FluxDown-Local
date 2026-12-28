@@ -45,11 +45,7 @@ pub struct VersionButton {
 }
 
 impl VersionButton {
-    pub fn new(
-        translator: Entity<Translator>,
-        host: VersionHost,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(translator: Entity<Translator>, host: VersionHost, cx: &mut Context<Self>) -> Self {
         cx.observe(&translator, |_, _, cx| cx.notify()).detach();
         Self {
             translator,
@@ -102,7 +98,8 @@ fn version_menu(menu: PopupMenu, entity: &Entity<VersionButton>, cx: &App) -> Po
         PopupMenuItem::new(text("copyDiagnosticInfo"))
             .icon(FluxIcon::Copy)
             .on_click(move |_, window, cx| {
-                copy_diagnostics(&copy_translator, window, cx);
+                let translator = copy_translator.read(cx).clone();
+                copy_diagnostics(&translator, window, cx);
             }),
     )
     .item(
@@ -118,12 +115,7 @@ fn version_menu(menu: PopupMenu, entity: &Entity<VersionButton>, cx: &App) -> Po
 }
 
 /// 复制诊断信息并提示（版本菜单与设置「关于」页共用）。
-pub(crate) fn copy_diagnostics(
-    translator: &Entity<Translator>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let translator = translator.read(cx);
+pub(crate) fn copy_diagnostics(translator: &Translator, window: &mut Window, cx: &mut App) {
     let text = diagnostic_text(translator.locale());
     cx.write_to_clipboard(ClipboardItem::new_string(text));
     let copied = translator.text("diagnosticInfoCopied").to_owned();
@@ -186,7 +178,11 @@ mod tests {
         assert_eq!(lines[1], format!("Protocol: {PROTOCOL_VERSION}"));
         assert_eq!(
             lines[2],
-            format!("Platform: {} {}", std::env::consts::OS, std::env::consts::ARCH)
+            format!(
+                "Platform: {} {}",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            )
         );
         assert_eq!(&lines[3..], ["Client: desktop", "Locale: zh"]);
     }

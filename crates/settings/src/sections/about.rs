@@ -8,7 +8,7 @@ use fluxdown_ui_components::{
 use fluxdown_ui_theme::active_theme;
 use gpui::{
     App, Image, ImageFormat, IntoElement as _, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, div, img, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled, div, img, px,
 };
 use gpui_component::{Icon, h_flex, v_flex};
 use serde_json::json;

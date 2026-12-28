@@ -15,8 +15,8 @@ use fluxdown_protocol::{
     ConnPolicySummaryDto, DaemonConfigPatch, DaemonConfigSnapshot, DaemonEvent,
     DiagnosticsReportDto, ErrorReason, GatewayPatchParams, GatewayStatusDto,
     PlatformIntegrationDto, PluginDto, QueueDto, RpcErrorData, ServiceEvent, SettingOwner,
-    ShellStatusDto, SiteAuthEntryDto, SyncStatusDto, SystemProxyDto,
-    WebhookDeliveryDto, method, setting_spec, setting_value_kind, value_to_daemon_config,
+    ShellStatusDto, SiteAuthEntryDto, SyncStatusDto, SystemProxyDto, WebhookDeliveryDto, method,
+    setting_spec, setting_value_kind, value_to_daemon_config,
 };
 use fluxdown_ui_components::BusyHold;
 use gpui::{Context, SharedString};

@@ -56,10 +56,7 @@ enum Action {
     },
     /// 静默运行 Inno Setup 安装器（Windows 安装版）。
     #[cfg(windows)]
-    Installer {
-        installer: PathBuf,
-        log: PathBuf,
-    },
+    Installer { installer: PathBuf, log: PathBuf },
     #[cfg(windows)]
     Portable {
         commit: std::process::ChildStdin,
@@ -93,10 +90,7 @@ impl RestartPlan {
     #[cfg(windows)]
     pub(crate) fn installer(installer: PathBuf, log: PathBuf) -> Self {
         Self {
-            action: Action::Installer {
-                installer,
-                log,
-            },
+            action: Action::Installer { installer, log },
             server: false,
         }
     }
@@ -104,10 +98,7 @@ impl RestartPlan {
     #[cfg(windows)]
     pub(super) fn portable(commit: std::process::ChildStdin, desktop: PathBuf) -> Self {
         Self {
-            action: Action::Portable {
-                commit,
-                desktop,
-            },
+            action: Action::Portable { commit, desktop },
             server: false,
         }
     }
@@ -330,10 +321,7 @@ const ERROR_ELEVATION_REQUIRED: i32 = 740;
 /// 静默运行安装器。安装器清单要求提权（os error 740）时用 `__COMPAT_LAYER=RunAsInvoker`
 /// 重试：安装器是每用户安装，不需要管理员权限。
 #[cfg(windows)]
-fn run_installer(
-    installer: &std::path::Path,
-    log: &std::path::Path,
-) -> std::io::Result<()> {
+fn run_installer(installer: &std::path::Path, log: &std::path::Path) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
 
     let launch = |run_as_invoker: bool| {
