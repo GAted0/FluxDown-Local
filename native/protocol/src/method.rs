@@ -441,33 +441,6 @@ pub const AGENT_OFFLINE_DELETE: &str = "agent.offline.delete";
 /// 下载地址过期 / 交付域名故障时 agent 自动换发续传）。
 pub const AGENT_OFFLINE_FETCH: &str = "agent.offline.fetch";
 
-/// 云端推送状态 → `CloudNotifyStateDto`（读本机缓存；过期时后台刷新并经 `CloudNotifyChanged` 推送）。
-pub const AGENT_CLOUD_NOTIFY_GET: &str = "agent.cloudNotify.get";
-/// 立即向 FluxCloud 拉取概览 → `CloudNotifyStateDto`。
-pub const AGENT_CLOUD_NOTIFY_REFRESH: &str = "agent.cloudNotify.refresh";
-/// `CloudNotifyReportingParams` → `CloudNotifyStateDto`：本设备上报开关（设备本地）。
-pub const AGENT_CLOUD_NOTIFY_SET_REPORTING: &str = "agent.cloudNotify.setReporting";
-/// `CloudNotifyPrivacyParams` → `CloudNotifyStateDto`：上报附带字段（设备本地）。
-pub const AGENT_CLOUD_NOTIFY_SET_PRIVACY: &str = "agent.cloudNotify.setPrivacy";
-/// `CloudNotifyChannelCreateParams` → `CloudNotifyChannelDto`。
-pub const AGENT_CLOUD_NOTIFY_CREATE_CHANNEL: &str = "agent.cloudNotify.createChannel";
-/// `CloudNotifyChannelUpdateParams` → `CloudNotifyChannelDto`。
-pub const AGENT_CLOUD_NOTIFY_UPDATE_CHANNEL: &str = "agent.cloudNotify.updateChannel";
-/// `CloudNotifyChannelIdParams` → `{ "ok": true }`。
-pub const AGENT_CLOUD_NOTIFY_DELETE_CHANNEL: &str = "agent.cloudNotify.deleteChannel";
-/// `CloudNotifyChannelIdParams` → `CloudNotifyTestResult`（不计入额度）。
-pub const AGENT_CLOUD_NOTIFY_TEST_CHANNEL: &str = "agent.cloudNotify.testChannel";
-/// → `CloudNotifyTelegramBindDto`：生成一次性 Telegram 绑定码。
-pub const AGENT_CLOUD_NOTIFY_TELEGRAM_BIND_START: &str = "agent.cloudNotify.telegramBindStart";
-/// `CloudNotifyTelegramBindStatusParams` → `CloudNotifyTelegramBindStatusDto`。
-pub const AGENT_CLOUD_NOTIFY_TELEGRAM_BIND_STATUS: &str = "agent.cloudNotify.telegramBindStatus";
-/// `CloudNotifyDeliveriesParams` → `CloudNotifyDeliveriesPage`。
-pub const AGENT_CLOUD_NOTIFY_DELIVERIES: &str = "agent.cloudNotify.deliveries";
-/// `CloudNotifyEmailCodeParams` → `CloudNotifyEmailCodeResult`：向非账号邮箱发通知渠道验证码。
-pub const AGENT_CLOUD_NOTIFY_SEND_EMAIL_CODE: &str = "agent.cloudNotify.sendEmailCode";
-/// `CloudNotifyEmailVerifyParams` → `{ "ok": true }`：校验验证码，把地址记为本账号已验证的通知邮箱。
-pub const AGENT_CLOUD_NOTIFY_VERIFY_EMAIL: &str = "agent.cloudNotify.verifyEmail";
-
 pub const AGENT_PLATFORM_OPEN_TASK: &str = "agent.platform.openTask";
 pub const AGENT_PLATFORM_REVEAL_TASK: &str = "agent.platform.revealTask";
 /// `PlatformCopyTaskFilesParams` → `{ "ok": true }`：把已完成任务的产物以文件形式写入 agent 所在主机的
@@ -809,19 +782,6 @@ pub const ALL_METHODS: &[&str] = &[
     AGENT_OFFLINE_GET,
     AGENT_OFFLINE_DELETE,
     AGENT_OFFLINE_FETCH,
-    AGENT_CLOUD_NOTIFY_GET,
-    AGENT_CLOUD_NOTIFY_REFRESH,
-    AGENT_CLOUD_NOTIFY_SET_REPORTING,
-    AGENT_CLOUD_NOTIFY_SET_PRIVACY,
-    AGENT_CLOUD_NOTIFY_CREATE_CHANNEL,
-    AGENT_CLOUD_NOTIFY_UPDATE_CHANNEL,
-    AGENT_CLOUD_NOTIFY_DELETE_CHANNEL,
-    AGENT_CLOUD_NOTIFY_TEST_CHANNEL,
-    AGENT_CLOUD_NOTIFY_TELEGRAM_BIND_START,
-    AGENT_CLOUD_NOTIFY_TELEGRAM_BIND_STATUS,
-    AGENT_CLOUD_NOTIFY_DELIVERIES,
-    AGENT_CLOUD_NOTIFY_SEND_EMAIL_CODE,
-    AGENT_CLOUD_NOTIFY_VERIFY_EMAIL,
     AGENT_PLATFORM_OPEN_TASK,
     AGENT_PLATFORM_REVEAL_TASK,
     AGENT_PLATFORM_COPY_TASK_FILES,

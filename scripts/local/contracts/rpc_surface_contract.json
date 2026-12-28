@@ -87,7 +87,6 @@
       "agent.profile.",
       "agent.sync.",
       "agent.cloud.",
-      "agent.cloudNotify.",
       "agent.device.",
       "agent.offline.",
       "agent.remote.",
