@@ -164,7 +164,7 @@ pub async fn start_embedded(
         remote_tasks: state.remote_tasks.clone(),
         shell: crate::shell::shell_status(availability, &state.preferences),
         update: crate::update::initial_status(&crate::update::unsupported_target()),
-        cloud_notify: crate::cloud_notify::initial_state(state.cloud_notify),
+        cloud_notify: Default::default(),
         ..AgentSnapshot::default()
     };
     let events = AgentEventHub::new(initial);

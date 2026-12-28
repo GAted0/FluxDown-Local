@@ -22,11 +22,6 @@
       "needle": "pub struct RemoteTaskService"
     },
     {
-      "id": "agent-cloud-notify-module",
-      "file": "native/agent/src/cloud_notify/mod.rs",
-      "needle": ""
-    },
-    {
       "id": "agent-update-module",
       "file": "native/agent/src/update/mod.rs",
       "needle": ""
@@ -37,7 +32,8 @@
     { "id": "agent-assistant-cloud", "file": "native/agent/src/assistant/cloud.rs" },
     { "id": "agent-private-plugin-module", "file": "native/agent/src/private_plugin.rs" },
     { "id": "agent-private-plugin-tests", "file": "native/agent/src/private_plugin/tests.rs" },
-    { "id": "agent-plugin-revocation-module", "file": "native/agent/src/plugin_revocation.rs" }
+    { "id": "agent-plugin-revocation-module", "file": "native/agent/src/plugin_revocation.rs" },
+    { "id": "agent-cloud-notify-module", "file": "native/agent/src/cloud_notify/mod.rs" }
   ],
   "forbidden_tokens": [
     {
