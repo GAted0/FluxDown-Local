@@ -51,8 +51,6 @@ export function RulesPanel(): JSX.Element {
     onRulesChange: (next) => void writeLocalRules(next),
     onOverridesChange: (next) => void writeOverrides(next),
     binding,
-    testCases,
-    testPage,
   });
 
   return (
