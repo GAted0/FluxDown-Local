@@ -13,7 +13,6 @@ mod dash_track_pair_progress;
 mod dash_track_pair_resume;
 mod dash_track_pair_server_time;
 mod delete_foreign_file_guard;
-mod egress_routing;
 mod hls_live_recording;
 mod max_range_bytes;
 mod multi_cdn;
