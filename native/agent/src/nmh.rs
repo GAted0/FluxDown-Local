@@ -24,7 +24,7 @@ const ENDPOINT_RETRY_MIN: std::time::Duration = std::time::Duration::from_secs(1
 /// 重建退避上限：端点长时间建不起来时，最多这么久再试一次（失败只在首次记 warn）。
 const ENDPOINT_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 const MAX_COMPLETED_TASKS: usize = 10;
-/// 扩展 ↔ agent 的 NMH 协议版本；v2 增加应答 `data`、`capabilities`、`capture_status`、`sniff_rules`。
+/// 扩展 ↔ agent 的 NMH 协议版本；v2 增加应答 `data`、`capabilities`、`capture_status`。
 pub const EXTENSION_PROTOCOL_VERSION: u32 = 2;
 const SUPPORTED_ACTIONS: &[&str] = &[
     "ping",

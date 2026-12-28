@@ -5,7 +5,8 @@ use fluxdown_protocol::method;
 use fluxdown_ui_components::{ButtonVariant, FluxIcon, button, loading_button};
 use fluxdown_ui_theme::active_theme;
 use gpui::{
-    App, IntoElement as _, ParentElement, SharedString, StatefulInteractiveElement as _, Styled, div,
+    App, IntoElement as _, ParentElement, SharedString, StatefulInteractiveElement as _, Styled,
+    div,
 };
 use gpui_component::h_flex;
 use serde_json::json;

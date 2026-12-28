@@ -65,13 +65,13 @@ describe("shared NMH channel", () => {
 
   test("a request that only timed out behind a legitimately slow request keeps the port", async () => {
     const { ports, channel } = harness();
-    const slow = channel.send("sniff_rules", {}, 1_000);
+    const slow = channel.send("page_scripts", {}, 1_000);
     const short = channel.send("tasks", {}, 20);
 
     expect(await short).toMatchObject({ success: false, message: "timeout" });
     expect(ports[0].disconnected).toBe(false);
 
-    ports[0].reply("sniff_rules");
+    ports[0].reply("page_scripts");
     expect(await slow).toMatchObject({ success: true });
     // 超时请求的迟到应答按序出队，后续请求继续用同一连接。
     ports[0].reply("tasks");

@@ -108,7 +108,6 @@ export interface FluxDownSettings {
 
   /** 是否从桌面端同步官方 / 社区规则包 */
   /** 是否启用社区规则包 */
-  communityRulesEnabled: boolean;
 
   // === 远程下载源设置 ===
 
@@ -279,7 +278,6 @@ const DEFAULT_SETTINGS: FluxDownSettings = {
   contextMenuEnabled: true,
 
   // 嗅探规则同步
-  communityRulesEnabled: true,
 
   // 远程下载源
   remoteMode: "off",

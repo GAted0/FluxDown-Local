@@ -66,7 +66,6 @@ interface CompileSources {
   overrides: RuleOverrides;
   stored: StoredRulePacks;
   sniffImages: boolean;
-  communityEnabled: boolean;
 }
 
 async function loadSources(): Promise<CompileSources> {
@@ -80,7 +79,6 @@ async function loadSources(): Promise<CompileSources> {
     overrides: (local[RULE_OVERRIDES_KEY] ?? {}) as RuleOverrides,
     stored,
     sniffImages: settings.sniffImages,
-    communityEnabled: settings.communityRulesEnabled,
   };
 }
 
@@ -97,7 +95,7 @@ function compileSources(sources: CompileSources, now: number): CompiledRules {
     packs,
     overrides,
     revocations: stored.revocations ?? null,
-    options: { sniffImages: sources.sniffImages, communityEnabled: sources.communityEnabled, now },
+    options: { sniffImages: sources.sniffImages, communityEnabled: true, now },
   });
 }
 
@@ -114,7 +112,6 @@ async function fingerprintOf(sources: CompileSources, now: number): Promise<stri
     sources.overrides,
     sources.stored,
     sources.sniffImages,
-    sources.communityEnabled,
     expiryFlags(sources.stored, now),
   ]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -197,16 +194,16 @@ export async function compileWithDraft(draft: SniffRuleV1): Promise<CompiledRule
   return compileSources({ ...sources, localRules }, Date.now());
 }
 
-/** `settings` 里只有这两项会影响编译结果；其余设置变化不必碰规则引擎。 */
+/** `settings` 里只有 `sniffImages` 会影响编译结果；其余设置变化不必碰规则引擎。 */
 function compileFlagsChanged(before: unknown, after: unknown): boolean {
-  const flags = (value: unknown): [unknown, unknown] | null =>
-    value && typeof value === "object" && "sniffImages" in value && "communityRulesEnabled" in value
-      ? [value.sniffImages, value.communityRulesEnabled]
+  const flags = (value: unknown): unknown[] | null =>
+    value && typeof value === "object" && "sniffImages" in value
+      ? [value.sniffImages]
       : null;
   const a = flags(before);
   const b = flags(after);
   // 任一侧缺字段（走默认值）时无法比较：保守地重编译，指纹会挡住无变化的情形。
-  return a === null || b === null || a[0] !== b[0] || a[1] !== b[1];
+  return a === null || b === null || a[0] !== b[0];
 }
 
 /** 同步注册 storage 监听与 alarm；由 startBackground 调用一次。 */
