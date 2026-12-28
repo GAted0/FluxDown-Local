@@ -2,7 +2,7 @@
 //!
 //! 全部请求经 agent 的 `agent.cloudTheme.*`（本 crate 不直连云端）。安装 = 读取主题原文后走本机
 //! 主题库的导入路径（`parse_import` + `store_import`），主题库仍只存 agent 偏好；库里已有逐字相同的
-//! 原文时不重复写入，只提示「已安装」。分享流程见 `cloud_theme_share`。
+//! 原文时不重复写入，只提示「已安装」。
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Display;
