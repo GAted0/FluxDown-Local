@@ -15,7 +15,7 @@ const WATCHED_LOCAL_KEYS: Record<string, true> = {
   [RULE_PACKS_KEY]: true,
 };
 /** 这些设置会改变规则编译结果或同步行为；其它设置变化不必重取。 */
-const RELEVANT_SETTINGS = ["sniffImages", "communityRulesEnabled", "ruleSyncEnabled"] as const;
+const RELEVANT_SETTINGS = ["sniffImages", "communityRulesEnabled"] as const;
 const RELOAD_DELAY_MS = 300;
 
 export interface RulesData {

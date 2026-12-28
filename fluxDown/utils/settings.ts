@@ -107,7 +107,6 @@ export interface FluxDownSettings {
   // === 嗅探规则同步 ===
 
   /** 是否从桌面端同步官方 / 社区规则包 */
-  ruleSyncEnabled: boolean;
   /** 是否启用社区规则包 */
   communityRulesEnabled: boolean;
 
@@ -280,7 +279,6 @@ const DEFAULT_SETTINGS: FluxDownSettings = {
   contextMenuEnabled: true,
 
   // 嗅探规则同步
-  ruleSyncEnabled: true,
   communityRulesEnabled: true,
 
   // 远程下载源

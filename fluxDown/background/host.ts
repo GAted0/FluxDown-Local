@@ -4,7 +4,6 @@
  * 协议 1（旧桌面端）：`capabilities` 返回 `unknown action`，此时不做规则同步、
  * 不跟踪 capture、不判断解析插件。远程 always 模式不走 NMH，直接按协议 1 处理。
  */
-import type { RevocationDoc, RulePack } from "@/rules/schema";
 import {
   checkFluxDownAvailable,
   effectiveRemoteMode,
@@ -17,11 +16,7 @@ import { browser } from "wxt/browser";
 import type { CaptureState } from "./capture-logic";
 import { parsePageScriptSource, parsePageScriptsIndex } from "./page-scripts/model";
 import type { PageScriptSource, PageScriptsIndex } from "./page-scripts/model";
-import type {
-  HostCapabilities,
-  HostSyncStatus,
-  ResolverInfo,
-} from "./protocol";
+import type { HostCapabilities, ResolverInfo } from "./protocol";
 import { logWarn } from "@/utils/error-log";
 import { isAndroidPlatform } from "@/utils/platform";
 
@@ -30,29 +25,6 @@ const CAPABILITIES_TTL_MS = 60_000;
 const DISCONNECTED_TTL_MS = 5_000;
 /** capture_status 单次请求的 id 数量上限（桌面端同口径）。 */
 const CAPTURE_STATUS_MAX_IDS = 256;
-
-export interface SniffRulesHave {
-  official?: number;
-  community?: number;
-  plugin?: number;
-  /** 持有的 plugin 包所属 epoch；与桌面端当前 epoch 不同则桌面端无视 `plugin` 序号。 */
-  pluginEpoch?: string;
-  revocations?: number;
-}
-
-export interface SniffRulesReply {
-  official: RulePack | null;
-  community: RulePack | null;
-  revocations: RevocationDoc | null;
-  plugin: RulePack | null;
-  /** 桌面端 plugin 层当前序号 / epoch；桌面端未答复 plugin 查询时为 null（此时不得改动 plugin 层）。 */
-  pluginSequence: number | null;
-  pluginEpoch: string | null;
-  /** 因应答体积上限本轮被推迟的文档（置 null）；处理完已收到的部分后再次查询。 */
-  deferred?: Array<"official" | "community" | "revocations" | "plugin">;
-  /** `pluginOnly` 请求时为 null。 */
-  status: HostSyncStatus | null;
-}
 
 interface CapabilitiesData {
   protocol?: number;
@@ -190,30 +162,6 @@ export async function captureStatus(ids: string[]): Promise<Record<string, Captu
     Object.assign(out, reply.data?.statuses ?? {});
   }
   return out;
-}
-
-/** `force` 时桌面端最多等 15 s 刷新完成，请求超时必须更长。 */
-const FORCED_SNIFF_RULES_TIMEOUT_MS = 20_000;
-
-export interface SniffRulesOptions {
-  /** 用户手动同步：忽略桌面端退避并等它拉取完成再应答。 */
-  force?: boolean;
-  /** 只取 plugin 层（本机聚合，桌面端不会联网拉远程包）。 */
-  pluginOnly?: boolean;
-}
-
-/** 向桌面端拉取规则包增量；失败返回 null。 */
-export async function fetchSniffRules(
-  have: SniffRulesHave,
-  options: SniffRulesOptions = {},
-): Promise<SniffRulesReply | null> {
-  const reply = await nmhCall<SniffRulesReply>(
-    "sniff_rules",
-    { have, force: options.force === true, pluginOnly: options.pluginOnly === true },
-    options.force ? FORCED_SNIFF_RULES_TIMEOUT_MS : undefined,
-  );
-  if (!reply.success || !reply.data) return null;
-  return reply.data;
 }
 
 /** `page_scripts` / `page_script_source` 很快，走共享端口。 */

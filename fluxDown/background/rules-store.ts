@@ -1,34 +1,23 @@
 /**
- * 规则存储与编译：合并 builtin、本地规则、官方 / 社区包（`fluxdown_rule_packs`）与
+ * 规则存储与编译：合并 builtin、本地规则、官方 / 社区 / 插件包（`fluxdown_rule_packs`）与
  * 覆盖（overrides），编译为 CompiledRules。任一来源变化时重编译并广播 PageConfig 失效。
  *
- * 远程包只经桌面端 agent 下发（agent 负责拉取与防回滚）；扩展侧再做一次 validatePack。
- * 官方包随扩展附带快照（BUNDLED_OFFICIAL_PACK），远程同步到更高 sequence 后以远程为准。
- *
- * 同步的纯逻辑（应答应用、单飞互斥、结论归类）在 rule-sync.ts；本模块只做存储 / 定时 / 编译的接线。
- * 同步元信息（时间、结论、桌面端状态）单独放 `fluxdown_rule_sync_meta`：写它不会触发引擎重编译。
+ * 官方包随扩展附带快照（BUNDLED_OFFICIAL_PACK）；云同步已移除，仅使用随包与本地已存规则包。
  */
 import { browser } from "wxt/browser";
 import { BUILTIN_PACK, compileBundled, compileRules, effectiveOfficialPack } from "@/rules/engine";
 import type { CompiledRules, PackSlot } from "@/rules/engine";
 import type { RuleOverrides, RulePack, SniffRuleV1 } from "@/rules/schema";
 import { RULE_ENGINE_VERSION } from "@/rules/schema";
-import { fetchSniffRules, getCapabilities, onCapabilities } from "./host";
-import type { RuleDocSummary, RuleSyncResult, RuleSyncStatus, StoredRulePacks, StoredSyncMeta } from "./protocol";
-import { canSkipStartupSync, createRuleSync } from "./rule-sync";
-import type { RuleSyncTrigger } from "./rule-sync";
+import type { StoredRulePacks } from "./protocol";
 import { getCachedSettings } from "./settings-cache";
 import { logWarn } from "@/utils/error-log";
 
 export const LOCAL_RULES_KEY = "fluxdown_local_rules";
 export const RULE_OVERRIDES_KEY = "fluxdown_rule_overrides";
 export const RULE_PACKS_KEY = "fluxdown_rule_packs";
-export const RULE_SYNC_META_KEY = "fluxdown_rule_sync_meta";
 /** 最近一次编译输入的指纹（storage.session）：SW 重启后输入没变就不再向所有标签页广播。 */
 const FINGERPRINT_KEY = "fluxdown_rules_fingerprint";
-const SYNC_ALARM = "fluxdown-rules-sync";
-const SYNC_PERIOD_MIN = 360;
-const FIRST_SYNC_DELAY_MS = 5_000;
 /** community 包带过期时间；编译快照超过 1 h 就后台重编译一次（输入指纹未变则不会真的重编译）。 */
 const COMPILE_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -59,26 +48,6 @@ export function onEngineChanged(listener: () => void): void {
 async function loadStored(): Promise<StoredRulePacks> {
   const raw = (await browser.storage.local.get(RULE_PACKS_KEY))[RULE_PACKS_KEY];
   return raw && typeof raw === "object" ? (raw as StoredRulePacks) : {};
-}
-
-/** 只写已知字段：旧版本遗留的 lastSyncAt / lastError 等在下一次保存时自然清除。 */
-async function savePacks(packs: StoredRulePacks): Promise<void> {
-  const clean: StoredRulePacks = {};
-  if (packs.official) clean.official = packs.official;
-  if (packs.community) clean.community = packs.community;
-  if (packs.plugin) clean.plugin = packs.plugin;
-  if (packs.pluginEpoch !== undefined) clean.pluginEpoch = packs.pluginEpoch;
-  if (packs.revocations) clean.revocations = packs.revocations;
-  await browser.storage.local.set({ [RULE_PACKS_KEY]: clean });
-}
-
-async function loadMeta(): Promise<StoredSyncMeta> {
-  const raw = (await browser.storage.local.get(RULE_SYNC_META_KEY))[RULE_SYNC_META_KEY];
-  return raw && typeof raw === "object" ? (raw as StoredSyncMeta) : {};
-}
-
-async function saveMeta(meta: StoredSyncMeta): Promise<void> {
-  await browser.storage.local.set({ [RULE_SYNC_META_KEY]: meta });
 }
 
 function localPack(rules: SniffRuleV1[]): RulePack {
@@ -228,67 +197,6 @@ export async function compileWithDraft(draft: SniffRuleV1): Promise<CompiledRule
   return compileSources({ ...sources, localRules }, Date.now());
 }
 
-function summarize(
-  doc: { sequence: number; issuedAt: string; expiresAt?: string; rules?: unknown[]; entries?: unknown[] } | undefined,
-): RuleDocSummary | null {
-  if (!doc) return null;
-  const count = (doc.rules ?? doc.entries ?? []).length;
-  return { sequence: doc.sequence, issuedAt: doc.issuedAt, expiresAt: doc.expiresAt, count };
-}
-
-/** 规则同步状态（options `#rules` 与诊断页展示）。 */
-export async function getRuleSyncStatus(): Promise<RuleSyncStatus> {
-  const [stored, meta, settings] = await Promise.all([loadStored(), loadMeta(), getCachedSettings()]);
-  return {
-    enabled: settings.ruleSyncEnabled,
-    communityEnabled: settings.communityRulesEnabled,
-    official: summarize(effectiveOfficialPack(stored.official)),
-    community: summarize(stored.community),
-    plugin: summarize(stored.plugin),
-    revocations: summarize(stored.revocations),
-    lastSyncAt: meta.lastSyncAt ?? null,
-    lastAttemptAt: meta.lastAttemptAt ?? null,
-    lastOutcome: meta.lastOutcome ?? null,
-    problems: meta.problems ?? [],
-    compileError,
-    host: meta.host ?? null,
-  };
-}
-
-const ruleSync = createRuleSync({
-  remoteEnabled: async () => (await getCachedSettings()).ruleSyncEnabled,
-  capabilities: getCapabilities,
-  loadPacks: loadStored,
-  savePacks,
-  loadMeta,
-  saveMeta,
-  fetch: fetchSniffRules,
-  status: getRuleSyncStatus,
-  now: Date.now,
-  later: (run, delayMs) => {
-    setTimeout(run, delayMs);
-  },
-});
-
-/**
- * 从桌面端拉取规则包（单飞）。默认手动：强制桌面端拉取并等待。`ruleSyncEnabled` 关闭时只同步本机 plugin 层。
- * `outcome` 区分「未同步」的原因，UI 不得把空操作当作成功。
- */
-export function syncRemotePacks(trigger: RuleSyncTrigger = "manual"): Promise<RuleSyncResult> {
-  return ruleSync.sync(trigger);
-}
-
-function autoSync(reason: string): void {
-  syncRemotePacks("auto").catch((e) => logWarn(`[FluxDown] ${reason} failed:`, e));
-}
-
-/** 近期同步过且本地已有远程包就不在启动时再同步（SW 频繁唤醒不应每次都打到桌面端）。 */
-async function startupSync(): Promise<void> {
-  const [meta, stored] = await Promise.all([loadMeta(), loadStored()]);
-  if (canSkipStartupSync(meta, stored, Date.now())) return;
-  await syncRemotePacks("auto");
-}
-
 /** `settings` 里只有这两项会影响编译结果；其余设置变化不必碰规则引擎。 */
 function compileFlagsChanged(before: unknown, after: unknown): boolean {
   const flags = (value: unknown): [unknown, unknown] | null =>
@@ -312,31 +220,5 @@ export function installRulesStore(): void {
       if (compileFlagsChanged(changes.settings.oldValue, changes.settings.newValue)) void rebuildEngine();
     }
   });
-  browser.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === SYNC_ALARM) autoSync("rule sync");
-  });
-  // 同名 alarm 重复 create 会重置计时：每次 SW 唤醒都 create 的话 6 h 定时永远走不到。
-  browser.alarms
-    .get(SYNC_ALARM)
-    .then((existing) => {
-      if (existing?.periodInMinutes === SYNC_PERIOD_MIN) return undefined;
-      return browser.alarms.create(SYNC_ALARM, { periodInMinutes: SYNC_PERIOD_MIN });
-    })
-    .catch((e) => logWarn("[FluxDown] rule sync alarm setup failed:", e));
-  onCapabilities((caps) => {
-    if (!caps.connected) return;
-    void loadStored().then((stored) => {
-      const behind = caps.pluginRulesSequence > (stored.plugin?.sequence ?? 0);
-      // 桌面端数据库被重置后序号会倒退：靠 epoch 识别，不能只比序号。
-      const reset =
-        typeof caps.pluginRulesEpoch === "string" &&
-        stored.plugin !== undefined &&
-        stored.pluginEpoch !== caps.pluginRulesEpoch;
-      if (behind || reset) autoSync("plugin rule sync");
-    });
-  });
   void rebuildEngine();
-  setTimeout(() => {
-    startupSync().catch((e) => logWarn("[FluxDown] rule sync failed:", e));
-  }, FIRST_SYNC_DELAY_MS);
 }
