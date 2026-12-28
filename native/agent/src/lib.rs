@@ -25,13 +25,13 @@ pub mod event_hub;
 mod event_pump;
 mod failure_notice;
 pub mod game_mode;
-mod local_notify;
 pub mod gateway;
 #[cfg(feature = "desktop")]
 mod hotkey;
 mod http_client;
 pub mod lifecycle;
 pub mod link;
+mod local_notify;
 pub mod log_export;
 pub mod logging;
 pub mod nmh;
