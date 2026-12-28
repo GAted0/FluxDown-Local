@@ -45,7 +45,6 @@ pub mod runtime;
 pub mod server_mode;
 pub mod shell;
 mod signed_envelope;
-pub mod sniff_rules;
 mod sound;
 mod startup_failure;
 pub mod state;
