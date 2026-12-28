@@ -50,8 +50,6 @@ pub type VersionHostAction = Rc<dyn Fn(&mut App)>;
 pub struct VersionHost {
     /// 打开更新窗口（只能手动升级 / 失败时的说明、更新日志与重试）。
     pub open_update_prompt: VersionHostAction,
-    /// 立即检查更新并提示结果（有新版本即打开更新窗口）。
-    pub check_update: VersionHostAction,
     pub open_logs_folder: VersionHostAction,
     /// 打开设置「关于」页。
     pub open_about: VersionHostAction,
@@ -496,18 +494,11 @@ fn version_menu(menu: PopupMenu, entity: &Entity<VersionButton>, cx: &App) -> Po
         menu = menu.separator();
     }
 
-    let check = this.host.check_update.clone();
     let logs = this.host.open_logs_folder.clone();
     let about = this.host.open_about.clone();
     let copy_store = this.store.clone();
     let copy_translator = this.translator.clone();
     menu.item(
-        PopupMenuItem::new(text("checkUpdate"))
-            .icon(FluxIcon::RotateCw)
-            .disabled(this.state.checking)
-            .on_click(move |_, _, cx| check(cx)),
-    )
-    .item(
         PopupMenuItem::new(text("copyDiagnosticInfo"))
             .icon(FluxIcon::Copy)
             .on_click(move |_, window, cx| {

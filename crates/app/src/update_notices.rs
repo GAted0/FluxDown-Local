@@ -1,11 +1,9 @@
-//! 应用内更新提示：菜单「检查更新…」的结果与「已更新」的一次性通知。
+//! 应用内更新提示：「已更新」的一次性通知（手动检查更新入口已移除）。
 //!
 //! 新版本由 agent 在后台下载，只经主窗口状态栏的版本条目（`fluxdown_ui_settings::VersionButton`）
 //! 呈现，界面从不为新版本自动弹窗或抢焦点；更新窗口只在用户主动时打开。
 
-use fluxdown_protocol::{UpdatePhase, UpdateStatusDto, method};
 use fluxdown_ui_components::toast;
-use fluxdown_ui_settings::update_view;
 use gpui::{App, Global};
 use gpui_component::WindowExt as _;
 
@@ -22,47 +20,6 @@ struct Notice {
 struct PendingNotices(Vec<Notice>);
 
 impl Global for PendingNotices {}
-
-/// 菜单「检查更新…」：有新版本即打开更新窗口（不受跳过限制）；否则通知结果。
-pub(crate) fn check_now(cx: &mut App) {
-    let future = Desktop::global(cx)
-        .client
-        .call::<serde_json::Value, UpdateStatusDto>(
-            method::AGENT_UPDATE_CHECK,
-            Some(serde_json::json!({})),
-        );
-    cx.spawn(async move |cx| {
-        let result = future.await;
-        cx.update(|cx| {
-            let translator = Desktop::global(cx).translator.read(cx).clone();
-            let notice = match result {
-                Ok(status) if status.has_update => {
-                    crate::windows::update_prompt::open(cx);
-                    return;
-                }
-                Ok(status) if status.phase == UpdatePhase::Failed => Notice {
-                    message: translator
-                        .text(update_view::failure_key(
-                            status.failure,
-                            status.install_kind,
-                        ))
-                        .to_owned(),
-                    error: true,
-                },
-                Ok(_) => Notice {
-                    message: translator.text("upToDate").to_owned(),
-                    error: false,
-                },
-                Err(_) => Notice {
-                    message: translator.text("localServiceActionFailed").to_owned(),
-                    error: true,
-                },
-            };
-            show(notice, cx);
-        });
-    })
-    .detach();
-}
 
 /// `--after-update` 启动完成：提示已更新到当前版本。
 pub(crate) fn show_installed(cx: &mut App) {
