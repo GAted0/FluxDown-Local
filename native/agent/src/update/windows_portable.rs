@@ -27,7 +27,6 @@ const SIGNAL: [u8; 1] = [1];
 #[repr(u8)]
 pub(super) enum CommitMode {
     Desktop = 1,
-    Background = 2,
 }
 
 impl CommitMode {
@@ -36,7 +35,6 @@ impl CommitMode {
         input.read_exact(&mut byte)?;
         match byte[0] {
             1 => Ok(Self::Desktop),
-            2 => Ok(Self::Background),
             _ => Err(io::Error::other("invalid portable update commit mode")),
         }
     }
@@ -44,7 +42,6 @@ impl CommitMode {
     fn relaunch(self, desktop_arg: &str) -> (&str, &str) {
         match self {
             Self::Desktop => (DESKTOP, desktop_arg),
-            Self::Background => (AGENT, restart::BACKGROUND_UPDATE_ARG),
         }
     }
 }
@@ -361,14 +358,9 @@ mod tests {
         ));
         assert!(CommitMode::read(&mut &[0][..]).is_err());
         let desktop = CommitMode::read(&mut &[1][..]).unwrap();
-        let background = CommitMode::read(&mut &[2][..]).unwrap();
         assert_eq!(
             desktop.relaunch(restart::AFTER_UPDATE_ARG),
             (DESKTOP, restart::AFTER_UPDATE_ARG)
-        );
-        assert_eq!(
-            background.relaunch(restart::AFTER_UPDATE_ARG),
-            (AGENT, restart::BACKGROUND_UPDATE_ARG)
         );
     }
 
