@@ -29,8 +29,7 @@ use gpui_component::{
     v_flex,
 };
 
-use super::{SectionContext, cloud_theme_dialog};
-use crate::push_view::WindowAction;
+use super::SectionContext;
 use crate::store::SettingsStore;
 use crate::theme_library::{
     self, ImportError, ParsedImport, delete_theme, diagnostic_counts, export_document,
@@ -180,7 +179,6 @@ fn theme_cards_field(ctx: &SectionContext) -> Control {
     let dark_label = ctx.t("themeDarkTheme");
     let light_label = ctx.t("themeLightTheme");
     let delete_label = ctx.t("delete");
-    let open_account = ctx.open_account.clone();
     let labels: Vec<(BuiltinThemeId, SharedString)> = BuiltinThemeId::ALL
         .into_iter()
         .map(|id| (id, ctx.t(id.label_key())))
@@ -277,13 +275,7 @@ fn theme_cards_field(ctx: &SectionContext) -> Control {
                         .children(builtin_cards)
                         .children(custom_cards),
                 )
-                .child(theme_actions(
-                    &store,
-                    &translator,
-                    open_account.clone(),
-                    disabled,
-                    cx,
-                ))
+                .child(theme_actions(&store, &translator, disabled, cx))
                 .into_any_element()
         },
     )
@@ -499,13 +491,12 @@ pub(super) fn theme_preview(
         )
 }
 
-// ───────────────────────── 导入 / 导出 / 云端主题 ─────────────────────────
+// ───────────────────────── 导入 / 导出 / 主题编辑器 ─────────────────────────
 
-/// 「导入」「导出 ▾（仅差异 / 完整主题）」「云端主题」「制作主题」（官网主题编辑器）。
+/// 「导入」「导出 ▾（仅差异 / 完整主题）」「制作主题」（官网主题编辑器）。
 fn theme_actions(
     store: &Entity<SettingsStore>,
     translator: &Translator,
-    open_account: Option<WindowAction>,
     disabled: bool,
     cx: &App,
 ) -> impl gpui::IntoElement {
@@ -559,28 +550,6 @@ fn theme_actions(
                             ))
                         })
                 }),
-        )
-        .child(
-            row_button(
-                "appearance-theme-cloud",
-                translator.text("themeMore").to_owned(),
-                ButtonVariant::Secondary,
-                cx,
-            )
-            .disabled(disabled)
-            .on_click({
-                let store = store.clone();
-                let translator = translator.clone();
-                move |_, window, cx| {
-                    cloud_theme_dialog::open(
-                        store.clone(),
-                        translator.clone(),
-                        open_account.clone(),
-                        window,
-                        cx,
-                    )
-                }
-            }),
         )
         .child({
             let url = theme_builder_url(translator.locale());
