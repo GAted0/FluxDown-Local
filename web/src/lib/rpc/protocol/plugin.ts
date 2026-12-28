@@ -75,8 +75,6 @@ export interface PluginCommandDeclDto {
 export interface PluginContributionsDto {
   views: PluginViewDeclDto[];
   commands: PluginCommandDeclDto[];
-  /** 是否贡献浏览器扩展嗅探规则。 */
-  sniffRules: boolean;
   /** Whether the plugin contributes signed archive classification rules. */
   archiveRules: boolean;
   /** 浏览器页面脚本声明（授权 / 详情界面展示将在哪些网站运行脚本）。 */
