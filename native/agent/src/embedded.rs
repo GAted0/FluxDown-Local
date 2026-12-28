@@ -191,17 +191,14 @@ pub async fn start_embedded(
             return Err(AgentStartError::Services(format!("{error:#}")));
         }
     };
-    let (notice_tx, notice_rx) = crate::cloud_notify::notice_channel();
     let CloudServices {
         auth,
         api: cloud_api,
         sync,
         remote,
-        notify,
         sync_task,
         remote_task,
         device_meta_task,
-        notify_task,
     } = match start_cloud_services(
         // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
         fluxcloud_base_url(),
@@ -209,7 +206,6 @@ pub async fn start_embedded(
         &events,
         &shared_state,
         &store,
-        notice_rx,
         &cancel,
     )
     .await
@@ -222,7 +218,6 @@ pub async fn start_embedded(
     };
 
     let mut tasks: Vec<(&'static str, JoinHandle<()>)> = vec![
-        ("cloud notify", notify_task),
         ("cloud sync", sync_task),
         ("remote tasks", remote_task),
         ("device metadata", device_meta_task),
@@ -233,7 +228,6 @@ pub async fn start_embedded(
             spawn_daemon_projection(
                 daemon_events,
                 events.clone(),
-                notice_tx,
                 None,
                 None,
                 cancel.clone(),
@@ -289,7 +283,6 @@ pub async fn start_embedded(
         Arc::new(cloud_api.clone()),
         sync,
         remote,
-        notify,
         capture,
         blobs,
         diagnostics,

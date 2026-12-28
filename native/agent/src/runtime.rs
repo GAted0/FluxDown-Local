@@ -297,7 +297,6 @@ async fn run_agent(
         server.is_none(),
     ));
     let game_mode_task = tokio::spawn(game_mode.clone().run(cancel.clone()));
-    let (notice_tx, notice_rx) = crate::cloud_notify::notice_channel();
     // 提示音只在桌面宿主播放：headless server 没有「本机用户」，不发声。
     let (sound_tx, sound_task) =
         crate::sound::start(events.clone(), cancel.clone(), server.is_none());
@@ -311,7 +310,6 @@ async fn run_agent(
     let event_task = spawn_daemon_projection(
         daemon_events,
         events.clone(),
-        notice_tx,
         sound_tx,
         failure_tx,
         cancel.clone(),
@@ -396,18 +394,15 @@ async fn run_agent(
         api: cloud_api,
         sync,
         remote,
-        notify,
         sync_task,
         remote_task,
         device_meta_task,
-        notify_task,
     } = start_cloud_services(
         fluxcloud_base_url(),
         &daemon,
         &events,
         &shared_state,
         &store,
-        notice_rx,
         &cancel,
     )
     .await?;
@@ -495,7 +490,6 @@ async fn run_agent(
         cloud,
         sync.clone(),
         remote,
-        notify,
         capture.clone(),
         blobs.clone(),
         diagnostics.clone(),
@@ -637,7 +631,6 @@ async fn run_agent(
     }
     for (task, handle) in [
         ("daemon event projection", event_task),
-        ("cloud notify", notify_task),
         ("offline downloads", offline_task),
         ("cloud sync", sync_task),
         ("remote tasks", remote_task),
@@ -832,7 +825,6 @@ async fn await_daemon_ready(readiness: DaemonReadiness) -> AgentResult {
 pub(crate) fn spawn_daemon_projection(
     mut daemon_events: tokio::sync::mpsc::Receiver<DaemonClientEvent>,
     events: AgentEventHub,
-    notices: crate::cloud_notify::NoticeSender,
     sounds: Option<crate::sound::SoundSender>,
     failures: Option<crate::failure_notice::FailureSender>,
     cancel: CancellationToken,
@@ -853,16 +845,13 @@ pub(crate) fn spawn_daemon_projection(
                         }
                         DaemonClientEvent::Event(frame) => {
                             if let ServiceEvent::Daemon(event) = frame.event {
-                                if let Some(notice) = crate::local_notify::route_daemon_event(
+                                let _is_notice = crate::local_notify::route_daemon_event(
                                     &events,
                                     sounds.as_ref(),
                                     failures.as_ref(),
                                     event,
-                                ) {
-                                    if let Err(error) = notices.try_send(notice) {
-                                        tracing::warn!(error = %error, "cloud notify intake unavailable; dropped a task notice");
-                                    }
-                                }
+                                )
+                                .is_some();
                             }
                         }
                         DaemonClientEvent::Stale => {
@@ -902,11 +891,9 @@ pub(crate) struct CloudServices {
     pub(crate) api: crate::cloud::CloudApi,
     pub(crate) sync: Arc<crate::sync::SyncService>,
     pub(crate) remote: Arc<crate::remote::RemoteTaskService>,
-    pub(crate) notify: Arc<crate::cloud_notify::CloudNotifyService>,
     pub(crate) sync_task: tokio::task::JoinHandle<()>,
     pub(crate) remote_task: tokio::task::JoinHandle<()>,
     pub(crate) device_meta_task: tokio::task::JoinHandle<()>,
-    pub(crate) notify_task: tokio::task::JoinHandle<()>,
 }
 
 /// 装配并启动云相关服务；桌面 / server 与嵌入式宿主共用，差别只在 `base_url` 的来源。
@@ -916,7 +903,6 @@ pub(crate) async fn start_cloud_services(
     events: &AgentEventHub,
     state: &Arc<tokio::sync::Mutex<AgentState>>,
     store: &Arc<StateStore>,
-    notices: crate::cloud_notify::NoticeReceiver,
     cancel: &CancellationToken,
 ) -> Result<CloudServices, crate::cloud::CloudError> {
     let cloud_client = crate::cloud::CloudClient::new(base_url, state.clone(), store.clone())?
@@ -935,14 +921,6 @@ pub(crate) async fn start_cloud_services(
         store.clone(),
     ));
     let sync_task = tokio::spawn(sync.clone().run(cancel.clone()));
-    let notify = Arc::new(crate::cloud_notify::CloudNotifyService::new(
-        api.clone(),
-        events.clone(),
-        state.clone(),
-        store.clone(),
-        cancel.clone(),
-    ));
-    let notify_task = tokio::spawn(notify.clone().run(notices));
     let remote = crate::remote::RemoteTaskService::new(
         api.clone(),
         daemon.clone(),
@@ -964,11 +942,9 @@ pub(crate) async fn start_cloud_services(
         api,
         sync,
         remote,
-        notify,
         sync_task,
         remote_task,
         device_meta_task,
-        notify_task,
     })
 }
 
@@ -1680,10 +1656,9 @@ mod tests {
     async fn daemon_projection_exits_promptly_on_cancel() {
         let (daemon_events, receiver) = tokio::sync::mpsc::channel(1);
         let events = crate::event_hub::AgentEventHub::new(Default::default());
-        let (notice_tx, _notice_rx) = crate::cloud_notify::notice_channel();
         let cancel = tokio_util::sync::CancellationToken::new();
         let projection = super::spawn_daemon_projection;
-        let handle = projection(receiver, events, notice_tx, None, None, cancel.clone());
+        let handle = projection(receiver, events, None, None, cancel.clone());
         // Keep the sender alive: only cancellation can end the projection loop.
         let _keep_alive = daemon_events;
         cancel.cancel();
@@ -1699,19 +1674,10 @@ mod tests {
     async fn daemon_projection_notifies_locally_when_cloud_intake_is_closed() {
         let (daemon_events, receiver) = tokio::sync::mpsc::channel(1);
         let events = crate::event_hub::AgentEventHub::new(Default::default());
-        let (notice_tx, notice_rx) = crate::cloud_notify::notice_channel();
-        drop(notice_rx);
         let (sound_tx, mut sound_rx) = crate::sound::channel();
         let cancel = tokio_util::sync::CancellationToken::new();
         let projection = super::spawn_daemon_projection;
-        let handle = projection(
-            receiver,
-            events,
-            notice_tx,
-            Some(sound_tx),
-            None,
-            cancel.clone(),
-        );
+        let handle = projection(receiver, events, Some(sound_tx), None, cancel.clone());
         let notice = fluxdown_protocol::TaskNoticeDto {
             delivery_id: "d1".to_owned(),
             event: "task.completed".to_owned(),
