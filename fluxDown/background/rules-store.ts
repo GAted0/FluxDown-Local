@@ -47,7 +47,10 @@ export function onEngineChanged(listener: () => void): void {
 
 async function loadStored(): Promise<StoredRulePacks> {
   const raw = (await browser.storage.local.get(RULE_PACKS_KEY))[RULE_PACKS_KEY];
-  return raw && typeof raw === "object" ? (raw as StoredRulePacks) : {};
+  // 旧缓存可能带有社区 / 插件 / 吊销文档（云端下发已移除）：只认随包可替代的官方包。
+  if (!raw || typeof raw !== "object") return {};
+  const official = (raw as StoredRulePacks).official;
+  return official ? { official } : {};
 }
 
 function localPack(rules: SniffRuleV1[]): RulePack {
@@ -88,20 +91,18 @@ function compileSources(sources: CompileSources, now: number): CompiledRules {
     { tier: "builtin", pack: BUILTIN_PACK },
     { tier: "official", pack: effectiveOfficialPack(stored.official) },
   ];
-  if (stored.community) packs.push({ tier: "community", pack: stored.community });
-  if (stored.plugin) packs.push({ tier: "plugin", pack: stored.plugin });
   if (localRules.length > 0) packs.push({ tier: "local", pack: localPack(localRules) });
   return compileRules({
     packs,
     overrides,
-    revocations: stored.revocations ?? null,
+    revocations: null,
     options: { sniffImages: sources.sniffImages, communityEnabled: true, now },
   });
 }
 
-/** 编译结果随时间变化的唯一来源是各文档「是否已过期」：把这几个布尔值并进指纹。 */
+/** 编译结果随时间变化的唯一来源是官方包「是否已过期」：把这个布尔值并进指纹。 */
 function expiryFlags(stored: StoredRulePacks, now: number): boolean[] {
-  return [stored.official, stored.community, stored.plugin, stored.revocations].map(
+  return [stored.official].map(
     (doc) => doc?.expiresAt !== undefined && !(Date.parse(doc.expiresAt) > now),
   );
 }
