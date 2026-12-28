@@ -8,7 +8,6 @@ export * from './config';
 export * from './error';
 export * from './event';
 export * from './method';
-export * from './offline';
 export * from './params';
 export * from './plugin';
 export * from './pluginView';

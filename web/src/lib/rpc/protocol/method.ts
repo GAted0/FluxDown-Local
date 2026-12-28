@@ -280,13 +280,6 @@ export const METHOD = {
   AGENT_PLUGIN_FAVORITE_SET: 'agent.pluginFavorite.set',
   AGENT_PRIVATE_PLUGIN_LIST: 'agent.privatePlugin.list',
   AGENT_PRIVATE_PLUGIN_INSTALL: 'agent.privatePlugin.install',
-  AGENT_OFFLINE_VISIBILITY: 'agent.offline.visibility',
-  AGENT_OFFLINE_QUOTA: 'agent.offline.quota',
-  AGENT_OFFLINE_LIST: 'agent.offline.list',
-  AGENT_OFFLINE_CREATE: 'agent.offline.create',
-  AGENT_OFFLINE_GET: 'agent.offline.get',
-  AGENT_OFFLINE_DELETE: 'agent.offline.delete',
-  AGENT_OFFLINE_FETCH: 'agent.offline.fetch',
 
   // 以下方法读写宿主机路径 / 桌面集成，按连接能力门控（多数 Web 不使用）。
   AGENT_PLATFORM_OPEN_TASK: 'agent.platform.openTask',
@@ -370,7 +363,5 @@ export const CAPABILITY_AGENT_OPEN_TASK_FILES = 'agent.openTaskFiles';
  * 只在本机来源 + 桌面构建 + 有图形会话时下发；远程 / NAS 连接没有（浏览器无法把文件写进系统剪贴板）。
  */
 export const CAPABILITY_AGENT_COPY_TASK_FILES = 'agent.copyTaskFiles';
-/** 宿主支持 FluxCloud 离线下载（`agent.offline.*`）。 */
-export const CAPABILITY_AGENT_OFFLINE = 'agent.offline';
 /** 客户端能力：可处理交互选择（HLS/BT/变体），放入握手 capabilities。 */
 export const CAPABILITY_CLIENT_SELECTIONS = 'client.selections';
