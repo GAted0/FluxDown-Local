@@ -13,12 +13,27 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use super::{CloudNotifyService, initial_state, notice_channel, route_daemon_event};
+use super::{CloudNotifyService, initial_state, notice_channel};
 use crate::cloud::{CloudApi, CloudClient};
 use crate::event_hub::AgentEventHub;
 use crate::state::{AgentState, CloudCredentials, CloudNotifyPrefs, StateStore};
 
 const DEVICE_ID: &str = "device-1";
+
+/// 测试用接线：本地分发后把 `TaskNotice` 交给云通知通道（与运行时适配层等价）。
+fn route_daemon_event(
+    events: &AgentEventHub,
+    notices: &super::NoticeSender,
+    sounds: Option<&crate::sound::SoundSender>,
+    failures: Option<&crate::failure_notice::FailureSender>,
+    event: DaemonEvent,
+) {
+    if let Some(notice) = crate::local_notify::route_daemon_event(events, sounds, failures, event) {
+        notices
+            .try_send(notice)
+            .expect("notice channel stays open in tests");
+    }
+}
 
 #[derive(Default)]
 struct Mock {

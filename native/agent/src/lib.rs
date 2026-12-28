@@ -25,6 +25,7 @@ pub mod event_hub;
 mod event_pump;
 mod failure_notice;
 pub mod game_mode;
+mod local_notify;
 pub mod gateway;
 #[cfg(feature = "desktop")]
 mod hotkey;

@@ -853,7 +853,16 @@ pub(crate) fn spawn_daemon_projection(
                         }
                         DaemonClientEvent::Event(frame) => {
                             if let ServiceEvent::Daemon(event) = frame.event {
-                                crate::cloud_notify::route_daemon_event(&events, &notices, sounds.as_ref(), failures.as_ref(), event);
+                                if let Some(notice) = crate::local_notify::route_daemon_event(
+                                    &events,
+                                    sounds.as_ref(),
+                                    failures.as_ref(),
+                                    event,
+                                ) {
+                                    if let Err(error) = notices.try_send(notice) {
+                                        tracing::warn!(error = %error, "cloud notify intake unavailable; dropped a task notice");
+                                    }
+                                }
                             }
                         }
                         DaemonClientEvent::Stale => {
