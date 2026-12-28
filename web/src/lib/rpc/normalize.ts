@@ -85,6 +85,11 @@ export function normalizeAgentSnapshot(snapshot: AgentSnapshot): AgentSnapshot {
     delete copy.assistant
     next = copy
   }
+  if (Object.prototype.hasOwnProperty.call(next, 'cloudNotify')) {
+    const copy = { ...next } as AgentSnapshot & { cloudNotify?: unknown }
+    delete copy.cloudNotify
+    next = copy
+  }
   return next
 }
 

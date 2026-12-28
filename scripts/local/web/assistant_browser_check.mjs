@@ -29,6 +29,10 @@ const labels = await Bun.file(join(root, "assets", "i18n", "en.json")).json();
 if (![labels.newTask, labels.startDownload].every((s) => typeof s === "string" && s.trim())) {
   throw new Error("missing newTask or startDownload translation");
 }
+if (![labels.pushNavTitle, labels.webhookEmptyTitle, labels.webhookAddEndpoint, labels.webhookDeliveryLog]
+  .every((s) => typeof s === "string" && s.trim())) {
+  throw new Error("missing webhook page translation");
+}
 const tokenProtocol = "fluxdown.token." + Buffer.from(TEST_KEY, "utf8").toString("base64url");
 let authenticatedUpgrades = 0;
 let taskPages = 0;
@@ -42,6 +46,11 @@ const preferences = { revision: 1, values: { "general.locale": "en" } };
 const rpcMethods = [];
 const rpcIds = new Set();
 const apiPaths = [];
+const countCloudNotifyRpc = (methods) => methods.filter((name) => name.startsWith("agent.cloudNotify.")).length;
+const cloudNotifyControl = ["system.hello", "agent.cloudNotify.get", "agent.cloudNotify.refresh"];
+if (countCloudNotifyRpc(cloudNotifyControl) !== 2) {
+  throw new Error("cloud notify RPC counter control failed");
+}
 let server;
 const rpcFrame = (id, result) => JSON.stringify({ jsonrpc: "2.0", id, result });
 const rpcError = (id, code, message) => JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
@@ -68,6 +77,13 @@ const snapshot = () => ({
   body: {
     role: "agent",
     snapshot: {
+      ...(scenario === "legacy" ? {
+        cloudNotify: {
+          reporting: false, includeUrl: false, includeSaveDir: false,
+          catalog: [], overview: null, loading: false, lastErrorReason: null,
+          updatedAtUnixMs: null, recentDeliveries: [], recentNextCursor: null,
+        },
+      } : {}),
       daemonConnected: true,
       // This is an AppShell fixture. RPC reducer tests alone do not exercise
       // preferences, shell controls, the download table or the status bar.
@@ -286,6 +302,9 @@ function diagnostics() {
     previews: countRpc("daemon.group.resolvePreview"), previewOk, createCalls,
     createProblem: createProblem ?? null, download: downloadUi ?? null,
     assistant: rpcMethods.filter((name) => name.startsWith("agent.assistant.")).length,
+    cloudNotify: countCloudNotifyRpc(rpcMethods),
+    cloudNotifyControl: countCloudNotifyRpc(cloudNotifyControl),
+    cloudApiPaths: apiPaths.filter((path) => path.startsWith("/api/v1/notifications")).length,
     ui: lastObserved ?? null,
   };
 }
@@ -333,6 +352,10 @@ async function readDownloads(target = "") {
   if (state.errors.length) throw new Error("uncaught browser error");
   if (state.assistantUi || rpcMethods.some((m) => m.startsWith("agent.assistant."))) {
     throw new Error("assistant UI or RPC observed");
+  }
+  if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
+  if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
+    throw new Error("cloud notification HTTP request observed");
   }
   if (state.afterRows > 1 || createCalls > 1) throw new Error("duplicate task or request");
   if (!submitted && (state.afterRows || createCalls)) throw new Error("task created before submit");
@@ -492,15 +515,65 @@ try {
   if (createCalls !== 1 || !previewOk || !onTaskList() || downloadUi.afterRows !== 1) {
     throw new Error("download result changed or request missing");
   }
+  stage = "webhooks-page";
+  const webhookLink = await wd("POST", `/session/${sessionId}/element`, {
+    using: "css selector",
+    value: 'nav[aria-label="Activity"] a[href="/webhooks"]',
+  });
+  const webhookLinkId = webhookLink["element-6066-11e4-a52e-4f735466cecf"];
+  if (!webhookLinkId) throw new Error("missing webhooks route link");
+  await click(webhookLinkId);
+  let webhookUi;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    webhookUi = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `
+        const [title, emptyTitle, addLabel, logTitle] = arguments;
+        const visible = el => !!el && el.getClientRects().length > 0 &&
+          getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+        const text = el => (el.innerText || "").trim();
+        return {
+          path: location.pathname,
+          title: [...document.querySelectorAll("h1")].some(el => visible(el) && text(el) === title),
+          empty: document.body.innerText.includes(emptyTitle),
+          add: [...document.querySelectorAll("button")].some(el => visible(el) && text(el) === addLabel),
+          log: document.body.innerText.includes(logTitle),
+          tabs: [...document.querySelectorAll('[role="tab"],[role="tablist"]')].filter(visible).length,
+          cloudUi: /fluxcloud|cloud push/i.test(document.body.innerText),
+          assistantUi: !!document.querySelector("[data-assistant-trigger], #assistant-panel"),
+          errors: window.__fdErrors ?? [],
+        };
+      `,
+      args: [labels.pushNavTitle, labels.webhookEmptyTitle, labels.webhookAddEndpoint, labels.webhookDeliveryLog],
+    });
+    if (webhookUi.path === "/webhooks" && webhookUi.title && webhookUi.empty && webhookUi.add && webhookUi.log) break;
+    await sleep(250);
+  }
+  if (!webhookUi || webhookUi.path !== "/webhooks" || !webhookUi.title || !webhookUi.empty
+    || !webhookUi.add || !webhookUi.log) {
+    throw new Error("local webhook page not rendered");
+  }
+  if (webhookUi.tabs !== 0) throw new Error("legacy cloud tabs still rendered");
+  if (webhookUi.cloudUi) throw new Error("cloud push UI observed");
+  if (webhookUi.assistantUi) throw new Error("assistant UI present on webhooks page");
+  if (webhookUi.errors.length) throw new Error("uncaught browser error");
+  if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
+  if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
+    throw new Error("cloud notification HTTP request observed");
+  }
   const hello = rpcMethods.filter((method) => method === "system.hello").length;
   const snapshots = rpcMethods.filter((method) => method === "system.snapshot").length;
   const pages = rpcMethods.filter((method) => method === "system.taskPage").length;
   if (hello < 1 || snapshots < 1 || pages < 1) throw new Error("required RPC methods missing");
+  const cloudNotify = countCloudNotifyRpc(rpcMethods);
+  if (cloudNotify !== 0) throw new Error("cloud notify RPC observed");
+  const cloudApiPaths = apiPaths.filter((path) => path.startsWith("/api/v1/notifications")).length;
+  if (cloudApiPaths !== 0) throw new Error("cloud notification HTTP request observed");
   const report = [
     `scenario=${scenario} login=passed task_visible=passed nav_order=${JSON.stringify(observed.navOrder)}`,
     `hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} ctrl_k=passed meta_k=passed`,
     `preview=${previewOk} create_calls=${createCalls} created_visible=${createdVisible}`,
     `before_rows=${downloadUi.beforeRows} after_rows=${downloadUi.afterRows} dialogs=${downloadUi.dialogs}`,
+    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 cloud_api_paths=${cloudApiPaths}`,
     `assistant=${diagnostics().assistant} rpc_ids=${rpcIds.size}`,
   ].join(" ");
   summary.push(report);

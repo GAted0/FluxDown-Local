@@ -141,6 +141,18 @@ describe('入口归一化', () => {
     expect(normalized.daemon).toBe(legacy.daemon)
   })
 
+  test('旧快照中的 cloudNotify 字段被忽略，不补成空对象', () => {
+    const base = { daemon: { tasks: [], queuePositions: [], taskRuntime: {} } } as unknown as AgentSnapshot
+    expect('cloudNotify' in normalizeAgentSnapshot(base)).toBe(false)
+    const legacy = {
+      ...base,
+      cloudNotify: { reporting: true, recentDeliveries: [] },
+    } as unknown as AgentSnapshot
+    const normalized = normalizeAgentSnapshot(legacy)
+    expect('cloudNotify' in normalized).toBe(false)
+    expect(normalized.daemon).toBe(base.daemon)
+  })
+
   test('daemon 事件：taskChanged / tasksChanged / engine(tasksSnapshot) / snapshotReplaced', () => {
     const changed = normalizeDaemonEvent({ type: 'taskChanged', data: wire('a') as never })
     expect(changed).toEqual({ type: 'taskChanged', data: { ...wire('a'), ...DEFAULTS } })
