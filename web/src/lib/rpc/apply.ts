@@ -910,17 +910,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
             cloudDevices: [],
             remoteTasks: [],
             cloudConnection: { state: 'disconnected' },
-            cloudNotify: snapshot.cloudNotify
-              ? {
-                  ...snapshot.cloudNotify,
-                  overview: null,
-                  loading: false,
-                  lastErrorReason: null,
-                  updatedAtUnixMs: null,
-                  recentDeliveries: [],
-                  recentNextCursor: null,
-                }
-              : snapshot.cloudNotify,
           }
         : { ...snapshot, session: event.data }
     case 'syncChanged':
@@ -955,8 +944,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
       return { ...snapshot, power: event.data }
     case 'gameModeChanged':
       return { ...snapshot, gameMode: event.data }
-    case 'cloudNotifyChanged':
-      return { ...snapshot, cloudNotify: event.data }
     case 'captureTasksStarted':
     case 'captureTasksResumed':
     case 'sessionRevoked':

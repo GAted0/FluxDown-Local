@@ -2,7 +2,6 @@
 
 export * from './agent';
 export * from './btGuard';
-export * from './cloudNotify';
 export * from './common';
 export * from './config';
 export * from './error';
@@ -16,6 +15,7 @@ export * from './rpc';
 export * from './rss';
 export * from './selection';
 export * from './task';
+export * from './taskNotice';
 export * from './table';
 export * from './webhook';
 export * from './ws';

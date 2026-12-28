@@ -164,7 +164,6 @@ pub async fn start_embedded(
         remote_tasks: state.remote_tasks.clone(),
         shell: crate::shell::shell_status(availability, &state.preferences),
         update: crate::update::initial_status(&crate::update::unsupported_target()),
-        cloud_notify: Default::default(),
         ..AgentSnapshot::default()
     };
     let events = AgentEventHub::new(initial);
@@ -225,13 +224,7 @@ pub async fn start_embedded(
         (
             "daemon event projection",
             // 嵌入式宿主（移动端）由平台自己处理提示音与失败通知：不接入 agent 侧。
-            spawn_daemon_projection(
-                daemon_events,
-                events.clone(),
-                None,
-                None,
-                cancel.clone(),
-            ),
+            spawn_daemon_projection(daemon_events, events.clone(), None, None, cancel.clone()),
         ),
     ];
 

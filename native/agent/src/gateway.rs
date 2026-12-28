@@ -4705,7 +4705,6 @@ mod tests {
                 || name.starts_with("agent.pluginFavorite.")
                 || name.starts_with("agent.privatePlugin.")
                 || name.starts_with("agent.cloudTheme.")
-                || name.starts_with("agent.cloudNotify.")
                 || name.starts_with("agent.update.")
                 || name.starts_with("agent.auth.")
         };

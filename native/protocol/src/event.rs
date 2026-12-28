@@ -379,9 +379,6 @@ pub struct AgentSnapshot {
     pub game_mode: crate::GameModeStatusDto,
     #[serde(default)]
     pub update: crate::UpdateStatusDto,
-    /// 云端推送状态（未登录时只保留本机上报开关与隐私字段，`overview` 为空）。
-    #[serde(default)]
-    pub cloud_notify: crate::CloudNotifyStateDto,
 }
 
 impl AgentSnapshot {
@@ -407,7 +404,6 @@ impl AgentSnapshot {
             power: self.power,
             game_mode: self.game_mode,
             update: self.update.clone(),
-            cloud_notify: self.cloud_notify.clone(),
         }
     }
 }
@@ -549,8 +545,6 @@ pub enum AgentEvent {
     PowerChanged(PowerStatusDto),
     GameModeChanged(crate::GameModeStatusDto),
     UpdateChanged(crate::UpdateStatusDto),
-    /// 云端推送状态整体替换（`AgentSnapshot.cloud_notify`）。
-    CloudNotifyChanged(crate::CloudNotifyStateDto),
     /// 外部来源未经确认直接建成的任务（免打扰下载 / 系统打开链接 / 拖入 / 插件页面脚本经
     /// `flux.tasks.create` 新建）。一次性通知，不进快照；官方 UI 据此为单任务弹出进度窗口。
     /// 失败条目不在列表中。
@@ -778,12 +772,6 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
                 snapshot.cloud_devices.clear();
                 snapshot.remote_tasks.clear();
                 snapshot.cloud_connection = crate::CloudConnectionDto::default();
-                snapshot.cloud_notify.overview = None;
-                snapshot.cloud_notify.loading = false;
-                snapshot.cloud_notify.last_error_reason = None;
-                snapshot.cloud_notify.updated_at_unix_ms = None;
-                snapshot.cloud_notify.recent_deliveries.clear();
-                snapshot.cloud_notify.recent_next_cursor = None;
             }
         }
         AgentEvent::SyncChanged(sync) => snapshot.sync.clone_from(sync),
@@ -813,7 +801,6 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
         AgentEvent::PowerChanged(power) => snapshot.power = *power,
         AgentEvent::GameModeChanged(game_mode) => snapshot.game_mode = *game_mode,
         AgentEvent::UpdateChanged(update) => snapshot.update.clone_from(update),
-        AgentEvent::CloudNotifyChanged(state) => snapshot.cloud_notify.clone_from(state),
         AgentEvent::CaptureTasksStarted(_)
         | AgentEvent::CaptureTasksResumed(_)
         | AgentEvent::SessionRevoked(_) => {}

@@ -235,7 +235,6 @@ impl Projection {
             | AgentEvent::ShellChanged(_)
             | AgentEvent::PowerChanged(_)
             | AgentEvent::GameModeChanged(_)
-            | AgentEvent::CloudNotifyChanged(_)
             | AgentEvent::UpdateChanged(_)
             | AgentEvent::CaptureTasksStarted(_)
             | AgentEvent::CaptureTasksResumed(_)
@@ -1154,29 +1153,10 @@ mod tests {
     }
 
     #[test]
-    fn cloud_notify_state_is_a_section_and_task_notice_is_ignored() {
+    fn task_notice_is_ignored_by_projection() {
         let mut projection = projection(1, Vec::new());
-        let state = fluxdown_protocol::CloudNotifyStateDto {
-            reporting: true,
-            ..Default::default()
-        };
-        let changed = projection.accept(frame(2, AgentEvent::CloudNotifyChanged(state.clone())));
-        let sections = section_events(changed);
-        assert_eq!(sections.len(), 1);
-        assert_eq!(sections[0].0, "agent.cloudNotify");
-        let decoded: serde_json::Value =
-            serde_json::from_str(&sections[0].1).expect("section json");
-        assert_eq!(decoded["reporting"], true);
-        assert_eq!(
-            projection.snapshot_dto().sections["agent.cloudNotify"],
-            sections[0].1
-        );
-        // 同值重放不下发。
-        let noop = projection.accept(frame(3, AgentEvent::CloudNotifyChanged(state)));
-        assert_eq!(noop, FrameOutcome::Applied(Vec::new()));
-
         let notice = projection.accept(daemon_frame(
-            4,
+            2,
             DaemonEvent::TaskNotice(fluxdown_protocol::TaskNoticeDto {
                 delivery_id: "d".to_owned(),
                 event: "task.completed".to_owned(),

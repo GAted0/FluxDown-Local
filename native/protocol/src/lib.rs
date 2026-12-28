@@ -7,7 +7,6 @@ pub mod app_icon;
 pub mod aria2_options;
 pub mod browser_extension;
 pub mod capture_link;
-pub mod cloud_notify;
 pub mod cloud_offline;
 pub mod coalesce;
 pub mod daemon;
@@ -32,6 +31,7 @@ pub mod table_sync;
 pub mod task_activity;
 pub mod task_edit;
 pub use task_edit::{EditTaskParams, TaskEditCapabilities, TaskEditSnapshot, TaskPropertiesDto};
+pub mod task_notice;
 pub mod update_prompt;
 pub mod user_agent_presets;
 pub use net_diag::{
@@ -78,17 +78,6 @@ pub use agent::{
     SyncPendingKind, SyncPrefer, SyncScopeDto, SyncScopeGroupDto, SyncScopeItemDto,
     SyncScopeItemKind, SyncScopeItemState, SyncStatusDto, TrayUnavailableReason, UpdateFailure,
     UpdateInstallKind, UpdateManualReason, UpdatePhase, UpdateStatusDto,
-};
-pub use cloud_notify::{
-    CLOUD_NOTIFY_EMAIL_MAX_ADDRESSES, CLOUD_NOTIFY_RECENT_DELIVERIES,
-    CloudNotifyChannelCreateParams, CloudNotifyChannelDto, CloudNotifyChannelIdParams,
-    CloudNotifyChannelUpdateParams, CloudNotifyDeliveriesPage, CloudNotifyDeliveriesParams,
-    CloudNotifyDeliveryDto, CloudNotifyEmailCodeParams, CloudNotifyEmailCodeResult,
-    CloudNotifyEmailVerifyParams, CloudNotifyKindDto, CloudNotifyOverviewDto,
-    CloudNotifyPrivacyParams, CloudNotifyReportingParams, CloudNotifyStateDto,
-    CloudNotifyTelegramBindDto, CloudNotifyTelegramBindStatusDto,
-    CloudNotifyTelegramBindStatusParams, CloudNotifyTestResult, CloudNotifyUsageDto, TaskNoticeDto,
-    TaskNoticeTaskDto,
 };
 pub use cloud_offline::{
     OfflineCreateParams, OfflineCreateResultDto, OfflineFetchParams, OfflineFetchResultDto,
@@ -214,3 +203,4 @@ pub use table_sync::{
     TASK_PAGE_MAX_LIMIT, TablePage, TablePageParams, TableSection, TableSync, TableSyncError,
     TaskListParams,
 };
+pub use task_notice::{TaskNoticeDto, TaskNoticeTaskDto};

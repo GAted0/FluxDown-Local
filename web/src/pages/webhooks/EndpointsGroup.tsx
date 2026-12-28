@@ -15,7 +15,7 @@ import { WEBHOOK_ENDPOINTS_SCOPE } from '../../lib/syncMember'
 import { SyncDraftRows } from '../settings/sections/account/SyncMemberMark'
 import type { RunWrite } from './write'
 
-export function EndpointsGroup({ disabled, runWrite, onTryCloud }: { disabled: boolean; runWrite: RunWrite; onTryCloud: (() => void) | null }) {
+export function EndpointsGroup({ disabled, runWrite }: { disabled: boolean; runWrite: RunWrite }) {
   const t = useT()
   const raw = useConfigValue(ENDPOINTS_KEY)
   const endpoints = useMemo(() => parseEndpoints(raw), [raw])
@@ -63,17 +63,6 @@ export function EndpointsGroup({ disabled, runWrite, onTryCloud }: { disabled: b
             icon={Webhook}
             title={t('webhookEmptyTitle')}
             description={t('webhookEmptyDescSelfHosted')}
-            action={
-              onTryCloud ? (
-                <button
-                  type="button"
-                  className="text-xs text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
-                  onClick={onTryCloud}
-                >
-                  {t('webhookTryCloud')}
-                </button>
-              ) : undefined
-            }
           />
         ) : null}
         {endpoints.map((endpoint) => (

@@ -11,9 +11,9 @@ pub const JSONRPC_VERSION: &str = "2.0";
 /// v5 增加静默捕获建任务通知（`CaptureTasksStarted`），v6 增加局域网配对请求 / 发现事件
 /// （`LinkPairingRequestsChanged` / `LinkDiscoveredChanged`），v7 增加 CloudConnectionChanged，
 /// v8 增加应用内更新状态（`UpdateChanged` / `AgentSnapshot.update`），v9 增加「文件已存在」
-/// 交互选择（`SelectionKind::FileExists` / `SelectionOutcome::FileExists`），v10 增加云端推送
-/// （`DaemonEvent::TaskNotice`、`CloudNotifyChanged` / `AgentSnapshot.cloud_notify`），v11 增加
-/// 批量建任务（`daemon.task.createMany`）与批量任务事实事件（`DaemonEvent::TasksChanged`），
+/// 交互选择（`SelectionKind::FileExists` / `SelectionOutcome::FileExists`），v10 增加任务语义通知
+/// （`DaemonEvent::TaskNotice`），v11 增加批量建任务（`daemon.task.createMany`）与批量任务事实事件
+/// （`DaemonEvent::TasksChanged`），
 /// v12 增加批量删除事实事件（`DaemonEvent::TasksDeleted`），
 /// v13 增加插件可移植视图事件（`DaemonEvent::PluginViewFrame` / `PluginViewClosed` /
 /// `PluginToast`），v14 增加多插件冲突选择（`SelectionKind::Plugin` /

@@ -253,7 +253,6 @@ async fn run_agent(
         remote_tasks: state.remote_tasks.clone(),
         shell: crate::shell::shell_status(host.availability, &state.preferences),
         update: crate::update::initial_status(&update_target),
-        cloud_notify: Default::default(),
         ..AgentSnapshot::default()
     };
     let events = AgentEventHub::new(initial);
