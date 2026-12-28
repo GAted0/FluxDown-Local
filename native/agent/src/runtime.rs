@@ -1695,4 +1695,52 @@ mod tests {
         );
         assert!(joined.expect("join").is_ok());
     }
+
+    #[tokio::test]
+    async fn daemon_projection_notifies_locally_when_cloud_intake_is_closed() {
+        let (daemon_events, receiver) = tokio::sync::mpsc::channel(1);
+        let events = crate::event_hub::AgentEventHub::new(Default::default());
+        let (notice_tx, notice_rx) = crate::cloud_notify::notice_channel();
+        drop(notice_rx);
+        let (sound_tx, mut sound_rx) = crate::sound::channel();
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let projection = super::spawn_daemon_projection;
+        let handle = projection(receiver, events, notice_tx, Some(sound_tx), None, cancel.clone());
+        let notice = fluxdown_protocol::TaskNoticeDto {
+            delivery_id: "d1".to_owned(),
+            event: "task.completed".to_owned(),
+            timestamp_ms: 0,
+            queue_id: "q".to_owned(),
+            queue_name: "default".to_owned(),
+            task: Some(fluxdown_protocol::TaskNoticeTaskDto {
+                id: "t".to_owned(),
+                file_name: "ubuntu.iso".to_owned(),
+                ..Default::default()
+            }),
+        };
+        let frame = fluxdown_protocol::EventFrame {
+            epoch: "e".to_owned(),
+            sequence: 1,
+            previous: None,
+            event: fluxdown_protocol::ServiceEvent::Daemon(
+                fluxdown_protocol::DaemonEvent::TaskNotice(notice),
+            ),
+        };
+        let daemon_event = crate::daemon_client::DaemonClientEvent::Event(Box::new(frame));
+        daemon_events.send(daemon_event).await.expect("send frame");
+        let received = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if let Ok(kind) = sound_rx.try_recv() {
+                    break kind;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("local sound notification");
+        assert_eq!(received, crate::sound::SoundKind::TaskCompleted);
+        cancel.cancel();
+        let joined = tokio::time::timeout(std::time::Duration::from_secs(2), handle).await;
+        assert!(joined.is_ok(), "projection stops after cancel");
+    }
 }
