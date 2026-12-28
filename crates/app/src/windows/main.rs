@@ -7,7 +7,7 @@ use fluxdown_ui_components::FluxIcon;
 use fluxdown_ui_downloads::{DownloadHostActions, DownloadView};
 use fluxdown_ui_offline::{OfflineHost, OfflineView};
 use fluxdown_ui_rss::RssView;
-use fluxdown_ui_settings::{PushHost, PushView, VersionButton, VersionHost};
+use fluxdown_ui_settings::{PushView, VersionButton, VersionHost};
 use fluxdown_ui_shell::{
     ChromeEditingChanged, ShellAction, ShellChrome, ShellRoute, ShellView, main_window_options,
 };
@@ -100,16 +100,7 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
             view.set_feature_visible(visible, cx);
             view
         });
-        let push = cx.new(|cx| {
-            PushView::new(
-                translator.clone(),
-                settings_store.clone(),
-                PushHost {
-                    open_account: Rc::new(|_, cx| activity::open_account(cx)),
-                },
-                cx,
-            )
-        });
+        let push = cx.new(|cx| PushView::new(translator.clone(), settings_store.clone(), cx));
         let downloads_title_bar = downloads.update(cx, |downloads, cx| downloads.new_title_bar(cx));
 
         let downloads_sidebar = downloads.read(cx).sidebar_state();

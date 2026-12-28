@@ -17,7 +17,7 @@ pub mod version_button;
 mod view;
 
 pub use port::{PortFuture, SettingsPort};
-pub use push_view::{PushHost, PushView, WindowAction};
+pub use push_view::{PushView, WindowAction};
 pub use search::{SettingsSearchEntry, SettingsTarget, search_index};
 pub use shortcut_display::{shortcut_label, shortcut_recording};
 pub use store::{SettingsError, SettingsErrorKind, SettingsStore};

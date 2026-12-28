@@ -122,16 +122,6 @@ pub(crate) const WEBHOOK_EVENTS: &[(&str, &str)] = &[
     ("queue.drained", "webhookEventQueueDrained"),
 ];
 
-/// 仅本机 webhook 可订阅、FluxCloud 不认识的事件（agent 上报前也会丢弃）。
-const LOCAL_ONLY_EVENTS: &[&str] = &["queue.started"];
-
-/// 云端推送渠道可订阅的事件：[`WEBHOOK_EVENTS`] 去掉本机专属事件，保持原顺序。
-pub(crate) fn cloud_events() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    WEBHOOK_EVENTS
-        .iter()
-        .filter(|(wire, _)| !LOCAL_ONLY_EVENTS.contains(wire))
-}
-
 /// 配置串 → 端点列表：空串 / 非 JSON 数组视为空列表，数组里的非对象元素跳过。
 pub(crate) fn parse_endpoints(raw: &str) -> Vec<EndpointSpec> {
     if raw.trim().is_empty() {
@@ -299,27 +289,18 @@ pub(crate) fn test_result_text(
     )
 }
 
-/// 自托管标签下的端点列表。页头分段标签已标明「自托管」，分区不再重复标题；
-/// 空状态的「改用云端推送」链接经 `try_cloud` 切到云端标签（`None` = 云端未开放，不显示）。
-pub(crate) fn endpoints_group(
-    ctx: &SectionContext,
-    try_cloud: Option<crate::push_view::WindowAction>,
-    _cx: &mut App,
-) -> SettingsSection {
+/// 本机 Webhook 端点列表。
+pub(crate) fn endpoints_group(ctx: &SectionContext, _cx: &mut App) -> SettingsSection {
     SettingsSection::new()
         .subtitle(ctx.t("webhookSemantics"))
-        .row(endpoints_item(ctx, try_cloud))
+        .row(endpoints_item(ctx))
 }
 
-fn endpoints_item(
-    ctx: &SectionContext,
-    try_cloud: Option<crate::push_view::WindowAction>,
-) -> SettingsRow {
+fn endpoints_item(ctx: &SectionContext) -> SettingsRow {
     let store = ctx.store();
     let translator = ctx.translator.clone();
     let empty_title = ctx.t("webhookEmptyTitle");
     let empty_desc = ctx.t("webhookEmptyDescSelfHosted");
-    let try_cloud_label = ctx.t("webhookTryCloud");
     let add = ctx.t("webhookAddEndpoint");
     let edit = ctx.t("webhookRowEdit");
     let test = ctx.t("webhookRowTest");
@@ -345,23 +326,6 @@ fn endpoints_item(
                 empty_desc.clone(),
                 cx,
             ));
-            if let Some(try_cloud) = try_cloud.clone() {
-                column = column.child(
-                    h_flex()
-                        .w_full()
-                        .justify_center()
-                        .pb(tokens.spacing.sm)
-                        .child(
-                            button(
-                                "webhook-try-cloud",
-                                try_cloud_label.clone(),
-                                ButtonVariant::Link,
-                                cx,
-                            )
-                            .on_click(move |_, window, cx| try_cloud(window, cx)),
-                        ),
-                );
-            }
         }
         for endpoint in &endpoints {
             let health = deliveries
@@ -790,25 +754,12 @@ pub(crate) fn delivery_log_group(ctx: &SectionContext, _cx: &mut App) -> Setting
 
 #[cfg(test)]
 mod tests {
-    use super::{WEBHOOK_EVENTS, cloud_events, parse_endpoints};
+    use super::{WEBHOOK_EVENTS, parse_endpoints};
 
-    /// 本机 webhook 订阅全部引擎事件；云端渠道不提供 FluxCloud 不认识的 `queue.started`，
-    /// 其余事件顺序不变。
+    /// 本机 webhook 订阅全部引擎事件。
     #[test]
-    fn cloud_events_drop_only_local_only_queue_started() {
-        assert!(
-            WEBHOOK_EVENTS
-                .iter()
-                .any(|(wire, _)| *wire == "queue.started")
-        );
-        let cloud: Vec<&str> = cloud_events().map(|(wire, _)| *wire).collect();
-        assert!(!cloud.contains(&"queue.started"));
-        let expected: Vec<&str> = WEBHOOK_EVENTS
-            .iter()
-            .map(|(wire, _)| *wire)
-            .filter(|wire| *wire != "queue.started")
-            .collect();
-        assert_eq!(cloud, expected);
+    fn webhook_events_keep_local_only_queue_started() {
+        assert!(WEBHOOK_EVENTS.iter().any(|(wire, _)| *wire == "queue.started"));
     }
 
     #[test]
