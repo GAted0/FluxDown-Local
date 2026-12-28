@@ -33,7 +33,7 @@ const EVENT_BATCH: usize = 256;
 /// 次实例等待刚启动主实例的 IPC 端点就绪、或等待旧主实例释放锁的最长时间。
 const ACTIVATION_RETRY_TIMEOUT: Duration = Duration::from_secs(5);
 const ACTIVATION_RETRY_INTERVAL: Duration = Duration::from_millis(50);
-/// `--after-update` / `--relaunch`：旧桌面进程随 agent 整体退出而退出，等它释放单实例锁的最长
+/// `--relaunch`：旧桌面进程随 agent 整体退出而退出，等它释放单实例锁的最长
 /// 时间与轮询间隔。
 const AFTER_UPDATE_LOCK_WAIT: Duration = Duration::from_secs(30);
 const AFTER_UPDATE_LOCK_INTERVAL: Duration = Duration::from_millis(100);
@@ -142,7 +142,7 @@ pub(crate) fn run() -> Result<RunOutcome, AppError> {
         new_download: launch.new_download,
         progress_task: launch.progress_task.clone(),
     };
-    let lock_wait = if launch.after_update || launch.relaunch {
+    let lock_wait = if launch.relaunch {
         Some(AFTER_UPDATE_LOCK_WAIT)
     } else if launch.agent_initiated() {
         Some(AGENT_LAUNCH_LOCK_WAIT)
@@ -456,7 +456,7 @@ pub(crate) fn run() -> Result<RunOutcome, AppError> {
 
     Ok(RunOutcome::Completed)
 }
-/// `lock_wait` 为 `Some`（`--after-update`、agent 拉起的确认 / 进度界面）时先轮询等待旧主实例
+/// `lock_wait` 为 `Some`（`--relaunch`、agent 拉起的确认 / 进度界面）时先轮询等待旧主实例
 /// 释放锁，而不是把请求转发给正在退出的旧主实例（它不会再处理请求）；超时后回退到常规的转发 /
 /// 重试路径。
 fn acquire_or_activate(
@@ -1149,8 +1149,8 @@ mod tests {
     }
 
     #[test]
-    fn after_update_waits_for_the_old_primary_instead_of_forwarding() {
-        let dir = test_dir("after-update");
+    fn relaunch_waits_for_the_old_primary_instead_of_forwarding() {
+        let dir = test_dir("relaunch-wait");
         let endpoint = Endpoint::for_instance_dir(&dir);
         let held = launch::InstanceLock::try_acquire(&dir)
             .expect("acquire initial lock")
@@ -1176,7 +1176,7 @@ mod tests {
             }
         }
         if let Err(error) = std::fs::remove_dir_all(dir) {
-            log::warn!("could not remove after-update test fixture: {error}");
+            log::warn!("could not remove relaunch-wait test fixture: {error}");
         }
     }
 }
