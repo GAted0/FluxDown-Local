@@ -11,7 +11,8 @@ use fluxdown_ui_i18n::Translator;
 use fluxdown_ui_theme::active_theme;
 use gpui::{
     Anchor, App, ClipboardItem, Context, Entity, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Render, SharedString, Styled as _, Window, div, prelude::FluentBuilder as _,
+    ParentElement as _, Render, SharedString, Styled as _, Window, div,
+    prelude::FluentBuilder as _,
 };
 use gpui_component::{
     Sizable as _, Size, WindowExt as _,
@@ -122,9 +123,7 @@ fn version_menu(menu: PopupMenu, entity: &Entity<VersionButton>, cx: &App) -> Po
     let title = SharedString::from(format!("FluxDown v{APP_VERSION}"));
     let menu = menu
         .max_w(active_theme(cx).density().status_control * 14.)
-        .item(
-            PopupMenuItem::element(move |_, _| div().child(title.clone())).disabled(true),
-        )
+        .item(PopupMenuItem::element(move |_, _| div().child(title.clone())).disabled(true))
         .separator();
 
     let logs = this.host.open_logs_folder.clone();

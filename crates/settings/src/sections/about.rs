@@ -686,5 +686,4 @@ mod tests {
             Some(("browserExtensionInstalledVersion", Some("0.6.8")))
         );
     }
-
 }

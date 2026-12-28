@@ -3602,5 +3602,4 @@ mod tests {
         let mut small = json!({"official": {"sequence": 1}, "community": null});
         assert!(defer_oversized_docs(&mut small).is_empty());
     }
-
 }
