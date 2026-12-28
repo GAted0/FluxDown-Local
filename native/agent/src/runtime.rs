@@ -1689,7 +1689,10 @@ mod tests {
         let _keep_alive = daemon_events;
         cancel.cancel();
         let joined = tokio::time::timeout(std::time::Duration::from_secs(2), handle).await;
-        assert!(joined.is_ok(), "projection must stop promptly when cancelled");
+        assert!(
+            joined.is_ok(),
+            "projection must stop promptly when cancelled"
+        );
         assert!(joined.expect("join").is_ok());
     }
 }
