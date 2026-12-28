@@ -203,7 +203,6 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
                 translator.clone(),
                 settings_store.clone(),
                 VersionHost {
-                    open_update_prompt: Rc::new(crate::windows::update_prompt::open),
                     open_logs_folder: Rc::new(crate::menus::open_logs_folder),
                     open_about: Rc::new(crate::menus::open_about),
                 },
