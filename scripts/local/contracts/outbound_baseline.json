@@ -19,7 +19,7 @@
     {
       "id": "agent-remote-module",
       "file": "native/agent/src/remote.rs",
-      "needle": "notify_feed"
+      "needle": "pub struct RemoteTaskService"
     },
     {
       "id": "agent-cloud-notify-module",

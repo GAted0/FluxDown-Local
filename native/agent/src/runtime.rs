@@ -949,8 +949,7 @@ pub(crate) async fn start_cloud_services(
         events.clone(),
         state.clone(),
         store.clone(),
-    )
-    .with_notify_feed(notify.feed());
+    );
     let remote = Arc::new(remote);
     let remote_task = tokio::spawn(remote.clone().run(cancel.clone()));
     let device_meta_task = tokio::spawn(

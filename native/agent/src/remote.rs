@@ -161,8 +161,6 @@ pub struct RemoteTaskService {
     ws_pong_seen: AtomicBool,
     /// 正处于 WebSocket 握手阶段（整体握手超时据此判断超时落在哪一段）。
     ws_handshaking: AtomicBool,
-    /// 云端 SSE 里推送相关的事件（`notify.changed` / `notify.delivery` / 重连 / `resync`）转交云端推送模块。
-    notify_feed: Option<crate::cloud_notify::NotifyFeed>,
     runtime: Mutex<Runtime>,
     /// 云端没有批量指令端点（旧版 FluxCloud 回 404 / 405）：本进程内直接逐条下发。
     batch_unsupported: AtomicBool,
@@ -191,17 +189,9 @@ impl RemoteTaskService {
             ws_unusable_streak: AtomicUsize::new(0),
             ws_pong_seen: AtomicBool::new(false),
             ws_handshaking: AtomicBool::new(false),
-            notify_feed: None,
             runtime: Mutex::new(Runtime::default()),
             batch_unsupported: AtomicBool::new(false),
         }
-    }
-
-    /// 接入云端推送：收到 `notify.changed` 时唤醒其概览刷新。
-    #[must_use]
-    pub fn with_notify_feed(mut self, feed: crate::cloud_notify::NotifyFeed) -> Self {
-        self.notify_feed = Some(feed);
-        self
     }
 
     pub async fn run(self: Arc<Self>, cancel: CancellationToken) {
@@ -274,10 +264,6 @@ impl RemoteTaskService {
                         "remote event channel response headers timeout".to_owned(),
                     )
                 })??;
-                // 通道已建立：重连期间错过的投递变化由第一页全量拉取纠正。
-                if let Some(feed) = &self.notify_feed {
-                    feed.connected();
-                }
                 let is_socket = matches!(channel, EventChannel::Socket(_));
                 let (mut events, _) = self.events.subscribe_and_snapshot();
                 let result = self
@@ -1088,32 +1074,13 @@ impl RemoteTaskService {
                 }
             }
             "notify.changed" => {
-                if let Some(feed) = &self.notify_feed {
-                    feed.changed();
-                }
                 // 云端在套餐 / 用户能力变化后也发这条（后台改套餐或覆盖、代理商开通 / 撤销）：
                 // 重读资料，让套餐徽标与权益（以及随之重拉的 AI 助手额度）不必等重启。
                 if let Err(error) = self.cloud.refresh_profile(epoch).await {
                     tracing::warn!(error = %error, "account profile refresh after notify.changed failed");
                 }
             }
-            "notify.delivery" => {
-                let items = event
-                    .get("items")
-                    .cloned()
-                    .map(serde_json::from_value::<Vec<fluxdown_protocol::CloudNotifyDeliveryDto>>)
-                    .transpose()?
-                    .unwrap_or_default();
-                if let Some(feed) = &self.notify_feed
-                    && !items.is_empty()
-                {
-                    feed.deliveries(items, epoch);
-                }
-            }
             "resync" => {
-                if let Some(feed) = &self.notify_feed {
-                    feed.resync();
-                }
                 return Ok(Some(SseEnd::Resync));
             }
             _ => {}
