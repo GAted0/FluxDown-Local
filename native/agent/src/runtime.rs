@@ -1676,4 +1676,20 @@ mod tests {
             tracing::warn!(path = %dir.display(), error = %error, "remove device name test directory");
         }
     }
+
+    #[tokio::test]
+    async fn daemon_projection_exits_promptly_on_cancel() {
+        let (daemon_events, receiver) = tokio::sync::mpsc::channel(1);
+        let events = crate::event_hub::AgentEventHub::new(Default::default());
+        let (notice_tx, _notice_rx) = crate::cloud_notify::notice_channel();
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let projection = super::spawn_daemon_projection;
+        let handle = projection(receiver, events, notice_tx, None, None, cancel.clone());
+        // Keep the sender alive: only cancellation can end the projection loop.
+        let _keep_alive = daemon_events;
+        cancel.cancel();
+        let joined = tokio::time::timeout(std::time::Duration::from_secs(2), handle).await;
+        assert!(joined.is_ok(), "projection must stop promptly when cancelled");
+        assert!(joined.expect("join").is_ok());
+    }
 }
