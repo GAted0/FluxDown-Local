@@ -1,5 +1,5 @@
 /**
- * 本地规则的增删改、导入导出与「分享到社区」。表格行动作并入主规则表（RuleTable），
+ * 本地规则的增删改与导入导出。表格行动作并入主规则表（RuleTable），
  * 这里只产出动作函数与需要渲染的工具栏 / 导入报告 / 对话框。
  */
 import type { JSX } from "preact";
@@ -12,7 +12,6 @@ import { useT } from "@/ui/i18n";
 import { downloadJson } from "../../lib/download";
 import {
   type RuleIssueRef,
-  type RuleTestCase,
   buildLocalPack,
   mergeImported,
   parseLocalPack,
@@ -23,8 +22,6 @@ import { issueText } from "../../lib/rule-issue";
 import { ConfirmModal } from "../../parts";
 import { RuleEditorModal } from "./RuleEditorModal";
 import type { TesterBinding } from "./RuleTester";
-import { ShareRuleModal } from "./ShareRuleModal";
-import type { SharesState } from "./useMyShares";
 import { logError } from "@/utils/error-log";
 
 interface UseLocalRulesOptions {
@@ -33,14 +30,6 @@ interface UseLocalRulesOptions {
   onRulesChange: (next: SniffRuleV1[]) => void;
   onOverridesChange: (next: RuleOverrides) => void;
   binding: TesterBinding;
-  /** 测试台里附加的测试用例，随分享作为显式测试并预填样例。 */
-  testCases: RuleTestCase[];
-  /** 最近一次在测试台测试的页面地址，预填分享的来源页面。 */
-  testPage: string | undefined;
-  /** 「我的分享」探针结果：分享入口的可用性（远程模式 / 桌面端过旧 / 未登录）。 */
-  shareAccess: SharesState;
-  /** 分享成功后刷新「我的分享」。 */
-  onShared: () => void;
 }
 
 interface ImportReport {
@@ -61,7 +50,6 @@ export interface LocalRulesApi {
   rules: SniffRuleV1[];
   edit: (rule: SniffRuleV1) => void;
   remove: (rule: SniffRuleV1) => void;
-  share: (rule: SniffRuleV1) => void;
   /** 以任意规则为起点新建本地规则（官方 / 社区 / 内置 → 本地副本）。 */
   copyToLocal: (rule: SniffRuleV1) => void;
   toolbar: JSX.Element;
@@ -74,7 +62,6 @@ export function useLocalRules(opts: UseLocalRulesOptions): LocalRulesApi {
   const fileInput = useRef<HTMLInputElement>(null);
   const [editor, setEditor] = useState<EditorTarget>(null);
   const [removing, setRemoving] = useState<SniffRuleV1 | null>(null);
-  const [sharing, setSharing] = useState<SniffRuleV1 | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
 
@@ -191,7 +178,7 @@ export function useLocalRules(opts: UseLocalRulesOptions): LocalRulesApi {
   ) : null;
 
   const dialogs =
-    editor || removing || sharing || pending ? (
+    editor || removing || pending ? (
       <>
         {editor ? (
           <RuleEditorModal
@@ -211,18 +198,6 @@ export function useLocalRules(opts: UseLocalRulesOptions): LocalRulesApi {
             danger
             onCancel={() => setRemoving(null)}
             onConfirm={() => removeRule(removing)}
-          />
-        ) : null}
-        {sharing ? (
-          <ShareRuleModal
-            key={sharing.id}
-            rule={sharing}
-            allRules={opts.rules}
-            testCases={opts.testCases}
-            testPage={opts.testPage}
-            access={opts.shareAccess}
-            onShared={opts.onShared}
-            onClose={() => setSharing(null)}
           />
         ) : null}
         {pending ? (
@@ -256,7 +231,6 @@ export function useLocalRules(opts: UseLocalRulesOptions): LocalRulesApi {
     rules: opts.rules,
     edit: (rule) => setEditor({ rule }),
     remove: setRemoving,
-    share: setSharing,
     copyToLocal,
     toolbar,
     report: reportBox,
