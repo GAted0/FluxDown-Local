@@ -34,7 +34,6 @@ use crate::store::{SettingsErrorKind, SettingsStore};
 use crate::ui::{
     CONTENT_PADDING_LEFT, CONTENT_PADDING_RIGHT, SettingsPage, meta_text, page_heading,
 };
-use crate::version_button::VersionHostAction;
 
 /// 分类导航列宽（与下载侧栏默认宽一致）。
 const SIDEBAR_WIDTH: f32 = 200.;
@@ -49,8 +48,6 @@ pub struct SettingsContentSlots {
     pub extensions: Option<AnyView>,
     /// 「通用 → 活动栏」分区的开关行，按活动栏自上而下顺序。
     pub activity_bar: Vec<ActivityBarToggle>,
-    /// 打开独立的更新窗口（版本信息、更新日志与更新动作）；缺省时「关于」页不显示更新日志按钮。
-    pub open_update_prompt: Option<VersionHostAction>,
 }
 
 /// 活动栏入口的可见性开关：内置入口绑定云同步偏好，插件动态入口绑定本地 chrome 布局隐藏集。
@@ -214,7 +211,6 @@ impl SettingsView {
         let ctx = SectionContext {
             store: &self.store,
             translator: &translator,
-            open_update_prompt: self.slots.open_update_prompt.clone(),
             open_account,
         };
         build_pages(

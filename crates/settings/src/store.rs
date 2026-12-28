@@ -1369,55 +1369,6 @@ impl SettingsStore {
         }
     }
 
-    pub fn check_update(&mut self, channel: Option<String>, cx: &mut Context<Self>) {
-        self.call_update(
-            "update",
-            method::AGENT_UPDATE_CHECK,
-            json!({ "channel": channel }),
-            cx,
-        );
-    }
-
-    /// 后台下载并校验更新包（不安装）；就绪后由用户点「重启以更新」安装。
-    pub fn download_update(&mut self, cx: &mut Context<Self>) {
-        self.call_update(
-            "updateDownload",
-            method::AGENT_UPDATE_DOWNLOAD,
-            json!({}),
-            cx,
-        );
-    }
-
-    /// 「更新并重启」：包未就绪时 agent 先下载再安装；成功后 agent 随即整体重启，连接会被
-    /// `service-quit` 关闭，这类 `Unavailable` 属预期，不当作错误展示。
-    pub fn install_update(&mut self, cx: &mut Context<Self>) {
-        self.call_update("updateInstall", method::AGENT_UPDATE_INSTALL, json!({}), cx);
-    }
-
-    pub fn cancel_update(&mut self, cx: &mut Context<Self>) {
-        self.call_update("updateCancel", method::AGENT_UPDATE_CANCEL, json!({}), cx);
-    }
-
-    fn call_update(
-        &mut self,
-        action: &'static str,
-        method: &'static str,
-        params: Value,
-        cx: &mut Context<Self>,
-    ) {
-        self.call_with(action, method, params, cx, |this, result, _| match result {
-            Ok(value) => {
-                if let Ok(dto) = serde_json::from_value::<UpdateStatusDto>(value) {
-                    this.update = dto;
-                }
-            }
-            Err(error) if error.code == ApplicationErrorCode::Unavailable => {
-                this.last_error = None;
-            }
-            Err(_) => {}
-        });
-    }
-
     /// 退出前把尚未发送的编辑立即打成 RPC future 交给调用方等待（不再走防抖）。
     #[must_use]
     pub fn drain_pending_calls(&mut self) -> Vec<PortFuture<Value>> {

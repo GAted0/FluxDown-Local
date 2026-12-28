@@ -1,6 +1,5 @@
 //! 设置窗口：账户 / 扩展视图各自 attach 会话；边界持久化。
 
-use std::rc::Rc;
 use std::sync::Arc;
 
 use fluxdown_ui_account::AccountView;
@@ -50,10 +49,6 @@ pub fn open(cx: &mut App) {
                     account: Some(account.clone().into()),
                     extensions: Some(extensions.clone().into()),
                     activity_bar: crate::activity::toggles(cx),
-                    // 点击发生在设置窗口的 update 栈内；开 / 置前更新窗口延后到栈外。
-                    open_update_prompt: Some(Rc::new(|cx: &mut App| {
-                        cx.defer(crate::windows::update_prompt::open);
-                    })),
                 },
                 window,
                 cx,

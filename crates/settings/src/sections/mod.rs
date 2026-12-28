@@ -62,7 +62,6 @@ pub(crate) struct SectionContext<'a> {
     pub store: &'a Entity<SettingsStore>,
     pub translator: &'a Translator,
     /// 打开独立更新窗口；搜索索引等无宿主场景为 `None`。
-    pub open_update_prompt: Option<crate::version_button::VersionHostAction>,
     /// 跳转到账户页（登录）；账户页未注入或搜索索引等无宿主场景为 `None`。
     pub open_account: Option<WindowAction>,
 }

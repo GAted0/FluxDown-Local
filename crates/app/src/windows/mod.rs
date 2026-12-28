@@ -33,7 +33,6 @@ pub mod queue_manager;
 pub mod selection;
 pub mod settings;
 pub mod task_detail;
-pub mod update_prompt;
 
 #[cfg(test)]
 mod tests;

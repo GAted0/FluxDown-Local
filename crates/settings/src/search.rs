@@ -90,7 +90,6 @@ fn pages_for(
     let ctx = SectionContext {
         store,
         translator,
-        open_update_prompt: None,
         open_account: None,
     };
     build_pages(&ctx, activity_bar, None, None, cx)
