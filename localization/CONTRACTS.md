@@ -102,7 +102,7 @@ engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目�
   签名/特权，GitHub hosted Windows/macOS runner 上无法按普通步骤可靠启用；这两个 OS 的运行时网络观测
   目前只能做 **mock/静态基线**（`verify_contracts.py` + 源码锚点）——列为缺口，不宣称已覆盖。
 - **已有基线锚点（`outbound_baseline.json`）**：`runtime.rs::fluxcloud_base_url`、`cloud/`、`sync/`、`remote.rs`、
-  `cloud_notify/`、`assistant/`、`update/`（P06 已删除 analytics、`cdn_worker.rs`、agent BT cloud worker 与
+  `assistant/`、`update/`（P06 已删除 analytics、`cdn_worker.rs`、agent BT cloud worker 与
   `native/engine/src/cdn/telemetry.rs` 锚点；新增 `p06_outbound_contract.json` 做删除回归断言）。
   这些是 P05+ 的删除/拆分目标，不是允许的永久例外；任何模块被移除时须同步更新该夹具（否则
   `verify_contracts.py` 会失败，促使显式审阅）。

@@ -32,7 +32,7 @@
 ### 移除（从产品源码删除，不靠屏蔽域名、隐藏界面或默认关闭开关）
 
 - **MCP**：`native/api/src/mcp.rs`、`/mcp` 路由、`local_server_mcp_enabled` 及相关设置/协议字段。
-- **云账号与云中转（FluxCloud）**：`native/agent/src/cloud/**`、`sync/**`、`remote*.rs`、`offline/**`、`cloud_notify/**`、`private_plugin.rs`、`plugin_revocation.rs`、`cdn_worker.rs`、`sniff_rules/**`、`bt_guard/**`（云端名单与证据上报）、`native/offline_worker` 及对应 RPC/UI/配置。**不允许任何官方中转。**
+- **云账号与云中转（FluxCloud）**：`native/agent/src/cloud/**`、`sync/**`、`remote*.rs`、`offline/**`、`private_plugin.rs`、`plugin_revocation.rs`、`cdn_worker.rs`、`sniff_rules/**`、`bt_guard/**`（云端名单与证据上报）、`native/offline_worker` 及对应 RPC/UI/配置。**不允许任何官方中转。**
 - **AI 助手**：`native/agent/src/assistant/**`、`crates/assistant`、`web/src/pages/assistant/**`、协议与设置键（`AGENT_ASSISTANT_*`、`ui.show_activity_assistant`）。
 - **统计**：`native/agent/src/analytics.rs`、`analytics_enabled`、构建期 `FLUXDOWN_ANALYTICS_APP_KEY` 注入（`release.yml`、`docker/server.Dockerfile`）。
 - **BT 上报**：`native/agent/src/bt_guard/**`、`daemon.bt.guard.cloud.refresh`、`daemon.bt.guard.cloud.apply`、`daemon.bt.guard.evidence.drain`、`bt_guard_cloud_enabled`、`bt_guard_report_enabled` 等；本地检测部分的保留范围见 `PROGRESS.md` 缺口。
@@ -66,7 +66,7 @@
 
 ### 禁止并需删除的官方外联
 
-- FluxCloud 账号、同步、远程任务、离线下载、云推送、私有插件、云主题、套餐/订单/推荐（实现见 `native/agent/src/cloud/**`、`sync/**`、`remote*.rs`、`offline/**`、`cloud_notify/**`、`private_plugin.rs`；基础地址常量见 `native/agent/src/runtime.rs::fluxcloud_base_url`）。
+- FluxCloud 账号、同步、远程任务、离线下载、私有插件、云主题、套餐/订单/推荐（实现见 `native/agent/src/cloud/**`、`sync/**`、`remote*.rs`、`offline/**`、`private_plugin.rs`；基础地址常量见 `native/agent/src/runtime.rs::fluxcloud_base_url`）。
 - 匿名统计上报（`native/agent/src/analytics.rs` 的 `DEFAULT_ENDPOINT`）。
 - 官方更新检查与下载（`native/agent/src/update/release.rs` 的 `DEFAULT_API_BASES`、`package_url`）。
 - BT 云名单/证据上报（`native/agent/src/bt_guard/**`）与 CDN 众包采样/配置下发（`native/agent/src/cdn_worker.rs`）。
