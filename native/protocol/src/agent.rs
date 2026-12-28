@@ -1686,16 +1686,6 @@ pub struct LogPathsDto {
     pub daemon_log_dir: String,
 }
 
-/// `agent.update.check` 参数。
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateCheckParams {
-    /// `stable` | `frontier`；省略取偏好 `general.update_channel`。
-    #[serde(default)]
-    pub channel: Option<String>,
-}
-
 /// 单个版本的更新说明。
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
