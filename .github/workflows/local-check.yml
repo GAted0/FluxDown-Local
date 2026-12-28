@@ -95,7 +95,7 @@ jobs:
         run: |
           cargo check --locked -p fluxdown_engine --no-default-features
           cargo check --locked -p fluxdown_engine --features pac-js
-          cargo check --locked -p fluxdown_engine --features plugins,components,bt-window
+          cargo check --locked -p fluxdown_engine --features components,bt-window
       - name: Mobile core compile
         shell: bash
         run: cargo check --locked -p fluxdown_mobile --lib
@@ -136,7 +136,7 @@ jobs:
           cargo nextest run --locked --no-tests=fail -p fluxdown_engine --lib
           --features pac-js
           -E 'test(pac_js::tests) | test(pac_route::tests::system_mode_follows_pac_per_url_and_demotes_failed_proxy) | test(pac_route::tests::auto_mode_retargets_system_path_per_url)'
-      - name: Native download and media tests without plugins feature
+      - name: Native download and media tests (default features)
         shell: bash
         run: |
           set -euo pipefail

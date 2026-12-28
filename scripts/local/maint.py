@@ -35,7 +35,6 @@ LOCK_ALLOWED = {
     "Cargo.lock",
     "web/bun.lock",
     "scripts/bun.lock",
-    "packages/plugin-sdk/bun.lock",
     "fluxDown/package-lock.json",
 }
 GENERATED_ALLOWED = {"website-v2/public/openapi.json"}
@@ -112,7 +111,7 @@ def run_tools(mode: str) -> bool:
         if result.returncode != 0:
             fail("cargo metadata failed: " + result.stderr.decode("utf-8", "replace"))
             return False
-        for directory in ["web", "scripts", "packages/plugin-sdk"]:
+        for directory in ["web", "scripts"]:
             if (ROOT / directory / "bun.lock").is_file():
                 result = run(["bun", "install", "--lockfile-only"], cwd=ROOT / directory)
                 if result.returncode != 0:

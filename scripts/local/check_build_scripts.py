@@ -50,10 +50,6 @@ PKG_SCRIPTS = {
         },
         {"postinstall": "wxt prepare"},
     ),
-    "packages/plugin-sdk/package.json": (
-        {"gen", "gen:check", "typecheck", "test", "build"},
-        {},
-    ),
     "scripts/package.json": (set(), {}),
 }
 LIFECYCLE = {
@@ -170,7 +166,6 @@ def check_package_scripts() -> None:
         "web/bun.lock",
         "fluxDown/package-lock.json",
         "scripts/bun.lock",
-        "packages/plugin-sdk/bun.lock",
     ]:
         if not (ROOT / lock).is_file():
             fail(f"lockfile missing: {lock}")

@@ -20,7 +20,6 @@ JS_LOCKFILES = [
     "web/bun.lock",
     "fluxDown/package-lock.json",
     "scripts/bun.lock",
-    "packages/plugin-sdk/bun.lock",
 ]
 
 
