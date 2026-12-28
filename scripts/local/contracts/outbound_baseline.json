@@ -51,6 +51,10 @@
     {
       "file": "native/agent/src/gateway.rs",
       "tokens": ["PrivatePluginService", "attach_private_plugins"]
+    },
+    {
+      "file": "native/agent/src/remote.rs",
+      "tokens": ["notify_feed", "with_notify_feed", "NotifyFeed"]
     }
   ]
 }
