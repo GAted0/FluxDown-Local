@@ -147,7 +147,7 @@ export interface HostCapabilities {
   pageScriptsEpoch: string | null;
 }
 
-/** 本地已存的规则包（storage.local `fluxdown_rule_packs`）；只放包本身，同步元信息见 {@link StoredSyncMeta}。 */
+/** 本地已存的规则包（storage.local `fluxdown_rule_packs`）；只放包本身。 */
 export interface StoredRulePacks {
   official?: RulePack;
   community?: RulePack;
@@ -155,86 +155,6 @@ export interface StoredRulePacks {
   /** `plugin` 包所属的桌面端 epoch；变化说明桌面端数据库被重置，plugin 层须整体替换。 */
   pluginEpoch?: string;
   revocations?: RevocationDoc;
-}
-
-/** 同步问题代码（稳定，UI 本地化；`detail` 仅作补充）。 */
-export type RuleSyncProblemCode =
-  /** 桌面端没有应答规则请求。 */
-  | "unavailable"
-  /** 收到的包 sequence 低于本地已有（拒收）。 */
-  | "rollback"
-  /** 整个包未通过校验（拒收）。 */
-  | "pack_invalid"
-  /** 包内部分规则未通过校验（`count` 条被剔除，其余生效）。 */
-  | "rules_rejected"
-  /** 吊销列表未通过校验（拒收）。 */
-  | "revocations_invalid";
-
-export interface RuleSyncProblem {
-  code: RuleSyncProblemCode;
-  tier?: "official" | "community" | "plugin" | "revocations";
-  count?: number;
-  detail?: string;
-}
-
-/** 桌面端（agent）自己的拉取状态：与本次同步的结论无关，单独展示。 */
-export interface HostSyncStatus {
-  lastFetchUnix: number | null;
-  lastAttemptUnix: number | null;
-  /** 各文档最近一次拉取错误的汇总串。 */
-  lastError: string | null;
-  /** 逐文档错误（null / 缺省 = 无错误）。 */
-  errors: Partial<Record<"official" | "community" | "revocations", string | null>>;
-  /** 桌面端正在后台拉取。 */
-  refreshing: boolean;
-}
-
-/** 同步元信息（storage.local `fluxdown_rule_sync_meta`）：独立于规则包，写入不触发引擎重编译。 */
-export interface StoredSyncMeta {
-  /** 最近一次与桌面端成功完成规则交换的时间。 */
-  lastSyncAt?: number;
-  /** 最近一次同步尝试（含未同步）的时间与结论。 */
-  lastAttemptAt?: number;
-  lastOutcome?: RuleSyncOutcome;
-  problems?: RuleSyncProblem[];
-  host?: HostSyncStatus;
-}
-
-export interface RuleDocSummary {
-  sequence: number;
-  issuedAt: string;
-  /** 包内条目数：规则包为规则条数，吊销列表为吊销条目数。 */
-  count: number;
-  expiresAt?: string;
-}
-
-export interface RuleSyncStatus {
-  enabled: boolean;
-  communityEnabled: boolean;
-  official: RuleDocSummary | null;
-  community: RuleDocSummary | null;
-  plugin: RuleDocSummary | null;
-  revocations: RuleDocSummary | null;
-  lastSyncAt: number | null;
-  lastAttemptAt: number | null;
-  lastOutcome: RuleSyncOutcome | null;
-  /** 最近一次同步（扩展侧）发现的问题；桌面端自己的拉取错误见 `host`。 */
-  problems: RuleSyncProblem[];
-  /** 引擎最近一次编译失败的原因（成功后清空）。 */
-  compileError: string | null;
-  host: HostSyncStatus | null;
-}
-
-/**
- * 一次同步的结果：`disabled` 远程同步已关闭（仅同步了本机 plugin 层）、`offline` 桌面端未连接或版本过旧、
- * `unavailable` 桌面端未应答规则请求、`partial` 有包被拒 / 回滚、`fetch-failed` 桌面端应答了但拉取远程出错、
- * `ok` 完成。
- */
-export type RuleSyncOutcome = "ok" | "partial" | "fetch-failed" | "disabled" | "offline" | "unavailable";
-
-export interface RuleSyncResult {
-  outcome: RuleSyncOutcome;
-  status: RuleSyncStatus;
 }
 
 export interface HostStatus {

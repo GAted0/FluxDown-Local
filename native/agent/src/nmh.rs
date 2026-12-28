@@ -3315,5 +3315,4 @@ mod tests {
         assert_eq!(reply["success"], false);
         assert_eq!(reply["message"], "rpc not exposed to page: run");
     }
-
 }
