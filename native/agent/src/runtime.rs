@@ -1704,7 +1704,14 @@ mod tests {
         let (sound_tx, mut sound_rx) = crate::sound::channel();
         let cancel = tokio_util::sync::CancellationToken::new();
         let projection = super::spawn_daemon_projection;
-        let handle = projection(receiver, events, notice_tx, Some(sound_tx), None, cancel.clone());
+        let handle = projection(
+            receiver,
+            events,
+            notice_tx,
+            Some(sound_tx),
+            None,
+            cancel.clone(),
+        );
         let notice = fluxdown_protocol::TaskNoticeDto {
             delivery_id: "d1".to_owned(),
             event: "task.completed".to_owned(),
