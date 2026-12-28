@@ -74,8 +74,6 @@ const NO_LAUNCH_ACTIONS: &[&str] = &[
     "page_scripts",
     "page_script_source",
     "plugin_invoke",
-    "sniff_rule_shares",
-    "sniff_rule_withdraw",
     "browser_download_start",
     "browser_download_progress",
     "browser_download_complete",
@@ -1351,8 +1349,6 @@ mod tests {
             "page_scripts",
             "page_script_source",
             "plugin_invoke",
-            "sniff_rule_shares",
-            "sniff_rule_withdraw",
             "browser_download_start",
             "browser_download_progress",
             "browser_download_complete",
@@ -1364,7 +1360,7 @@ mod tests {
 
     #[test]
     fn no_launch_set_excludes_launch_triggering_actions() {
-        for action in ["download", "warmup", "sniff_rule_share", "unknown", ""] {
+        for action in ["download", "warmup", "unknown", ""] {
             assert!(
                 !is_no_launch_action(action),
                 "{action} must still auto-launch the App"
