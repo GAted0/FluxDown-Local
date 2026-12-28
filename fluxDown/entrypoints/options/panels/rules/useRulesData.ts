@@ -1,10 +1,10 @@
 /**
- * 规则面板的数据源：精简规则列表（rulesList，background 等当前编译完成后才返回）与规则同步状态（rulesSyncStatus）。
+ * 规则面板的数据源：精简规则列表（rulesList，background 等当前编译完成后才返回）。
  * 规则相关存储键或影响编译的设置变化后短暂延迟重取；重取带序号，乱序返回的旧结果会被丢弃。
  */
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { browser } from "wxt/browser";
-import type { RuleSyncStatus, RulesListEntry } from "@/background/protocol";
+import type { RulesListEntry } from "@/background/protocol";
 import { sendAction } from "@/utils/messaging";
 import { LOCAL_RULES_KEY, RULE_OVERRIDES_KEY } from "../../lib/local-rules";
 
@@ -22,10 +22,8 @@ export interface RulesData {
   entries: RulesListEntry[];
   /** 至少成功取到过一次规则列表（据此才能判断覆盖是否指向不存在的规则）。 */
   loaded: boolean;
-  sync: RuleSyncStatus | null;
   /** 最近一次取数失败的原因；成功后清空。 */
   loadError: string | null;
-  setSync: (status: RuleSyncStatus) => void;
   reload: () => void;
 }
 
@@ -39,15 +37,12 @@ function settingsChanged(change: unknown): boolean {
 export function useRulesData(): RulesData {
   const [entries, setEntries] = useState<RulesListEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [sync, setSync] = useState<RuleSyncStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const listSeq = useRef(0);
-  const syncSeq = useRef(0);
 
   const reload = useCallback(() => {
     const listId = ++listSeq.current;
-    const syncId = ++syncSeq.current;
     sendAction<"rulesList">({ action: "rulesList" })
       .then((list) => {
         if (listId !== listSeq.current) return;
@@ -57,13 +52,6 @@ export function useRulesData(): RulesData {
       })
       .catch((e) => {
         if (listId === listSeq.current) setLoadError(e instanceof Error ? e.message : String(e));
-      });
-    sendAction<"rulesSyncStatus">({ action: "rulesSyncStatus" })
-      .then((status) => {
-        if (syncId === syncSeq.current) setSync(status);
-      })
-      .catch((e) => {
-        if (syncId === syncSeq.current) setLoadError(e instanceof Error ? e.message : String(e));
       });
   }, []);
 
@@ -84,11 +72,5 @@ export function useRulesData(): RulesData {
     };
   }, [reload]);
 
-  const setSyncStatus = useCallback((status: RuleSyncStatus) => {
-    // 手动同步的结果比任何在途的状态查询都新。
-    syncSeq.current++;
-    setSync(status);
-  }, []);
-
-  return { entries, loaded, sync, loadError, setSync: setSyncStatus, reload };
+  return { entries, loaded, loadError, reload };
 }

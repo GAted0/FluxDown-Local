@@ -14,7 +14,6 @@ import { useLocalValue } from "../../lib/store";
 import { PanelShell } from "../../parts";
 import { RuleTable } from "./RuleTable";
 import { RuleTester, type TesterBinding } from "./RuleTester";
-import { SyncCard } from "./SyncCard";
 import { useLocalRules } from "./useLocalRules";
 import { useRulesData } from "./useRulesData";
 
@@ -60,7 +59,6 @@ export function RulesPanel(): JSX.Element {
           {t("rules.loadError", { message: data.loadError })}
         </div>
       ) : null}
-      {platform.desktopApp ? <SyncCard sync={data.sync} onSynced={data.setSync} /> : null}
       <RuleTable
         entries={data.entries}
         overrides={overrides}

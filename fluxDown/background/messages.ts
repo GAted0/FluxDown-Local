@@ -53,7 +53,7 @@ import type {
   PageLink,
   SendChannel,
 } from "./protocol";
-import { getEngine, getRuleSyncStatus, syncRemotePacks } from "./rules-store";
+import { getEngine } from "./rules-store";
 import {
   approvePageScripts,
   getPageScriptsStatus,
@@ -508,10 +508,6 @@ const handlers: { [A in MessageAction]: Handler<A> } = {
     };
   },
 
-  async rulesSyncNow() {
-    return syncRemotePacks();
-  },
-
   async getHostStatus() {
     const capabilities = await getCapabilities(true);
     const remoteMode = await effectiveRemoteMode();
@@ -526,7 +522,6 @@ const handlers: { [A in MessageAction]: Handler<A> } = {
       connected,
       protocol: capabilities.protocol,
       capabilities,
-      ruleSync: await getRuleSyncStatus(),
     };
     return status;
   },
@@ -547,10 +542,6 @@ const handlers: { [A in MessageAction]: Handler<A> } = {
       .find((e) => e.rule.id === req.id);
     if (!entry || !isListed(entry) || (entry.rule.tier === "builtin" && !BUILTIN_RULE_PREVIEW)) return null;
     return entry.rule;
-  },
-
-  async rulesSyncStatus() {
-    return getRuleSyncStatus();
   },
 
   async getDebugLog(req) {

@@ -1,11 +1,11 @@
 /**
- * 侧边栏「诊断」页：桌面端连接 / 协议 / 解析插件 / 规则同步状态，
+ * 侧边栏「诊断」页：桌面端连接 / 协议 / 解析插件，
  * 当前页资源命中的规则聚合、扩展错误日志，以及调试日志与连接诊断导出。
  */
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { browser } from "wxt/browser";
-import type { HostStatus, RuleDocSummary, TabView } from "@/background/protocol";
+import type { HostStatus, TabView } from "@/background/protocol";
 import { exportConnectionDiagnostics } from "@/utils/connection-diagnostics";
 import { stringifyResourceDebugLog } from "@/utils/resource-debug-log";
 import { sendAction } from "@/utils/messaging";
@@ -15,7 +15,6 @@ import { Icon } from "@/ui/components/Icon";
 import { showToast } from "@/ui/components/Toast";
 import { resourceDisplayName } from "@/ui/features/labels";
 import { useT } from "@/ui/i18n";
-import { syncProblemLabel, userSyncProblems } from "../options/panels/rules/sync-labels";
 import { ErrorLogCard } from "./ErrorLogCard";
 
 interface Props {
@@ -67,12 +66,6 @@ async function saveTextFile(filename: string, text: string, mime: string): Promi
   } finally {
     window.setTimeout(() => URL.revokeObjectURL(blobUrl), 30_000);
   }
-}
-
-function docLine(doc: RuleDocSummary | null, never: string): string {
-  if (!doc) return never;
-  const expires = doc.expiresAt ? ` · → ${doc.expiresAt.slice(0, 10)}` : "";
-  return `#${doc.sequence} · ${doc.issuedAt.slice(0, 10)}${expires}`;
 }
 
 function Row(props: { label: string; children: JSX.Element | string }): JSX.Element {
@@ -149,7 +142,6 @@ export function DiagnosticsPane(props: Props): JSX.Element {
   };
 
   const never = t("sidepanel.diag.never");
-  const sync = status?.ruleSync;
   const resolvers = status?.capabilities.resolvers ?? [];
   const pluginText = !status
     ? "—"
@@ -182,44 +174,6 @@ export function DiagnosticsPane(props: Props): JSX.Element {
         </Row>
         <Row label={t("sidepanel.diag.protocol")}>{status ? `v${status.protocol}` : "—"}</Row>
         <Row label={t("sidepanel.diag.plugins")}>{pluginText}</Row>
-      </section>
-
-      <section class="sp-card">
-        <div class="sp-card-head">
-          <span>{t("sidepanel.diag.ruleSync")}</span>
-        </div>
-        {sync ? (
-          <>
-            <Row label={t("sidepanel.diag.syncEnabled")}>
-              {sync.enabled ? t("switch.enabled") : t("switch.disabled")}
-            </Row>
-            <Row label={t("sidepanel.diag.communityEnabled")}>
-              {sync.communityEnabled ? t("switch.enabled") : t("switch.disabled")}
-            </Row>
-            <Row label={t("sidepanel.diag.official")}>{docLine(sync.official, never)}</Row>
-            <Row label={t("sidepanel.diag.community")}>{docLine(sync.community, never)}</Row>
-            <Row label={t("sidepanel.diag.lastSync")}>
-              {sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString() : never}
-            </Row>
-            {userSyncProblems(sync.problems).length > 0 ? (
-              <Row label={t("sidepanel.diag.lastError")}>
-                <span class="sp-error">{userSyncProblems(sync.problems).map(syncProblemLabel).join("；")}</span>
-              </Row>
-            ) : null}
-            {sync.host?.lastError ? (
-              <Row label={t("sidepanel.diag.hostError")}>
-                <span class="sp-error">{sync.host.lastError}</span>
-              </Row>
-            ) : null}
-            {sync.compileError ? (
-              <Row label={t("rules.sync.compileError")}>
-                <span class="sp-error">{sync.compileError}</span>
-              </Row>
-            ) : null}
-          </>
-        ) : (
-          <div class="sp-diag-none">—</div>
-        )}
       </section>
 
       <section class="sp-card">

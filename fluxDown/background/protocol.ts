@@ -241,7 +241,6 @@ export interface HostStatus {
   connected: boolean;
   protocol: 1 | 2;
   capabilities: HostCapabilities;
-  ruleSync: RuleSyncStatus;
 }
 
 // ===== 消息 =====
@@ -376,12 +375,10 @@ export interface MessageMap {
   collectLinks: { req: { tabId: number }; res: { links: ClassifiedLink[] } };
   openPanel: { req: Record<never, never>; res: { ok: boolean } };
   rulesTest: { req: RulesTestRequest; res: RulesTestResult };
-  rulesSyncNow: { req: Record<never, never>; res: RuleSyncResult };
   getHostStatus: { req: Record<never, never>; res: HostStatus };
   rulesList: { req: Record<never, never>; res: RulesListEntry[] };
   /** 规则全文（列表只带精简字段）；不存在或被隐藏（发布构建的内置规则）时为 null。 */
   ruleGet: { req: { id: string }; res: SniffRuleV1 | null };
-  rulesSyncStatus: { req: Record<never, never>; res: RuleSyncStatus };
   /** 命名服务器配置变更，只接受扩展页发来的消息。 */
   updateManualServers: { req: { change: ManualServerChange }; res: { ok: boolean } };
   /**
