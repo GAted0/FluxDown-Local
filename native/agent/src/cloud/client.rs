@@ -1601,11 +1601,6 @@ impl CloudError {
             Some("referral_plan_excluded") => Some(ErrorReason::ReferralPlanExcluded),
             Some("referral_code_taken") => Some(ErrorReason::ReferralCodeTaken),
             Some("storage_unavailable") => Some(ErrorReason::StorageUnavailable),
-            Some("theme_invalid") => Some(ErrorReason::CloudThemeInvalid),
-            Some("theme_unchanged") => Some(ErrorReason::CloudThemeUnchanged),
-            Some("theme_pending_limit") => Some(ErrorReason::CloudThemePendingLimit),
-            Some("theme_name_taken") => Some(ErrorReason::CloudThemeNameTaken),
-            Some("theme_too_similar") => Some(ErrorReason::CloudThemeTooSimilar),
             Some("offline_disabled") => Some(ErrorReason::OfflineDisabled),
             Some("offline_quota_exceeded") => Some(ErrorReason::OfflineQuotaExceeded),
             Some("offline_delivery_monthly_exceeded") => {
@@ -1647,7 +1642,6 @@ impl CloudError {
                 | ErrorReason::ReferralSelfUse
                 | ErrorReason::ReferralAlreadyUsed
                 | ErrorReason::ReferralPlanExcluded
-                | ErrorReason::CloudThemeInvalid
                 | ErrorReason::OfflineSourceInvalid
                 | ErrorReason::OfflineSourceUnsupported,
             ) => (ApplicationErrorCode::InvalidArgument, false),
@@ -1667,10 +1661,6 @@ impl CloudError {
                 | ErrorReason::PlanTierNotHigher
                 | ErrorReason::SubscriptionConflict
                 | ErrorReason::ReferralCodeTaken
-                | ErrorReason::CloudThemeUnchanged
-                | ErrorReason::CloudThemePendingLimit
-                | ErrorReason::CloudThemeNameTaken
-                | ErrorReason::CloudThemeTooSimilar
                 | ErrorReason::OfflineQuotaExceeded
                 | ErrorReason::OfflineDeliveryMonthlyExceeded
                 | ErrorReason::OfflineDeliveryDailyExceeded
@@ -3337,36 +3327,6 @@ mod tests {
                 400,
                 "referral_code_taken",
                 ErrorReason::ReferralCodeTaken,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                400,
-                "theme_invalid",
-                ErrorReason::CloudThemeInvalid,
-                ApplicationErrorCode::InvalidArgument,
-            ),
-            (
-                409,
-                "theme_unchanged",
-                ErrorReason::CloudThemeUnchanged,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                409,
-                "theme_pending_limit",
-                ErrorReason::CloudThemePendingLimit,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                409,
-                "theme_name_taken",
-                ErrorReason::CloudThemeNameTaken,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                409,
-                "theme_too_similar",
-                ErrorReason::CloudThemeTooSimilar,
                 ApplicationErrorCode::Conflict,
             ),
             (

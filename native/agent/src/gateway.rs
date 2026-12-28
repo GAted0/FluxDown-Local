@@ -2767,7 +2767,7 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 11] = [
+    const CLOUD_PREFIXES: [&str; 10] = [
         "agent.auth.",
         "agent.profile.",
         "agent.device.",
@@ -2776,7 +2776,6 @@ fn lane_for(method_name: &str) -> Lane {
         "agent.referral.",
         "agent.pluginFavorite.",
         "agent.privatePlugin.",
-        "agent.cloudTheme.",
         "agent.remote.",
         "agent.sync.",
     ];

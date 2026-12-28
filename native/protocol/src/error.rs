@@ -198,16 +198,6 @@ pub enum ErrorReason {
     ReferralCodeTaken,
     /// 云端对象存储未启用 / 未配置（如头像上传）。
     StorageUnavailable,
-    /// 主题市场：分享的文件不是有效的 GPUI 主题（格式、`meta.id` / `meta.name` 或大小不合规）。
-    CloudThemeInvalid,
-    /// 主题市场：分享内容与该主题已通过审核的修订相同。
-    CloudThemeUnchanged,
-    /// 主题市场：本人待审的分享已达上限，须等审核后再分享。
-    CloudThemePendingLimit,
-    /// 主题市场：名称与另一个已公开主题相同（忽略大小写与多余空白）。
-    CloudThemeNameTaken,
-    /// 主题市场：配色与另一个已公开主题雷同（超过 80% 的颜色参数相同）。
-    CloudThemeTooSimilar,
     /// 离线下载：当前套餐未开通离线下载。
     OfflineDisabled,
     /// 离线下载：额度、同时进行的任务数或单任务体积超出套餐上限。
