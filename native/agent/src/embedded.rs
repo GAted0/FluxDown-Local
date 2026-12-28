@@ -282,11 +282,6 @@ pub async fn start_embedded(
         )
         .for_embedded_host(),
     );
-    let update = Arc::new(crate::update::UpdateService::unsupported(
-        events.clone(),
-        store.data_dir().to_path_buf(),
-        crate::egress::Egress::daemon(daemon.clone()),
-    ));
     let mut gateway = GatewayService::new(
         daemon.clone(),
         events.clone(),
@@ -298,7 +293,6 @@ pub async fn start_embedded(
         capture,
         blobs,
         diagnostics,
-        update,
         shared_state,
         store.clone(),
         api_switches,

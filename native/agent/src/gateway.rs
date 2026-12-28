@@ -52,7 +52,6 @@ use crate::remote::{RemoteError, RemoteTaskService};
 use crate::server_mode::{AuthThrottle, ServerHandle};
 use crate::shell::ShellState;
 use crate::sync::SyncService;
-use crate::update::{UpdateError, UpdateService};
 
 /// daemon `/blobs/*` 请求体上限（与 `fluxdown_daemon::http::REQUEST_BODY_LIMIT` 一致）。
 const BLOB_UPLOAD_LIMIT: u64 = 4 * 1024 * 1024;
@@ -77,7 +76,6 @@ pub struct GatewayService {
     capture: Arc<CaptureService>,
     blobs: Arc<DaemonBlobClient>,
     diagnostics: Arc<DiagnosticsService>,
-    update: Arc<UpdateService>,
     state: Arc<tokio::sync::Mutex<crate::state::AgentState>>,
     store: Arc<crate::state::StateStore>,
     api_switches: Arc<fluxdown_api::server::ApiRuntimeSwitches>,
@@ -116,7 +114,6 @@ impl GatewayService {
         capture: Arc<CaptureService>,
         blobs: Arc<DaemonBlobClient>,
         diagnostics: Arc<DiagnosticsService>,
-        update: Arc<UpdateService>,
         state: Arc<tokio::sync::Mutex<crate::state::AgentState>>,
         store: Arc<crate::state::StateStore>,
         api_switches: Arc<fluxdown_api::server::ApiRuntimeSwitches>,
@@ -139,7 +136,6 @@ impl GatewayService {
             capture,
             blobs,
             diagnostics,
-            update,
             state,
             store,
             api_switches,
@@ -857,20 +853,6 @@ impl GatewayService {
                 let params = parse_params::<fluxdown_protocol::LogExportParams>(request.params)?;
                 diagnostics_value(self.diagnostics.export_logs(&params).await).and_then(to_value)
             }
-            method::AGENT_UPDATE_CHECK => self.update_check(params_or_empty(request.params)).await,
-            method::AGENT_UPDATE_DOWNLOAD => self
-                .update
-                .download()
-                .await
-                .map_err(update_error)
-                .and_then(to_value),
-            method::AGENT_UPDATE_INSTALL => self
-                .update
-                .install()
-                .await
-                .map_err(update_error)
-                .and_then(to_value),
-            method::AGENT_UPDATE_CANCEL => to_value(self.update.cancel()),
             name if name.starts_with("daemon.") => {
                 self.daemon
                     .call::<serde_json::Value, serde_json::Value>(name, request.params)
@@ -1542,31 +1524,6 @@ impl GatewayService {
         capture_value(self.capture.create_torrent(request, blob_id, options).await)
     }
 
-    async fn update_check(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let params = parse_params::<fluxdown_protocol::UpdateCheckParams>(Some(params))?;
-        let channel = match params.channel {
-            Some(channel) => channel,
-            None => self
-                .state
-                .lock()
-                .await
-                .preferences
-                .values
-                .get("general.update_channel")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("stable")
-                .to_owned(),
-        };
-        self.update
-            .check(&channel)
-            .await
-            .map_err(update_error)
-            .and_then(to_value)
-    }
-
     async fn platform_task(
         &self,
         params: serde_json::Value,
@@ -1756,20 +1713,6 @@ fn pagination(params: &serde_json::Value) -> Result<(u32, u32), RpcErrorData> {
         .filter(|value| (1..=100).contains(value))
         .ok_or_else(|| invalid_field("pageSize"))?;
     Ok((page, page_size))
-}
-
-fn update_error(error: UpdateError) -> RpcErrorData {
-    match error {
-        UpdateError::InvalidChannel(_) => invalid_field("channel"),
-        UpdateError::Http(_) | UpdateError::Status(_) => {
-            RpcErrorData::new(ApplicationErrorCode::Unavailable, true)
-        }
-        UpdateError::Client(_) | UpdateError::Decode(_) => {
-            RpcErrorData::new(ApplicationErrorCode::Internal, false)
-        }
-        UpdateError::NoUpdate => RpcErrorData::new(ApplicationErrorCode::Conflict, false),
-        UpdateError::Manual(_) => RpcErrorData::new(ApplicationErrorCode::Unsupported, false),
-    }
 }
 
 /// 提示音试听失败 → RPC 错误：值非法 = `InvalidArgument(value)`；文件缺失 / 类型不支持 / 播放器失败
@@ -2824,7 +2767,7 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 12] = [
+    const CLOUD_PREFIXES: [&str; 11] = [
         "agent.auth.",
         "agent.profile.",
         "agent.device.",
@@ -2836,7 +2779,6 @@ fn lane_for(method_name: &str) -> Lane {
         "agent.cloudTheme.",
         "agent.remote.",
         "agent.sync.",
-        "agent.update.",
     ];
     if CLOUD_PREFIXES
         .iter()
@@ -3422,11 +3364,6 @@ mod tests {
                 api_switches.clone(),
                 api_token.clone(),
             ));
-            let update = Arc::new(crate::update::UpdateService::unsupported(
-                events.clone(),
-                dir.join("update-data"),
-                crate::egress::Egress::system_default(),
-            ));
             let link = crate::link::LinkService::new(crate::link::LinkServiceParts {
                 events: events.clone(),
                 state: state.clone(),
@@ -3473,7 +3410,6 @@ mod tests {
                 capture,
                 blobs.clone(),
                 diagnostics.clone(),
-                update,
                 state.clone(),
                 store.clone(),
                 api_switches,
@@ -4851,6 +4787,7 @@ mod tests {
                 || name.starts_with("agent.pluginFavorite.")
                 || name.starts_with("agent.privatePlugin.")
                 || name.starts_with("agent.cloudTheme.")
+                || name.starts_with("agent.update.")
                 || name.starts_with("agent.auth.")
         };
         for (index, method_name) in fluxdown_protocol::method::ALL_METHODS
@@ -4859,10 +4796,7 @@ mod tests {
             .filter(|name| name.starts_with("agent.") && !removed_assistant_or_plugin_route(name))
             .enumerate()
         {
-            // 版本检查会真的访问官方站点；用非法渠道让它在触网前返回 InvalidArgument。
-            let params = if method_name == fluxdown_protocol::method::AGENT_UPDATE_CHECK {
-                serde_json::json!({ "channel": "offline-test" })
-            } else if method_name == fluxdown_protocol::method::AGENT_CLOUD_ENDPOINT_SET {
+            let params = if method_name == fluxdown_protocol::method::AGENT_CLOUD_ENDPOINT_SET {
                 serde_json::json!({ "baseUrl": &cloud_base })
             } else {
                 serde_json::json!({})

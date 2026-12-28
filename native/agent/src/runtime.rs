@@ -475,19 +475,6 @@ async fn run_agent(
     } else {
         diagnostics.with_desktop_checks(notifier.clone())
     });
-    let update = Arc::new(crate::update::UpdateService::new(
-        crate::update::UpdateParts {
-            events: events.clone(),
-            data_dir: store.data_dir().to_path_buf(),
-            target: update_target,
-            egress: crate::egress::Egress::daemon(daemon.clone()),
-            member: crate::update::MemberCredentials::fixed(Arc::new(cloud_api.clone())),
-            request_restart: {
-                let lifecycle = lifecycle.clone();
-                Box::new(move || lifecycle.request_restart())
-            },
-        },
-    ));
     let offline = Arc::new(crate::offline::OfflineService::new(
         cloud_api.clone(),
         daemon.clone(),
@@ -508,7 +495,6 @@ async fn run_agent(
         capture.clone(),
         blobs.clone(),
         diagnostics.clone(),
-        update,
         shared_state,
         store.clone(),
         api_switches,
