@@ -54,7 +54,7 @@
     },
     {
       "file": "native/agent/src/remote.rs",
-      "tokens": ["notify_feed", "with_notify_feed", "NotifyFeed"]
+      "tokens": ["notify_feed", "with_notify_feed", "NotifyFeed", "notify.delivery"]
     }
   ]
 }
