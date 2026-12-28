@@ -759,7 +759,11 @@ mod tests {
     /// 本机 webhook 订阅全部引擎事件。
     #[test]
     fn webhook_events_keep_local_only_queue_started() {
-        assert!(WEBHOOK_EVENTS.iter().any(|(wire, _)| *wire == "queue.started"));
+        assert!(
+            WEBHOOK_EVENTS
+                .iter()
+                .any(|(wire, _)| *wire == "queue.started")
+        );
     }
 
     #[test]
