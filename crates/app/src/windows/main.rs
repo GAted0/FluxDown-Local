@@ -318,7 +318,6 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
         // 启动前就已存在的入站配对请求、窗口尚未就绪时跳过的插件熔断提示：窗口就绪后补弹。
         cx.defer(crate::account_host::replay_pending);
         cx.defer(crate::plugin_notices::replay_pending);
-        cx.defer(crate::update_notices::replay_pending);
         cx.defer(crate::service_notices::replay_pending);
     }
     handle

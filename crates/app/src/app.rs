@@ -409,9 +409,6 @@ pub(crate) fn run() -> Result<RunOutcome, AppError> {
         crate::plugin_notices::install(cx);
         crate::plugin_contributions::install(cx);
         crate::service_notices::install(cx);
-        if launch.after_update {
-            after_session_settled(cx, crate::update_notices::show_installed);
-        }
         crate::progress_windows::install(cx);
         if launch.capture_only
             && let Some(task_id) = launch.progress_task.clone()

@@ -44,7 +44,6 @@ mod shell_open;
 mod shortcuts;
 #[cfg(windows)]
 mod text_scale;
-mod update_notices;
 mod windows;
 
 use std::process::ExitCode;
