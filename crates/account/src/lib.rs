@@ -16,7 +16,6 @@ mod link;
 mod pages;
 mod profile_edit;
 mod rail;
-mod referral;
 mod rpc;
 mod sync_scope;
 mod sync_view;
@@ -38,7 +37,6 @@ pub use dialogs::pairing_prompt::open as open_pairing_prompt;
 pub use dialogs::plan_purchase::open as open_plan_purchase;
 pub use host::{AccountHost, AccountHostEvent};
 pub use rail::AccountRailButton;
-pub use referral::ReferralView;
 pub use view::AccountView;
 
 pub type PortFuture<T> =

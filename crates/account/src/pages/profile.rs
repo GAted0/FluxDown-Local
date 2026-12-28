@@ -24,7 +24,6 @@ use gpui_component::{
     h_flex,
     menu::{ContextMenuExt as _, PopupMenuItem},
     spinner::Spinner,
-    switch::Switch,
     v_flex,
 };
 
@@ -83,8 +82,6 @@ pub(crate) struct ProfileState {
     pub refreshing: bool,
     /// 卡片底部常驻错误行。
     pub last_error: Option<SharedString>,
-    /// 「推介有奖」入口开关当前值（设备本地偏好 `ui.show_settings_referral`）。
-    pub show_referral: bool,
     /// 已取回的网络头像；`None`（未设置 / 加载中 / 失败）时显示首字母。
     pub avatar: Option<Arc<Image>>,
     /// 头像上传 / 移除在途：入口置灰并显示菊花。
@@ -250,7 +247,6 @@ pub(crate) fn render(
         disabled,
         refreshing,
         last_error,
-        show_referral,
         avatar,
         avatar_busy,
     } = state;
@@ -453,14 +449,6 @@ pub(crate) fn render(
         .child(plan_row(
             translator, tokens, &extended, session, disabled, cx,
         ))
-        .child(crate::ui::row_divider(cx))
-        .child(referral_row(
-            translator,
-            tokens,
-            show_referral,
-            disabled,
-            cx,
-        ))
         .when_some(last_error, |this, error| {
             this.child(
                 div()
@@ -564,49 +552,6 @@ fn plan_row(
                         },
                     )),
                 ),
-        )
-}
-
-/// 「推介有奖」入口开关（紧随套餐行）：设备本地偏好 `ui.show_settings_referral`，只控制设置侧栏
-/// 是否出现该页，不进云同步目录；写偏好由 app 响应 `ShowReferralRequested`。
-fn referral_row(
-    translator: &Translator,
-    tokens: &SemanticThemeTokens,
-    checked: bool,
-    disabled: bool,
-    cx: &mut Context<AccountView>,
-) -> impl IntoElement {
-    h_flex()
-        .w_full()
-        .items_center()
-        .gap(tokens.spacing.md)
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .text_size(tokens.typography.sm.size)
-                        .line_height(tokens.typography.sm.line_height)
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(tokens.colors.foreground)
-                        .child(t(translator, "accountFeatureReferral")),
-                )
-                .child(
-                    div()
-                        .text_size(tokens.typography.xs.size)
-                        .line_height(tokens.typography.xs.line_height)
-                        .text_color(tokens.colors.muted_foreground)
-                        .child(t(translator, "accountFeatureReferralDesc")),
-                ),
-        )
-        .child(
-            Switch::new("account-referral-visible")
-                .checked(checked)
-                .disabled(disabled)
-                .on_click(cx.listener(|view, checked: &bool, _, cx| {
-                    view.request_show_referral(*checked, cx);
-                })),
         )
 }
 

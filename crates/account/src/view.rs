@@ -413,12 +413,6 @@ impl AccountView {
         cx.notify();
     }
 
-    /// 「推介有奖」入口开关：交给 app 写设备本地偏好。
-    pub(crate) fn request_show_referral(&mut self, value: bool, cx: &mut Context<Self>) {
-        self.host
-            .update(cx, |host, cx| host.request_show_referral(value, cx));
-    }
-
     /// 通用「发起命令 → 失败提示」；成功结果由快照/事件驱动的重渲染呈现。
     pub(crate) fn spawn_action(
         &mut self,
@@ -848,7 +842,6 @@ impl Render for AccountView {
                     disabled: disabled || self.signing_out,
                     refreshing: self.cloud_refreshing || self.cloud_hold.is_held(),
                     last_error,
-                    show_referral: self.host.read(cx).show_referral(),
                     avatar: self.host.read(cx).avatar_image(),
                     avatar_busy: self.avatar_busy,
                 },

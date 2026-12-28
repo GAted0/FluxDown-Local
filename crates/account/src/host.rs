@@ -26,8 +26,6 @@ pub enum AccountHostEvent {
     SessionRevoked(ErrorReason),
     /// 收到连接后的全量快照（账户页据此清除旧错误）。
     SnapshotReplaced,
-    /// 用户在账户页切换了「推介有奖」入口开关：由 app 写设备本地偏好 `ui.show_settings_referral`。
-    ShowReferralRequested(bool),
     /// 用户在「添加设备」对话框里点了「前往设置」：由 app 打开设置窗口并定位到
     /// 「API 服务 → 允许局域网 / 组网访问」。
     OpenSettingsRequested,
@@ -54,8 +52,6 @@ pub struct AccountHost {
     pending_revocation: Option<ErrorReason>,
     /// 已发出的验证码（跨对话框实例），重开对话框时恢复倒计时而不是重复发码。
     pub(crate) sent_codes: SentCodes,
-    /// 设置侧栏是否显示「推介有奖」页的设备本地偏好（由 app 从偏好投影，缺省 `false`）。
-    show_referral: bool,
     /// 本机已批准、正等待已配对列表出现对端指纹的入站配对。
     awaited_pairings: Vec<AwaitedPairing>,
     /// 正在「让其下线」的云设备 id：对应按钮转菊花并拒绝重入。
@@ -78,31 +74,10 @@ impl AccountHost {
             controller: AccountController::new(port),
             pending_revocation: None,
             sent_codes: SentCodes::default(),
-            show_referral: false,
             awaited_pairings: Vec::new(),
             disconnecting: HashSet::new(),
             avatar: None,
         }
-    }
-
-    /// 设备本地偏好 `ui.show_settings_referral` 的当前值。
-    #[must_use]
-    pub fn show_referral(&self) -> bool {
-        self.show_referral
-    }
-
-    /// 偏好变化后的投影（app 在偏好快照 / 事件上调用）；值未变时不通知。
-    pub fn sync_show_referral(&mut self, value: bool, cx: &mut Context<Self>) {
-        if self.show_referral != value {
-            self.show_referral = value;
-            cx.notify();
-        }
-    }
-
-    /// 「推介有奖」页当前是否应出现在设置侧栏：已登录且偏好开启。
-    #[must_use]
-    pub fn referral_page_visible(&self) -> bool {
-        self.show_referral && self.controller.session().is_some()
     }
 
     /// 请求 app 打开设置窗口的「允许局域网 / 组网访问」行。
@@ -127,11 +102,6 @@ impl AccountHost {
                 cx.emit(AccountHostEvent::PairingRequested(id));
             }
         }
-    }
-
-    /// 账户页开关：请求 app 写偏好；偏好回流后由 [`Self::sync_show_referral`] 更新显示。
-    pub(crate) fn request_show_referral(&self, value: bool, cx: &mut Context<Self>) {
-        cx.emit(AccountHostEvent::ShowReferralRequested(value));
     }
 
     pub fn replace_snapshot(&mut self, snapshot: &AgentSnapshot, cx: &mut Context<Self>) {

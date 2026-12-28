@@ -41,48 +41,12 @@ const SIDEBAR_WIDTH: f32 = 200.;
 /// BT 端口映射状态的轮询间隔。
 const PORT_STATUS_POLL_INTERVAL: Duration = Duration::from_secs(5);
 
-/// 「推介有奖」页的可见性：app 依「已登录 + 设备本地偏好」维护，设置窗口与搜索索引共用。
-#[derive(Debug, Default)]
-pub struct SlotVisibility {
-    visible: bool,
-}
-
-impl SlotVisibility {
-    #[must_use]
-    pub fn visible(&self) -> bool {
-        self.visible
-    }
-
-    /// 更新可见性；值未变时不通知，避免无谓重绘。
-    pub fn set(&mut self, visible: bool, cx: &mut Context<Self>) {
-        if self.visible != visible {
-            self.visible = visible;
-            cx.notify();
-        }
-    }
-}
-
-/// 动态显隐的整页插槽：视图本身 + 控制它是否出现在侧栏 / 搜索里的可见性。
-pub struct VisibleSlot {
-    pub view: AnyView,
-    pub visible: Entity<SlotVisibility>,
-}
-
-/// 构建页面列表时「推介有奖」页的取舍：`Hidden` 整页不出现；`Shown(None)` 仅供搜索索引
-/// （没有真实视图，显示分类描述）。
-pub(crate) enum ReferralPage {
-    Hidden,
-    Shown(Option<AnyView>),
-}
-
 /// app 注入的外部内容与宿主动作：账户 / 推介页与扩展页由对应 capability 提供；活动栏开关由
 /// app 的活动栏注册表派生。
 #[derive(Default)]
 pub struct SettingsContentSlots {
     pub account: Option<AnyView>,
     pub extensions: Option<AnyView>,
-    /// 「推介有奖」页（账户之后）；不可见时整页不出现在侧栏、搜索与直达里。
-    pub referral: Option<VisibleSlot>,
     /// 「通用 → 活动栏」分区的开关行，按活动栏自上而下顺序。
     pub activity_bar: Vec<ActivityBarToggle>,
     /// 打开独立的更新窗口（版本信息、更新日志与更新动作）；缺省时「关于」页不显示更新日志按钮。
@@ -183,9 +147,6 @@ impl SettingsView {
         let placeholder = translator.read(cx).text("settingsSearchHint").to_owned();
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         cx.observe(&search, |_, _, cx| cx.notify()).detach();
-        if let Some(slot) = &slots.referral {
-            cx.observe(&slot.visible, |_, _, cx| cx.notify()).detach();
-        }
         Self {
             store,
             translator,
@@ -233,14 +194,6 @@ impl SettingsView {
             .map(|key| (SharedString::from(translator.text(key).to_owned()), false))
     }
 
-    /// 「推介有奖」页当前是否可见（无插槽即不可见）。
-    fn referral_visible(&self, cx: &App) -> bool {
-        self.slots
-            .referral
-            .as_ref()
-            .is_some_and(|slot| slot.visible.read(cx).visible())
-    }
-
     fn pages(&self, cx: &mut Context<Self>) -> Vec<SettingsPage> {
         let translator = self.translator.read(cx).clone();
         // 账户页由 app 注入；有账户页才能引导登录。
@@ -269,12 +222,6 @@ impl SettingsView {
             &self.slots.activity_bar,
             self.slots.account.clone(),
             self.slots.extensions.clone(),
-            match &self.slots.referral {
-                Some(slot) if slot.visible.read(cx).visible() => {
-                    ReferralPage::Shown(Some(slot.view.clone()))
-                }
-                _ => ReferralPage::Hidden,
-            },
             cx,
         )
     }
@@ -503,7 +450,6 @@ pub(crate) fn build_pages(
     activity_bar: &[ActivityBarToggle],
     account: Option<AnyView>,
     extensions: Option<AnyView>,
-    referral: ReferralPage,
     cx: &mut App,
 ) -> Vec<SettingsPage> {
     let mut pages = vec![
@@ -517,19 +463,6 @@ pub(crate) fn build_pages(
             account,
         ),
     ];
-    if let ReferralPage::Shown(view) = referral {
-        pages.push(
-            sections::slot_page(
-                ctx,
-                "referral",
-                "settingsCatReferral",
-                "settingsCatReferralDesc",
-                FluxIcon::Gift,
-                view,
-            )
-            .fill_height(),
-        );
-    }
     pages.extend([
         appearance::page(ctx, cx),
         shortcuts::page(ctx, cx),
@@ -564,10 +497,6 @@ impl Render for SettingsView {
             .into_iter()
             .filter_map(|page| page.filtered(&query))
             .collect();
-        // 当前就在「推介有奖」页而它已不可见（登出 / 偏好关闭）：退回账户页。
-        if self.selected == "referral" && !self.referral_visible(cx) {
-            self.selected = SharedString::from("account");
-        }
         if !pages.iter().any(|page| self.selected == page.key)
             && let Some(first) = pages.first()
         {
