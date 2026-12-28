@@ -141,7 +141,6 @@ export function DiagnosticsPane(props: Props): JSX.Element {
     }
   };
 
-  const never = t("sidepanel.diag.never");
   const resolvers = status?.capabilities.resolvers ?? [];
   const pluginText = !status
     ? "—"

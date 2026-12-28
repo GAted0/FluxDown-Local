@@ -54,12 +54,6 @@ impl VersionButton {
         }
     }
 
-    /// 版本条目不再因更新状态临时显示；保留接口供 chrome 布局查询。
-    #[must_use]
-    pub fn needs_attention(&self) -> bool {
-        false
-    }
-
     /// 按摆放位置设置菜单锚点；未变化时不写，避免渲染期无条件改写实体。
     pub fn set_anchor(&mut self, anchor: Anchor, cx: &mut Context<Self>) {
         if self.anchor != anchor {

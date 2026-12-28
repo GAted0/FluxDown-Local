@@ -113,7 +113,6 @@ public enum HostMethod {
     public static let daemonRssValidate = "daemon.rss.validate"
     public static let daemonLinkProbe = "daemon.link.probe"
     public static let daemonPluginList = "daemon.plugin.list"
-    public static let daemonPluginSniffRules = "daemon.plugin.sniffRules"
     public static let daemonPluginPageScripts = "daemon.plugin.pageScripts"
     public static let daemonPluginPageScriptSource = "daemon.plugin.pageScriptSource"
     public static let daemonPluginAuth = "daemon.plugin.auth"

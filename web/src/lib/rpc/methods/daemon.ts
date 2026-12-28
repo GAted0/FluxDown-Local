@@ -55,7 +55,6 @@ import type {
   PluginAuditListParams,
   PluginAuditRecordParams,
   PluginConsentParams,
-  PluginSniffRulesDto,
   PluginCommandParams,
   PluginInvokeParams,
   PluginViewEventParams,
@@ -340,7 +339,6 @@ const rss = {
 
 const plugin = {
   list: () => call<PluginDto[]>(METHOD.DAEMON_PLUGIN_LIST),
-  sniffRules: () => call<PluginSniffRulesDto>(METHOD.DAEMON_PLUGIN_SNIFF_RULES),
   auth: (params: PluginAuthRequest) =>
     call<PluginAuthResponse>(METHOD.DAEMON_PLUGIN_AUTH, params),
   setEnabled: (params: PluginSetEnabledParams) =>

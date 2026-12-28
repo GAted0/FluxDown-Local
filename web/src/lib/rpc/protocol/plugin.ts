@@ -121,16 +121,6 @@ export interface PluginSiteDefaultDto {
 }
 
 /**
- * plugin 层嗅探规则包；`pack` 为 null 表示从未有过插件规则（sequence 为 0）。
- * `epoch` 是随序号持久化的实例标识，数据库重置后必变。
- */
-export interface PluginSniffRulesDto {
-  sequence: number;
-  epoch: string;
-  pack: Record<string, unknown> | null;
-}
-
-/**
  * 插件页面脚本索引（`daemon.plugin.pageScripts`）；sequence / epoch 语义同嗅探规则包。
  * 源码不随索引下发，经 `daemon.plugin.pageScriptSource` 逐条拉取。
  */

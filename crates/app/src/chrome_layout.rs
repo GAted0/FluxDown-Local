@@ -112,10 +112,8 @@ pub(crate) fn widgets(
         .collect()
 }
 
-/// 版本条目：任何页面都显示；被用户隐藏时，有更新状态（新版本 / 下载中 / 待重启 / 失败）
-/// 仍临时显示，更新提示不随之丢失。
+/// 版本条目：任何页面都显示；被用户隐藏时保持隐藏（更新状态入口已移除）。
 fn version_widget(version: Entity<VersionButton>) -> ShellWidget {
-    let reveal = version.downgrade();
     ShellWidget::new(
         VERSION_WIDGET_ID,
         VERSION_WIDGET_LABEL_KEY,
@@ -125,11 +123,6 @@ fn version_widget(version: Entity<VersionButton>) -> ShellWidget {
             Some(version.clone().into_any_element())
         },
     )
-    .revealed_when(move |cx| {
-        reveal
-            .upgrade()
-            .is_some_and(|button| button.read(cx).needs_attention())
-    })
 }
 
 /// 搜索框：被布局隐藏时，快捷键唤出或仍有查询词则临时显示。

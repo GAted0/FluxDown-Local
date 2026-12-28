@@ -113,7 +113,6 @@ object HostMethod {
     const val daemonRssValidate = "daemon.rss.validate"
     const val daemonLinkProbe = "daemon.link.probe"
     const val daemonPluginList = "daemon.plugin.list"
-    const val daemonPluginSniffRules = "daemon.plugin.sniffRules"
     const val daemonPluginPageScripts = "daemon.plugin.pageScripts"
     const val daemonPluginPageScriptSource = "daemon.plugin.pageScriptSource"
     const val daemonPluginAuth = "daemon.plugin.auth"
