@@ -330,10 +330,6 @@ object HostMethod {
     const val agentDiagnosticsRepair = "agent.diagnostics.repair"
     const val agentDiagnosticsLogPaths = "agent.diagnostics.logPaths"
     const val agentDiagnosticsExportLogs = "agent.diagnostics.exportLogs"
-    const val agentUpdateCheck = "agent.update.check"
-    const val agentUpdateDownload = "agent.update.download"
-    const val agentUpdateInstall = "agent.update.install"
-    const val agentUpdateCancel = "agent.update.cancel"
     /** 定时关机 / 睡眠：`{delaySecs, action}` → `{armed}`；没有任务时立即倒计时，`delaySecs = 0` 仅有任务时受理。 */
     const val agentPowerArm = "agent.power.arm"
     const val agentPowerDisarm = "agent.power.disarm"

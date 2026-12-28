@@ -344,10 +344,6 @@ public enum HostMethod {
     public static let agentDiagnosticsRepair = "agent.diagnostics.repair"
     public static let agentDiagnosticsLogPaths = "agent.diagnostics.logPaths"
     public static let agentDiagnosticsExportLogs = "agent.diagnostics.exportLogs"
-    public static let agentUpdateCheck = "agent.update.check"
-    public static let agentUpdateDownload = "agent.update.download"
-    public static let agentUpdateInstall = "agent.update.install"
-    public static let agentUpdateCancel = "agent.update.cancel"
     /// 定时关机 / 睡眠：`{delaySecs, action}` → `{armed}`；没有任务时立即倒计时，`delaySecs = 0` 仅有任务时受理。
     public static let agentPowerArm = "agent.power.arm"
     public static let agentPowerDisarm = "agent.power.disarm"
