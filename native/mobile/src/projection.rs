@@ -1153,6 +1153,14 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_has_no_cloud_notify_section() {
+        let projection = projection(1, Vec::new());
+        let snapshot = projection.snapshot_dto();
+        assert!(!snapshot.sections.contains_key("agent.cloudNotify"));
+        assert!(Section::ALL.iter().all(|section| section.key() != "agent.cloudNotify"));
+    }
+
+    #[test]
     fn task_notice_is_ignored_by_projection() {
         let mut projection = projection(1, Vec::new());
         let notice = projection.accept(daemon_frame(
@@ -1167,6 +1175,22 @@ mod tests {
             }),
         ));
         assert_eq!(notice, FrameOutcome::Applied(Vec::new()));
+        assert_eq!(projection.sequence(), 2);
+        let changed = projection.accept(daemon_frame(
+            3,
+            DaemonEvent::RssChanged {
+                source_id: "s1".to_owned(),
+                item_revision: 4,
+            },
+        ));
+        assert_eq!(
+            section_events(changed),
+            vec![(
+                "daemon.rssItemRevisions".to_owned(),
+                r#"{"s1":4}"#.to_owned()
+            )]
+        );
+        assert_eq!(projection.sequence(), 3);
     }
 
     #[test]

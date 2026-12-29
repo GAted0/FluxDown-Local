@@ -148,6 +148,14 @@ jobs:
       - name: Agent tests
         shell: bash
         run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_agent
+      - name: Mobile library tests
+        shell: bash
+        run: cargo nextest run --locked --no-tests=fail --lib -p fluxdown_mobile
+      - name: Mobile embedded host integration tests
+        shell: bash
+        run: >-
+          cargo nextest run --locked --no-tests=fail -p fluxdown_mobile --test mobile
+          -E 'test(cloud_notify_e2e::legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc) | test(embedded_host::) | test(local_e2e::)'
       - name: Authenticated assistant rejection regression
         shell: bash
         run: |
