@@ -18,9 +18,8 @@ const SPEED_PRESETS_MB = [1, 5, 10, 50]
 const mbToBytes = (mb: number) => mb * 1_048_576
 const kbToBytes = (kb: number) => Math.max(0, kb) * 1024
 
-// 写入与设置页同一路径（writeStore.setDaemonNumber）：`speed_limit_bytes` 映射到云同步键
-// `download.speed_limit_bytes`，经 agent.preferences.patch 落盘并参与云同步；
-// 仅本机生效的 `upload_limit_bytes` 走 daemon.config.patch。
+// 写入与设置页同一路径（writeStore.setDaemonNumber）：经 daemon.config.patch 本地落盘；
+// 最近使用的限速值仍是设备本地偏好（preferences.patch sync:false）。
 
 export function SpeedLimitControl({
   icon,

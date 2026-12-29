@@ -14,7 +14,6 @@ import type {
   PowerStatusDto,
   RemoteTaskDto,
   ShellStatusDto,
-  SyncStatusDto,
 } from './agent';
 import type { ErrorReason } from './error';
 import type { DaemonConfigSnapshot, DaemonRuntimeStatsDto } from './config';
@@ -62,7 +61,6 @@ export interface AgentSnapshot {
   daemon: DaemonSnapshot;
   daemonConnected: boolean;
   session: AgentSessionDto | null;
-  sync: SyncStatusDto;
   /** 旧快照缺失时视为 disconnected。 */
   cloudConnection?: CloudConnectionDto;
   preferences: AgentPreferencesDto;
@@ -143,7 +141,6 @@ export type AgentEvent =
   /** 会话被撤销（一次性通知，不进快照；随后是 `sessionChanged(null)`；主动登出 / 删本设备不发）。 */
   | { type: 'sessionRevoked'; data: ErrorReason }
   | { type: 'sessionChanged'; data: AgentSessionDto | null }
-  | { type: 'syncChanged'; data: SyncStatusDto }
   | { type: 'cloudConnectionChanged'; data: CloudConnectionDto }
   | { type: 'preferencesChanged'; data: AgentPreferencesDto }
   | { type: 'gatewayChanged'; data: GatewayStatusDto }

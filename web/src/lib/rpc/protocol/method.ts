@@ -238,20 +238,6 @@ export const METHOD = {
   AGENT_DEVICE_DELETE: 'agent.device.delete',
   AGENT_DEVICE_DISCONNECT: 'agent.device.disconnect',
   AGENT_PREFERENCES_PATCH: 'agent.preferences.patch',
-  AGENT_SYNC_GET: 'agent.sync.get',
-  AGENT_SYNC_ENABLE: 'agent.sync.enable',
-  AGENT_SYNC_DISABLE: 'agent.sync.disable',
-  AGENT_SYNC_NOW: 'agent.sync.now',
-  AGENT_SYNC_SET_LOCAL_ONLY: 'agent.sync.setLocalOnly',
-  AGENT_SYNC_SCOPE: 'agent.sync.scope',
-  AGENT_SYNC_SET_COLLECTION_POLICY: 'agent.sync.setCollectionPolicy',
-  AGENT_SYNC_PENDING: 'agent.sync.pending',
-  AGENT_SYNC_ACCEPT_PENDING: 'agent.sync.acceptPending',
-  AGENT_SYNC_DISMISS_PENDING: 'agent.sync.dismissPending',
-  AGENT_SYNC_OVERWRITE_CLOUD: 'agent.sync.overwriteCloud',
-  AGENT_SYNC_RESTORE_FROM_CLOUD: 'agent.sync.restoreFromCloud',
-  AGENT_SYNC_HISTORY: 'agent.sync.history',
-  AGENT_SYNC_REVERT: 'agent.sync.revert',
   AGENT_LINK_PAIRING_CODE: 'agent.link.pairingCode',
   AGENT_LINK_STOP_PAIRING: 'agent.link.stopPairing',
   AGENT_LINK_DISCOVERY_SET: 'agent.link.discovery.set',
@@ -334,7 +320,6 @@ export const CAPABILITY_DAEMON_SELECTIONS = 'daemon.selections';
 export const CAPABILITY_DAEMON_FILES = 'daemon.files';
 export const CAPABILITY_AGENT_GATEWAY = 'agent.gateway';
 export const CAPABILITY_AGENT_AUTH = 'agent.auth';
-export const CAPABILITY_AGENT_SYNC = 'agent.sync';
 export const CAPABILITY_AGENT_REMOTE_TASKS = 'agent.remoteTasks';
 /** 宿主支持 `agent.remote.commandMany`（批量远程指令）与 `remoteTaskGone` 原因；旧宿主逐条回退 `agent.remote.command`。 */
 export const CAPABILITY_AGENT_REMOTE_BATCH = 'agent.remoteBatch';

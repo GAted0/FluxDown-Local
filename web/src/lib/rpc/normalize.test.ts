@@ -153,6 +153,18 @@ describe('入口归一化', () => {
     expect(normalized.daemon).toBe(base.daemon)
   })
 
+  test('旧快照中的 sync 字段被忽略，新快照无该字段也可归一化', () => {
+    const base = { daemon: { tasks: [], queuePositions: [], taskRuntime: {} } } as unknown as AgentSnapshot
+    expect('sync' in normalizeAgentSnapshot(base)).toBe(false)
+    const legacy = {
+      ...base,
+      sync: { enabled: true, revision: 3, dirtyKeys: ['general.locale'], lastError: null },
+    } as unknown as AgentSnapshot
+    const normalized = normalizeAgentSnapshot(legacy)
+    expect('sync' in normalized).toBe(false)
+    expect(normalized.daemon).toBe(base.daemon)
+  })
+
   test('daemon 事件：taskChanged / tasksChanged / engine(tasksSnapshot) / snapshotReplaced', () => {
     const changed = normalizeDaemonEvent({ type: 'taskChanged', data: wire('a') as never })
     expect(changed).toEqual({ type: 'taskChanged', data: { ...wire('a'), ...DEFAULTS } })
@@ -174,7 +186,9 @@ describe('入口归一化', () => {
     expect(normalizeDaemonEvent(event)).toBe(event)
     const engine: DaemonEvent = { type: 'engine', data: { type: 'queuesChanged', queues: [] } }
     expect(normalizeDaemonEvent(engine)).toBe(engine)
-    expect(normalizeAgentEvent({ type: 'syncChanged', data: {} as never })).toMatchObject({ type: 'syncChanged' })
+    expect(normalizeAgentEvent({ type: 'preferencesChanged', data: { revision: 1, values: {} } })).toMatchObject({
+      type: 'preferencesChanged',
+    })
   })
 
   test('agent 转发（嵌套两层）与帧：帧头原样保留', () => {

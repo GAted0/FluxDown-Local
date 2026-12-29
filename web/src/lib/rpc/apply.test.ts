@@ -19,9 +19,8 @@ import type {
   WebhookDeliveryDto,
 } from './protocol'
 
-test('cloud connection is independent of sync, clears stale self presence and resets on logout', () => {
+test('cloud connection clears stale self presence and resets on logout', () => {
   const initial = {
-    sync: { connected: true },
     cloudDevices: [{ deviceId: 'self', isCurrent: true, isOnline: true }],
     remoteTasks: [],
   } as unknown as AgentSnapshot
@@ -29,7 +28,6 @@ test('cloud connection is independent of sync, clears stale self presence and re
     type: 'cloudConnectionChanged',
     data: { state: 'reconnecting', lastError: 'heartbeat rejected', lastErrorReason: 'cloudUnreachable' },
   })
-  expect(failed.sync).toBe(initial.sync)
   expect(failed.cloudDevices[0]?.isOnline).toBe(false)
   expect(failed.cloudConnection?.lastErrorReason).toBe('cloudUnreachable')
   const restored = applyAgentEvent(failed, { type: 'cloudConnectionChanged', data: { state: 'connected' } })

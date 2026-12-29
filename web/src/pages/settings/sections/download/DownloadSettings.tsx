@@ -28,8 +28,6 @@ import {
   usePrefRaw,
   setPref,
   useSettingsReadOnly,
-  daemonSyncKey,
-  prefSyncKey,
 } from '../../kit'
 import { CATEGORY_SAVE_DIR_HISTORY_PREF, SAVE_DIR_HISTORY_ENABLED_PREF, SAVE_DIR_HISTORY_PREF, readCategorySaveDirHistory, readSaveDirHistory } from '../../../../lib/saveDirHistory'
 import { RateLimitRow } from './RateLimitField'
@@ -97,7 +95,7 @@ function SaveLocationSection() {
   const title = t('defaultSaveDir')
   return (
     <SettingsSection title={t('settingsGroupSaveLocation')}>
-      <SettingsRow title={title} description={optionalText(t, 'defaultSaveDirDesc')} syncKey={daemonSyncKey('default_save_dir')}>
+      <SettingsRow title={title} description={optionalText(t, 'defaultSaveDirDesc')}>
         <div className="flex w-full items-center gap-2 desktop:w-[420px]">
           <TextField value={dir} aria-label={title} className="min-w-0 flex-1 desktop:w-auto" onCommit={(next) => setDaemon('default_save_dir', next)} />
           <Button variant="outline" className="shrink-0" onClick={() => setPicking(true)}>
@@ -125,7 +123,7 @@ function SaveDirHistoryRow() {
     setPref(CATEGORY_SAVE_DIR_HISTORY_PREF, null)
   }
   return (
-    <SettingsRow title={title} description={optionalText(t, 'saveDirHistoryDesc')} syncKey={prefSyncKey(SAVE_DIR_HISTORY_ENABLED_PREF)}>
+    <SettingsRow title={title} description={optionalText(t, 'saveDirHistoryDesc')}>
       <div className="flex items-center gap-3">
         {historyEmpty && categoryEmpty ? null : (
           <Button variant="ghost" className="shrink-0" disabled={readOnly} onClick={clear}>
@@ -154,7 +152,7 @@ function DefaultQueueRow() {
     ...queues.map((queue) => ({ value: queue.queueId, label: queueLabel(t, queue) })),
   ]
   return (
-    <SettingsRow title={title} description={optionalText(t, 'defaultQueueSettingDesc')} syncKey={daemonSyncKey('default_queue_id')}>
+    <SettingsRow title={title} description={optionalText(t, 'defaultQueueSettingDesc')}>
       <DropdownField
         value={current === '' ? DEFAULT_QUEUE : current}
         options={options}
@@ -273,7 +271,7 @@ function MultiNicRow() {
   const title = t('multiNicEnabled')
   const checked = useDaemonBool('multi_nic_enabled')
   return (
-    <SettingsRow title={title} description={optionalText(t, 'multiNicEnabledDesc')} help={`${t('multiNicHelpTitle')}\n${t('multiNicHelp')}`} compact syncKey={daemonSyncKey('multi_nic_enabled')}>
+    <SettingsRow title={title} description={optionalText(t, 'multiNicEnabledDesc')} help={`${t('multiNicHelpTitle')}\n${t('multiNicHelp')}`} compact>
       <Switch checked={checked} onCheckedChange={(next) => setDaemonBool('multi_nic_enabled', next)} aria-label={title} />
     </SettingsRow>
   )

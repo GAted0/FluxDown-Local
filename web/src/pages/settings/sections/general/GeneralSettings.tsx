@@ -6,7 +6,7 @@ import { useAgent } from '../../../../lib/rpc'
 import { Switch } from '../../../../ui'
 import { mergeDevices } from '../../../downloads/model/devices'
 import { HIDE_TASK_SOURCE_PREF } from '../../../downloads/model/viewPrefs'
-import { PrefSwitchRow, SettingsPage, SettingsRow, SettingsSection, setPref, usePrefRaw, prefSyncKey } from '../../kit'
+import { PrefSwitchRow, SettingsPage, SettingsRow, SettingsSection, setPref, usePrefRaw } from '../../kit'
 import { usePluginActivityEntries } from '../../../plugins/usePluginContributions'
 import { isHidden } from '../../../../shell/chromeLayout'
 import { setChromeItemHidden, useChromeLayout } from '../../../../shell/chromeStore'
@@ -22,7 +22,7 @@ function SidebarDevicesRow() {
   )
   const checked = typeof raw === 'boolean' ? raw : loggedIn || hasOtherDevices
   return (
-    <SettingsRow title={t('showSidebarDevice')} description={t('showSidebarDeviceDesc')} compact syncKey={prefSyncKey('ui.show_sidebar_devices')}>
+    <SettingsRow title={t('showSidebarDevice')} description={t('showSidebarDeviceDesc')} compact>
       <Switch checked={checked} onCheckedChange={(next) => setPref('ui.show_sidebar_devices', next)} aria-label={t('showSidebarDevice')} />
     </SettingsRow>
   )

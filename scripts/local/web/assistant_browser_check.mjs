@@ -33,6 +33,10 @@ if (![labels.pushNavTitle, labels.webhookEmptyTitle, labels.webhookAddEndpoint, 
   .every((s) => typeof s === "string" && s.trim())) {
   throw new Error("missing webhook page translation");
 }
+if (![labels.showSidebarDevice, labels.settingsCatGeneral]
+  .every((s) => typeof s === "string" && s.trim())) {
+  throw new Error("missing local settings translation");
+}
 const tokenProtocol = "fluxdown.token." + Buffer.from(TEST_KEY, "utf8").toString("base64url");
 let authenticatedUpgrades = 0;
 let taskPages = 0;
@@ -50,6 +54,11 @@ const countCloudNotifyRpc = (methods) => methods.filter((name) => name.startsWit
 const cloudNotifyControl = ["system.hello", "agent.cloudNotify.get", "agent.cloudNotify.refresh"];
 if (countCloudNotifyRpc(cloudNotifyControl) !== 2) {
   throw new Error("cloud notify RPC counter control failed");
+}
+const countSyncRpc = (methods) => methods.filter((name) => name.startsWith("agent.sync.")).length;
+const syncControl = ["system.hello", "agent.sync.get", "agent.sync.scope"];
+if (countSyncRpc(syncControl) !== 2) {
+  throw new Error("sync RPC counter control failed");
 }
 let server;
 const rpcFrame = (id, result) => JSON.stringify({ jsonrpc: "2.0", id, result });
@@ -83,6 +92,7 @@ const snapshot = () => ({
           catalog: [], overview: null, loading: false, lastErrorReason: null,
           updatedAtUnixMs: null, recentDeliveries: [], recentNextCursor: null,
         },
+        sync: { enabled: false, revision: 0, dirtyKeys: [], lastError: null, connected: false },
       } : {}),
       daemonConnected: true,
       // This is an AppShell fixture. RPC reducer tests alone do not exercise
@@ -99,7 +109,6 @@ const snapshot = () => ({
           diskFreeBytes: null, saveDir: "/tmp", retryPendingTasks: 0, localWorkCount: 0,
         },
       },
-      sync: { enabled: false, revision: 0, dirtyKeys: [], lastError: null, connected: false },
       update: {
         phase: "idle", currentVersion: "0.0.0-local", channel: "stable", latestVersion: "",
         hasUpdate: false, installKind: "docker", assetName: "", assetSize: 0,
@@ -261,6 +270,9 @@ server = Bun.serve({
 // Anything depending on the ephemeral port must run after Bun.serve.
 const fixtureUrl = `${server.url.origin}/fixture/fd-ci-after.bin`;
 tasks = [fixtureTask()];
+if (("sync" in snapshot().body.snapshot) !== (scenario === "legacy")) {
+  throw new Error("snapshot sync field scenario mismatch");
+}
 
 const freePort = () => {
   const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
@@ -304,6 +316,8 @@ function diagnostics() {
     assistant: rpcMethods.filter((name) => name.startsWith("agent.assistant.")).length,
     cloudNotify: countCloudNotifyRpc(rpcMethods),
     cloudNotifyControl: countCloudNotifyRpc(cloudNotifyControl),
+    sync: countSyncRpc(rpcMethods),
+    syncControl: countSyncRpc(syncControl),
     cloudApiPaths: apiPaths.filter((path) => path.startsWith("/api/v1/notifications")).length,
     ui: lastObserved ?? null,
   };
@@ -354,6 +368,7 @@ async function readDownloads(target = "") {
     throw new Error("assistant UI or RPC observed");
   }
   if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
+  if (countSyncRpc(rpcMethods) !== 0) throw new Error("sync RPC observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
   }
@@ -557,6 +572,7 @@ try {
   if (webhookUi.assistantUi) throw new Error("assistant UI present on webhooks page");
   if (webhookUi.errors.length) throw new Error("uncaught browser error");
   if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
+  if (countSyncRpc(rpcMethods) !== 0) throw new Error("sync RPC observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
   }
@@ -564,8 +580,99 @@ try {
   const snapshots = rpcMethods.filter((method) => method === "system.snapshot").length;
   const pages = rpcMethods.filter((method) => method === "system.taskPage").length;
   if (hello < 1 || snapshots < 1 || pages < 1) throw new Error("required RPC methods missing");
+  stage = "settings-save";
+  await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/settings/general` });
+  let settingsUi;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    settingsUi = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `
+        const [title, label] = arguments;
+        const visible = el => !!el && el.getClientRects().length > 0 &&
+          getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+        const control = [...document.querySelectorAll('button[role="switch"]')]
+          .find(el => visible(el) && el.getAttribute("aria-label") === label);
+        return {
+          path: location.pathname,
+          title: [...document.querySelectorAll("h1")].some(el => visible(el) && (el.innerText || "").trim() === title),
+          hasSwitch: !!control,
+          checked: control?.getAttribute("aria-checked"),
+          disabled: control?.disabled ?? true,
+          errors: window.__fdErrors ?? [],
+        };
+      `,
+      args: [labels.settingsCatGeneral, labels.showSidebarDevice],
+    });
+    if (settingsUi.path === "/settings/general" && settingsUi.title && settingsUi.hasSwitch && !settingsUi.disabled) break;
+    await sleep(250);
+  }
+  if (!settingsUi || settingsUi.path !== "/settings/general" || !settingsUi.title || !settingsUi.hasSwitch || settingsUi.disabled) {
+    throw new Error("local settings page not rendered");
+  }
+  if (settingsUi.errors.length) throw new Error("uncaught browser error");
+  if (settingsUi.checked !== "false") throw new Error("local preference fixture unexpected");
+  const settingsSwitch = await wd("POST", `/session/${sessionId}/execute/sync`, {
+    script: `
+      const label = arguments[0];
+      return [...document.querySelectorAll('button[role="switch"]')]
+        .find(el => el.getAttribute("aria-label") === label) ?? null;
+    `,
+    args: [labels.showSidebarDevice],
+  });
+  const settingsSwitchId = settingsSwitch?.["element-6066-11e4-a52e-4f735466cecf"];
+  if (!settingsSwitchId) throw new Error("missing local preference switch");
+  await click(settingsSwitchId);
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (preferences.values["ui.show_sidebar_devices"] === true) break;
+    await sleep(250);
+  }
+  if (preferences.values["ui.show_sidebar_devices"] !== true) throw new Error("local preference was not saved");
+  stage = "settings-reload";
+  await wd("POST", `/session/${sessionId}/refresh`, {});
+  let reloadedSettings;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    reloadedSettings = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `
+        const [title, label] = arguments;
+        const visible = el => !!el && el.getClientRects().length > 0 &&
+          getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+        const control = [...document.querySelectorAll('button[role="switch"]')]
+          .find(el => visible(el) && el.getAttribute("aria-label") === label);
+        return {
+          path: location.pathname,
+          title: [...document.querySelectorAll("h1")].some(el => visible(el) && (el.innerText || "").trim() === title),
+          hasSwitch: !!control,
+          checked: control?.getAttribute("aria-checked"),
+          disabled: control?.disabled ?? true,
+          errors: window.__fdErrors ?? [],
+        };
+      `,
+      args: [labels.settingsCatGeneral, labels.showSidebarDevice],
+    });
+    if (reloadedSettings.path === "/settings/general" && reloadedSettings.title && reloadedSettings.hasSwitch
+      && reloadedSettings.checked === "true" && !reloadedSettings.disabled) break;
+    await sleep(250);
+  }
+  if (!reloadedSettings || reloadedSettings.path !== "/settings/general" || !reloadedSettings.title
+    || !reloadedSettings.hasSwitch || reloadedSettings.checked !== "true" || reloadedSettings.disabled) {
+    throw new Error("local preference did not survive reload");
+  }
+  if (reloadedSettings.errors.length) throw new Error("uncaught browser error");
+  stage = "settings-return";
+  await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/` });
+  let reloadedTask = false;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    await readDownloads();
+    if (onTaskList() && downloadUi.afterRows === 1) {
+      reloadedTask = true;
+      break;
+    }
+    await sleep(250);
+  }
+  if (!reloadedTask) throw new Error("task list missing after reload");
   const cloudNotify = countCloudNotifyRpc(rpcMethods);
   if (cloudNotify !== 0) throw new Error("cloud notify RPC observed");
+  const syncRpc = countSyncRpc(rpcMethods);
+  if (syncRpc !== 0) throw new Error("sync RPC observed");
   const cloudApiPaths = apiPaths.filter((path) => path.startsWith("/api/v1/notifications")).length;
   if (cloudApiPaths !== 0) throw new Error("cloud notification HTTP request observed");
   const report = [
@@ -573,7 +680,8 @@ try {
     `hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} ctrl_k=passed meta_k=passed`,
     `preview=${previewOk} create_calls=${createCalls} created_visible=${createdVisible}`,
     `before_rows=${downloadUi.beforeRows} after_rows=${downloadUi.afterRows} dialogs=${downloadUi.dialogs}`,
-    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 cloud_api_paths=${cloudApiPaths}`,
+    `local_settings_save_reload=passed`,
+    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 cloud_api_paths=${cloudApiPaths}`,
     `assistant=${diagnostics().assistant} rpc_ids=${rpcIds.size}`,
   ].join(" ");
   summary.push(report);

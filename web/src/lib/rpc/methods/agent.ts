@@ -80,17 +80,6 @@ import type {
   ResetPasswordParams,
   SendCodeParams,
   SendNewEmailCodeParams,
-  SyncAcceptPendingParams,
-  SyncBulkParams,
-  SyncBulkPlanDto,
-  SyncCollectionPolicyParams,
-  SyncHistoryEntryDto,
-  SyncHistoryRevertParams,
-  SyncLocalOnlyParams,
-  SyncPendingDto,
-  SyncPendingIdParams,
-  SyncScopeDto,
-  SyncStatusDto,
   TtlResult,
   VerifyCodeParams,
 } from '../protocol';
@@ -103,8 +92,6 @@ const PAIR_FINISH_TIMEOUT_MS = 75_000;
  * 超时到达。
  */
 const DIAGNOSTICS_TIMEOUT_MS = 60_000;
-/** 覆盖 / 恢复要逐项读写本机配置与云端，留出比默认更长的时间。 */
-const SYNC_BULK_TIMEOUT_MS = 60_000;
 
 const session = {
   /** 当前会话；未登录为 null。 */
@@ -178,39 +165,6 @@ const device = {
 const preferences = {
   patch: (params: PreferencesPatchParams) =>
     call<PreferencesPatchResult>(METHOD.AGENT_PREFERENCES_PATCH, params),
-};
-
-const sync = {
-  get: () => call<SyncStatusDto>(METHOD.AGENT_SYNC_GET),
-  enable: () => call<OkResult>(METHOD.AGENT_SYNC_ENABLE),
-  disable: () => call<OkResult>(METHOD.AGENT_SYNC_DISABLE),
-  now: () => call<OkResult>(METHOD.AGENT_SYNC_NOW),
-  /** 把同步目录键设为本设备专属 / 恢复同步。 */
-  setLocalOnly: (params: SyncLocalOnlyParams) =>
-    call<SyncStatusDto>(METHOD.AGENT_SYNC_SET_LOCAL_ONLY, params),
-  /** 同步范围树（组 → 项 → 成员），不含任何设置值。 */
-  scope: () => call<SyncScopeDto>(METHOD.AGENT_SYNC_SCOPE),
-  /** 集合的入站 / 删除策略（设备本地）。 */
-  setCollectionPolicy: (params: SyncCollectionPolicyParams) =>
-    call<SyncStatusDto>(METHOD.AGENT_SYNC_SET_COLLECTION_POLICY, params),
-  /** 待处理项：待补填凭据、等待授权、需要插件、新成员待确认、批量删除待确认。 */
-  pending: () => call<SyncPendingDto[]>(METHOD.AGENT_SYNC_PENDING),
-  acceptPending: (params: SyncAcceptPendingParams) =>
-    call<SyncStatusDto>(METHOD.AGENT_SYNC_ACCEPT_PENDING, params),
-  /** 忽略一条待处理项（成员改为本机专属）。 */
-  dismissPending: (params: SyncPendingIdParams) =>
-    call<SyncStatusDto>(METHOD.AGENT_SYNC_DISMISS_PENDING, params),
-  /** 以本机覆盖云端；`dryRun` 只返回变更清单。 */
-  overwriteCloud: (params: SyncBulkParams) =>
-    call<SyncBulkPlanDto>(METHOD.AGENT_SYNC_OVERWRITE_CLOUD, params, { timeoutMs: SYNC_BULK_TIMEOUT_MS }),
-  /** 以云端恢复本机；`dryRun` 只返回变更清单。 */
-  restoreFromCloud: (params: SyncBulkParams) =>
-    call<SyncBulkPlanDto>(METHOD.AGENT_SYNC_RESTORE_FROM_CLOUD, params, { timeoutMs: SYNC_BULK_TIMEOUT_MS }),
-  /** 最近应用到本机的云端变更（最多 100 条，不含值）。 */
-  history: () => call<SyncHistoryEntryDto[]>(METHOD.AGENT_SYNC_HISTORY),
-  /** 撤销一条变更记录（恢复变更前的本机值并推送）。 */
-  revert: (params: SyncHistoryRevertParams) =>
-    call<SyncStatusDto>(METHOD.AGENT_SYNC_REVERT, params),
 };
 
 const link = {
@@ -329,7 +283,6 @@ export const agent = {
   gateway,
   device,
   preferences,
-  sync,
   link,
   remote,
   plan,

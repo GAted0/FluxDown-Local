@@ -216,6 +216,8 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed assistant method returned: {name}")
         if name.startswith("agent.cloudNotify."):
             issues.append(f"{kind}: removed cloud notify method returned: {name}")
+        if kind == "web" and name.startswith("agent.sync."):
+            issues.append(f"{kind}: removed web sync method returned: {name}")
     return issues
 
 
@@ -227,7 +229,7 @@ def check_client_method_tables() -> int:
         if issues:
             fail(issues[0])
         checked += 1
-    print(f"OK  client method tables: {checked} files without assistant methods")
+    print(f"OK  client method tables: {checked} files without removed client methods")
     return checked
 
 
@@ -425,6 +427,21 @@ def self_test() -> None:
             "removed cloud notify method returned" in issue
             for issue in client_method_table_issues(kind, cloud_source)
         )
+        if kind == "web":
+            sync_source = source + "\n  SYNC_PROBE: 'agent.sync.get',\n"
+            assert any(
+                "removed web sync method returned" in issue
+                for issue in client_method_table_issues(kind, sync_source)
+            )
+        else:
+            sync_source = source + (
+                '\npub const SYNC_PROBE: &str = "agent.sync.get";\n'
+                if kind == "rust"
+                else 'const val syncProbe = "agent.sync.get"\n'
+                if kind == "kotlin"
+                else 'public static let syncProbe = "agent.sync.get"\n'
+            )
+            assert not client_method_table_issues(kind, sync_source)
         assert client_method_table_issues(kind, "")
     try:
         json.loads("{broken")

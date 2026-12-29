@@ -77,7 +77,7 @@ describe('isGuardChangedFrame', () => {
   test('ignores everything else', () => {
     expect(isGuardChangedFrame(frame({ service: 'daemon', event: { type: 'btGuardEvidenceReady', data: { count: 1 } } }))).toBe(false)
     expect(isGuardChangedFrame(frame({ service: 'agent', event: { type: 'daemon', data: { type: 'taskChanged' } } }))).toBe(false)
-    expect(isGuardChangedFrame(frame({ service: 'agent', event: { type: 'syncChanged', data: {} } }))).toBe(false)
+    expect(isGuardChangedFrame(frame({ service: 'agent', event: { type: 'preferencesChanged', data: {} } }))).toBe(false)
   })
 })
 

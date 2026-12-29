@@ -1,6 +1,6 @@
 // 活动栏账户卡片（GPUI `crates/account/src/rail.rs` 的 `render_card`）：点击头像在右侧展开
-// （移动端为底部 Sheet）。已登录 = 头像 / 展示名 / 邮箱 / 完整套餐徽标、配置同步开关与状态、
-// 云端连接状态，以及「添加设备 / 账户设置 / 退出登录」；未登录 = 说明 + 登录 / 注册 + 账户设置。
+// （移动端为底部 Sheet）。已登录 = 头像 / 展示名 / 邮箱 / 完整套餐徽标、云端连接状态，
+// 以及「添加设备 / 账户设置 / 退出登录」；未登录 = 说明 + 登录 / 注册 + 账户设置。
 // 对话框挂在卡片外：卡片关闭后对话框仍在。
 
 import { useNavigate } from '@tanstack/react-router'
@@ -12,17 +12,13 @@ import { useT } from '../i18n'
 import { cloudConnectionLabelKey, cloudPresenceKnown } from '../lib/cloud-presence'
 import { cn } from '../lib/cn'
 import { rpc, useAgent, useConnection } from '../lib/rpc'
-import type { SyncStatusDto } from '../lib/rpc'
 import { LoginDialog, RegisterDialog } from '../pages/settings/sections/account/AuthDialogs'
 import { AddDeviceDialog } from '../pages/settings/sections/account/AddDeviceDialog'
-import { useSyncSubtitle } from '../pages/settings/sections/account/syncSubtitle'
 import { accountErrorKey } from '../pages/settings/sections/account/errorText'
 import { PlanBadge } from '../pages/settings/sections/account/PlanBadge'
-import { Button, Icon, Popover, Switch, toast } from '../ui'
+import { Button, Icon, Popover, toast } from '../ui'
 import { AccountAvatar } from './AccountAvatar'
 import type { AccountAvatarState } from './accountAvatarState'
-
-const NO_SYNC: SyncStatusDto = { enabled: false, revision: 0, dirtyKeys: [], lastError: null }
 
 type AccountDialog = 'login' | 'register' | 'addDevice'
 
@@ -55,10 +51,8 @@ function AccountCard({ avatar, close, openDialog }: { avatar: AccountAvatarState
   const t = useT()
   const navigate = useNavigate()
   const session = useAgent((snapshot) => snapshot.session, null)
-  const sync = useAgent((snapshot) => snapshot.sync, NO_SYNC)
   const connection = useAgent((snapshot) => snapshot.cloudConnection, undefined)
   const disabled = useConnection().phase !== 'ready'
-  const syncSubtitle = useSyncSubtitle(session !== null, sync)
   const act = (then: () => void) => () => {
     close()
     then()
@@ -108,18 +102,6 @@ function AccountCard({ avatar, close, openDialog }: { avatar: AccountAvatarState
         </div>
       ) : null}
       <div className="h-px bg-hairline" />
-      <div className="flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-sm text-foreground">{t('cloudSyncTitle')}</span>
-          <span className="text-xs text-muted-foreground">{syncSubtitle}</span>
-        </div>
-        <Switch
-          checked={sync.enabled}
-          disabled={disabled}
-          aria-label={t('cloudSyncTitle')}
-          onCheckedChange={(checked) => void runAction(() => (checked ? rpc.agent.sync.enable() : rpc.agent.sync.disable()))}
-        />
-      </div>
       <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
         <span className={cn('size-1.5 shrink-0 rounded-full', connected ? 'bg-success' : 'bg-muted-foreground/50')} />
         {t(cloudConnectionLabelKey(connection, !disabled))}

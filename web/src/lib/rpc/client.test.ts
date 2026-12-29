@@ -288,12 +288,15 @@ describe('RPC connection lifecycle', () => {
   })
 
   describe('事件帧', () => {
-    const frame = (sequence: number, data: unknown, previous?: number) =>
+    const frame = (sequence: number, value: unknown, previous?: number) =>
       JSON.stringify({
         method: 'service.event',
-        params: { epoch: 'epoch', sequence, ...(previous === undefined ? {} : { previous }), event: { service: 'agent', event: { type: 'syncChanged', data } } },
+        params: {
+          epoch: 'epoch', sequence, ...(previous === undefined ? {} : { previous }),
+          event: { service: 'agent', event: { type: 'preferencesChanged', data: { revision: sequence, values: { 'test.value': value } } } },
+        },
       })
-    const syncOf = () => (rpcStore.peek().snapshot as unknown as { sync?: unknown } | null)?.sync
+    const prefOf = () => rpcStore.peek().snapshot?.preferences?.values['test.value']
 
     test('同一时间片内到达的帧成批应用，监听器按序收到全部帧', async () => {
       const ws = start()
@@ -302,10 +305,10 @@ describe('RPC connection lifecycle', () => {
       const unsubscribe = subscribeServiceEvents((item) => seen.push(item.sequence))
       ws.onmessage?.({ data: frame(1, 'one') })
       ws.onmessage?.({ data: frame(2, 'two') })
-      expect(syncOf()).toBeUndefined()
+      expect(prefOf()).toBeUndefined()
       expect(seen).toEqual([])
       jest.advanceTimersByTime(16)
-      expect(syncOf()).toBe('two')
+      expect(prefOf()).toBe('two')
       expect(seen).toEqual([1, 2])
       unsubscribe()
     })
@@ -316,7 +319,7 @@ describe('RPC connection lifecycle', () => {
       const pending = call<string>('test.read')
       ws.onmessage?.({ data: frame(1, 'before-reply') })
       ws.reply('test.read', 'ok')
-      expect(syncOf()).toBe('before-reply')
+      expect(prefOf()).toBe('before-reply')
       expect(await pending).toBe('ok')
     })
 
@@ -325,7 +328,7 @@ describe('RPC connection lifecycle', () => {
       await ready(ws)
       ws.onmessage?.({ data: frame(9, 'merged', 0) })
       jest.advanceTimersByTime(16)
-      expect(syncOf()).toBe('merged')
+      expect(prefOf()).toBe('merged')
       expect(rpcStore.peek().connection.phase).toBe('ready')
       ws.onmessage?.({ data: frame(20, 'gap', 15) })
       expect(rpcStore.peek().connection.phase).toBe('syncing')
@@ -346,7 +349,7 @@ describe('RPC connection lifecycle', () => {
       ws.onmessage?.({ data: frame(1, 'one') })
       jest.advanceTimersByTime(16)
       expect(seen).toEqual([1])
-      expect(syncOf()).toBe('one')
+      expect(prefOf()).toBe('one')
       expect(rpcStore.peek().connection.phase).toBe('ready')
       expect(errors > 0).toBe(true)
       offBroken()
@@ -380,13 +383,13 @@ describe('RPC connection lifecycle', () => {
       await flush()
       expect(ws.sent.filter((item) => item.method === 'system.snapshot')).toHaveLength(2)
       expect(rpcStore.peek().connection.phase).toBe('syncing')
-      expect(syncOf()).toBeUndefined()
+      expect(prefOf()).toBeUndefined()
       // 第二次快照期间帧量正常：回放后就绪。
       ws.onmessage?.({ data: frame(1, 'replayed') })
       ws.reply('system.snapshot', snapshot)
       await flush()
       expect(rpcStore.peek().connection.phase).toBe('ready')
-      expect(syncOf()).toBe('replayed')
+      expect(prefOf()).toBe('replayed')
     })
   })
 
