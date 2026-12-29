@@ -141,6 +141,7 @@
   - `native/mobile/tests/mobile/cloud_notify_e2e.rs::legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc`：旧 `agent-state.json` 原始 `cloudNotify` 夹具（无账号）加载、本地回环下载成功、旧 RPC 拒绝、通知端点零请求、观察器正控命中后清零；账号旧配置阶段验证其他云链应用流量经过固定出口观察器，同时通知端点仍为零请求，并覆盖会话重连与退出。
   - `native/agent/src/runtime.rs::daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy`：桌面投影空闲、成功/失败本地通知、连接快照/陈旧重连、取消退出，确认任务隐私不进入 UI 事件流且失败原因脱敏。
   - `scripts/local/contracts/rpc_surface_contract.json` 增加 `agent.cloudNotify.` 禁止前缀；`outbound_baseline.json` 增加协议云通知模块删除锚点与 cloud API 通知端点禁止 token；`verify_contracts.py --self-test` 增加协议与四种客户端方法表重新接入旧云通知方法时的反例。
+  - 合同检查发现 Kotlin/Swift 协议常量表仍残留旧 `agent.cloudNotify.*` 方法与 `HostSection.agentCloudNotify`；已同步删除并更新 Swift 分区计数为 15，保留旧方法禁止回归反例。
 - 未覆盖/仍待后续：未在本机启动完整桌面 `run_agent` 进程级链路（仅覆盖投影与既有 daemon_client/runtime 测试）；真实 Windows/macOS 托盘与声音播放未在 Linux CI 执行；云账号、云同步、远控、离线下载、设备元数据等其他云链仍存在，观察器只证明通知端点零请求，不宣称全部外联为零；G12/G13/G14 均未关闭。
 
 ## 缺口
