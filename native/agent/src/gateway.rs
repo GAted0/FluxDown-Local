@@ -45,6 +45,7 @@ use crate::event_pump::{
 use crate::game_mode::GameModeService;
 use crate::lifecycle::Lifecycle;
 use crate::link::LinkService;
+use crate::local_settings::{LocalSettings, LocalSettingsError};
 use crate::platform::PlatformError;
 use crate::power::PowerService;
 use crate::remote::{RemoteError, RemoteTaskService};
@@ -70,6 +71,7 @@ pub struct GatewayService {
     auth: Arc<CloudAuthService>,
     cloud: Arc<CloudApi>,
     sync: Arc<SyncService>,
+    local_settings: Arc<LocalSettings>,
     remote: Arc<RemoteTaskService>,
     capture: Arc<CaptureService>,
     blobs: Arc<DaemonBlobClient>,
@@ -107,6 +109,7 @@ impl GatewayService {
         auth: Arc<CloudAuthService>,
         cloud: Arc<CloudApi>,
         sync: Arc<SyncService>,
+        local_settings: Arc<LocalSettings>,
         remote: Arc<RemoteTaskService>,
         capture: Arc<CaptureService>,
         blobs: Arc<DaemonBlobClient>,
@@ -128,6 +131,7 @@ impl GatewayService {
             auth,
             cloud,
             sync,
+            local_settings,
             remote,
             capture,
             blobs,
@@ -1298,22 +1302,30 @@ impl GatewayService {
                 let revision_now = self
                     .sync
                     .project_local_preference(key.clone(), level.into())
-                    .await;
+                    .await
+                    .map_err(sync_error_data)?;
                 revision = revision.max(revision_now);
                 continue;
             }
-            // JSON null = 恢复默认（墓碑）：本机移除该偏好 / daemon 键回到默认，并把删除同步给云端。
+            // JSON null = 恢复默认：本机移除该偏好 / daemon 键回到默认；同步路径另标云端墓碑。
             let deleted = value.is_null();
-            let result = if sync {
+            let local_only = !sync
+                || matches!(
+                    fluxdown_protocol::setting_spec(&key).map(|spec| spec.owner),
+                    None | Some(fluxdown_protocol::SettingOwner::Excluded)
+                );
+            let result = if local_only {
+                self.local_settings
+                    .set_preference(key.clone(), value.clone(), deleted)
+                    .await
+                    .map_err(local_settings_error_data)
+            } else {
                 self.sync
                     .mark_local(key.clone(), value.clone(), deleted)
                     .await
-            } else {
-                self.sync
-                    .set_local_preference(key.clone(), value.clone(), deleted)
-                    .await
+                    .map_err(sync_error_data)
             };
-            revision = revision.max(result.map_err(sync_error_data)?);
+            revision = revision.max(result?);
         }
         to_value(fluxdown_protocol::AgentPreferencesPatchResult { ok: true, revision })
     }
@@ -1534,14 +1546,14 @@ impl GatewayService {
                 == Some(value.as_str())
         });
         if !unchanged {
-            self.sync
-                .set_local_preference(
+            self.local_settings
+                .set_preference(
                     APP_ICON_PREF_KEY.to_owned(),
                     serde_json::Value::String(value.clone()),
                     false,
                 )
                 .await
-                .map_err(sync_error_data)?;
+                .map_err(local_settings_error_data)?;
         }
         to_value(AppIconStateDto { value })
     }
@@ -1989,6 +2001,18 @@ fn sync_error_data(error: crate::sync::SyncError) -> RpcErrorData {
         SyncError::DaemonNotReady => RpcErrorData::new(ApplicationErrorCode::Unavailable, true),
         SyncError::Protocol(message) => internal_error("config sync protocol", message),
         SyncError::State(error) => internal_error("agent state", error),
+    }
+}
+
+fn local_settings_error_data(error: LocalSettingsError) -> RpcErrorData {
+    match error {
+        LocalSettingsError::InvalidValue(message) => {
+            tracing::debug!(%message, "rejected local preference value");
+            RpcErrorData::new(ApplicationErrorCode::InvalidArgument, false)
+        }
+        LocalSettingsError::Daemon(error) => error,
+        LocalSettingsError::Protocol(message) => internal_error("local settings protocol", message),
+        LocalSettingsError::State(error) => internal_error("agent state", error),
     }
 }
 
@@ -3211,6 +3235,12 @@ mod tests {
             });
             let state = Arc::new(tokio::sync::Mutex::new(initial));
             let daemon = Arc::new(crate::daemon_client::DaemonClient::disconnected());
+            let local_settings = Arc::new(crate::local_settings::LocalSettings::new(
+                daemon.clone(),
+                events.clone(),
+                state.clone(),
+                store.clone(),
+            ));
             let cloud_client = crate::cloud::CloudClient::new(
                 "http://127.0.0.1:9".to_owned(),
                 state.clone(),
@@ -3229,6 +3259,7 @@ mod tests {
                 events.clone(),
                 state.clone(),
                 store.clone(),
+                local_settings.clone(),
             ));
             let remote = Arc::new(crate::remote::RemoteTaskService::new(
                 cloud_api.clone(),
@@ -3324,6 +3355,7 @@ mod tests {
                 auth,
                 Arc::new(cloud_api),
                 sync,
+                local_settings,
                 remote,
                 capture,
                 blobs.clone(),
@@ -3558,6 +3590,17 @@ mod tests {
         let preferences = &snapshot["body"]["snapshot"]["preferences"];
         assert_eq!(preferences["values"][crate::logging::LEVEL_PREF], "debug");
         assert_eq!(preferences["revision"], success.result["revision"]);
+        let persisted = harness.store.load().await.expect("reload log level state");
+        assert_eq!(
+            persisted.preferences.values[crate::logging::LEVEL_PREF],
+            "debug"
+        );
+        assert_eq!(
+            persisted.preferences.revision,
+            success.result["revision"].as_u64().expect("log level revision")
+        );
+        assert!(persisted.sync_entries.is_empty());
+        assert!(persisted.sync.dirty_keys.is_empty());
         harness.finish().await;
     }
 
@@ -3599,6 +3642,189 @@ mod tests {
         harness
             .assert_log_level_rejected("debug", ApplicationErrorCode::Internal, None)
             .await;
+        harness.finish().await;
+    }
+
+    #[tokio::test]
+    async fn local_preferences_patch_persists_without_sync_pending_and_restores_default() {
+        use fluxdown_protocol::{AgentEvent, ServiceEvent};
+
+        let harness = TestGateway::new("local_pref_rpc").await;
+        let (mut events, _) = harness.service.events.subscribe_and_snapshot();
+        while events.try_recv().is_ok() {}
+
+        let response = harness
+            .call(
+                fluxdown_protocol::method::AGENT_PREFERENCES_PATCH,
+                serde_json::json!({
+                    "values": {
+                        "ui.show_sidebar_devices": false,
+                        "appearance.theme_mode": "dark",
+                        "desktop.app_icon": "builtin:bolt"
+                    },
+                    "sync": false
+                }),
+            )
+            .await;
+        let RpcResponse::Success(success) = response else {
+            panic!("local preference patch failed: {response:?}");
+        };
+        let mut revision = success.result["revision"]
+            .as_u64()
+            .expect("patch revision");
+        assert!(revision >= 3);
+        let snapshot = harness.wire_snapshot().await;
+        let preferences = &snapshot["body"]["snapshot"]["preferences"];
+        assert_eq!(preferences["values"]["ui.show_sidebar_devices"], false);
+        assert_eq!(preferences["values"]["appearance.theme_mode"], "dark");
+        assert_eq!(preferences["values"]["desktop.app_icon"], "builtin:bolt");
+        assert_eq!(preferences["revision"], revision);
+        {
+            let state = harness.state.lock().await;
+            assert_eq!(
+                state.preferences.values["ui.show_sidebar_devices"],
+                serde_json::json!(false)
+            );
+            assert!(state.sync_entries.is_empty());
+            assert!(state.sync.dirty_keys.is_empty());
+        }
+        let persisted = harness.store.load().await.expect("reload local state");
+        assert_eq!(
+            persisted.preferences.values["appearance.theme_mode"],
+            serde_json::json!("dark")
+        );
+        assert!(persisted.sync_entries.is_empty());
+        assert!(persisted.sync.dirty_keys.is_empty());
+
+        let response = harness
+            .call(
+                fluxdown_protocol::method::AGENT_PREFERENCES_PATCH,
+                serde_json::json!({
+                    "values": { "ui.show_sidebar_devices": true }
+                }),
+            )
+            .await;
+        let RpcResponse::Success(success) = response else {
+            panic!("default-sync local preference patch failed: {response:?}");
+        };
+        let default_sync_revision = success.result["revision"]
+            .as_u64()
+            .expect("default sync patch revision");
+        assert!(default_sync_revision > revision);
+        revision = default_sync_revision;
+        assert_eq!(
+            harness.wire_snapshot().await["body"]["snapshot"]["preferences"]["values"]
+                ["ui.show_sidebar_devices"],
+            true
+        );
+        assert!(harness.state.lock().await.sync_entries.is_empty());
+        assert!(harness.state.lock().await.sync.dirty_keys.is_empty());
+
+        let mut preference_revisions = Vec::new();
+        while let Ok(frame) = events.try_recv() {
+            match &frame.event {
+                ServiceEvent::Agent(AgentEvent::PreferencesChanged(prefs)) => {
+                    preference_revisions.push(prefs.revision);
+                }
+                ServiceEvent::Agent(AgentEvent::SyncChanged(_)) => {
+                    panic!("local preference write must not publish SyncChanged")
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(preference_revisions.last().copied(), Some(revision));
+
+        let response = harness
+            .call(
+                fluxdown_protocol::method::AGENT_PREFERENCES_PATCH,
+                serde_json::json!({
+                    "values": { "ui.show_sidebar_devices": null },
+                    "sync": false
+                }),
+            )
+            .await;
+        let RpcResponse::Success(success) = response else {
+            panic!("restore default failed: {response:?}");
+        };
+        let restored_revision = success.result["revision"]
+            .as_u64()
+            .expect("restore revision");
+        assert!(restored_revision > revision);
+        let snapshot = harness.wire_snapshot().await;
+        assert!(
+            snapshot["body"]["snapshot"]["preferences"]["values"]
+                .get("ui.show_sidebar_devices")
+                .is_none()
+        );
+        let persisted = harness.store.load().await.expect("reload restored state");
+        assert!(
+            !persisted
+                .preferences
+                .values
+                .contains_key("ui.show_sidebar_devices")
+        );
+        harness.finish().await;
+    }
+
+    #[tokio::test]
+    async fn local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure() {
+        let harness = TestGateway::new("local_pref_failure").await;
+        let before = harness.wire_snapshot().await;
+        let response = harness
+            .call(
+                fluxdown_protocol::method::AGENT_PREFERENCES_PATCH,
+                serde_json::json!({
+                    "values": { "appearance.theme_mode": "not-a-theme" },
+                    "sync": false
+                }),
+            )
+            .await;
+        let RpcResponse::Failure(failure) = response else {
+            panic!("invalid local preference must fail: {response:?}");
+        };
+        assert_eq!(
+            failure.error.data.map(|data| data.code),
+            Some(ApplicationErrorCode::InvalidArgument)
+        );
+        let after_invalid = harness.wire_snapshot().await;
+        assert_eq!(
+            after_invalid["body"]["snapshot"]["preferences"],
+            before["body"]["snapshot"]["preferences"]
+        );
+        assert_eq!(harness.state.lock().await.sync_entries.len(), 0);
+
+        let state_path = harness.dir.join("agent-state.json");
+        tokio::fs::remove_file(&state_path)
+            .await
+            .expect("remove state file");
+        tokio::fs::create_dir_all(&state_path)
+            .await
+            .expect("obstruct state file");
+        let response = harness
+            .call(
+                fluxdown_protocol::method::AGENT_PREFERENCES_PATCH,
+                serde_json::json!({
+                    "values": { "ui.show_sidebar_devices": true },
+                    "sync": false
+                }),
+            )
+            .await;
+        let RpcResponse::Failure(failure) = response else {
+            panic!("local save failure must be returned: {response:?}");
+        };
+        assert_eq!(
+            failure.error.data.map(|data| data.code),
+            Some(ApplicationErrorCode::Internal)
+        );
+        let after_failure = harness.wire_snapshot().await;
+        assert_eq!(
+            after_failure["body"]["snapshot"]["preferences"],
+            before["body"]["snapshot"]["preferences"]
+        );
+        assert_eq!(
+            harness.state.lock().await.preferences.values.get("ui.show_sidebar_devices"),
+            None
+        );
         harness.finish().await;
     }
 

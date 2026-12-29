@@ -26,6 +26,7 @@
 | 06-1 第②组 B | 完成（本地云端推送已移除，待 CI 验证） | 已删除 agent 云通知模块与 gateway 分发、协议云通知 DTO/方法/事件/快照字段、桌面 GPUI 云端推送页面与 RPC、Web Cloud* 页面与共享 TS 协议、移动端云通知分区与 e2e、未使用 i18n 文案与来源锁条目；保留 `TaskNoticeDto`/`TaskNoticeTaskDto` 本地通知通道与用户自建 Webhook。`659cab551` 的七项 Local Check 已成功；i18n 清理待后续 CI 验证。 |
 | 06-1 第②组 B4 | 已实施，待 CI 验证 | 补旧 `agent.cloudNotify.*` 鉴权负向与零副作用测试、固定出口通知端点零请求与旧配置夹具 e2e、真实 `run_agent` 启动与网关/daemon 重连测试、桌面投影空闲/成功/失败/退出及 UI 隐私测试、合同反例与 PROGRESS 记录；G12/G13/G14 仍未关闭。 |
 | 06-1 第③组 C1 | 已实施，待 CI 验证 | 删除 `device_meta` 服务、启动/退出任务、`CloudApi::patch_current_device` 与专属测试；保留设备身份/本机目录解析/LAN 设备 API；扩展 e2e 观察器区分测试/产品流量、方法/去查询串路径，验证无账号与旧账号、改目录、完成、重开与退出均不触发设备元数据上报和通知端点请求。 |
+| 06-1 第③组 C2 | 已实施，待 CI 验证 | 抽出 `local_settings::LocalSettings` 作为无 CloudApi 依赖的本地设置写入口：按 owner 路由 agent 偏好、daemon 配置、集合拒绝与主题成员；统一校验、并发锁、revision、事件、落盘失败回滚；迁移 gateway 偏好/日志/图标与 AppIconService/SyncService 的本地写入，补真实设置入口与重启/持久化/无同步待发负例测试。 |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
 
@@ -160,6 +161,19 @@
 - `scripts/local/contracts/outbound_baseline.json` 增加已删除模块 `native/agent/src/device_meta.rs` 与 `cloud/api.rs`、`runtime.rs`、`embedded.rs` 的禁止 token；保留 `agent-sync-module`、`agent-remote-module` 锚点。`verify_contracts.py` 抽出 `outbound_baseline_issues` 并在 `--self-test` 增加已存在删除目标与禁止 token 的反例。
 - CI 入口仍为 `Mobile embedded host integration tests` 的精确过滤 `cloud_notify_e2e::legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc`（`--no-tests=fail`）及既有 agent 回归精确过滤；当前提交待 GitHub Actions 验证。
 - 未覆盖：未跑真实 `fluxdownd` 双进程/Windows 托盘专项；其他云链仍存在；本机未执行编译、测试、格式化；C1 源码剩余调用点为无，若 CI 出现新失败再处理。G12/G13/G14 未关闭。
+
+## 06-1 第③组 C2 验证记录
+
+- 新增 `native/agent/src/local_settings.rs`：`LocalSettings::new` / `set_preference` / `project_preference`，内部 `write_preference_value` 先持共享写锁修改并持久化 `AgentState.preferences`，落盘失败恢复原偏好且不发布事件；不修改 `sync_entries` / `sync.dirty_keys`，不发布 `SyncChanged`。按 `SettingOwner` 分流：`Daemon` 走 `daemon.config.patch`（带 revision 冲突重试），`Agent`/`Preferences` 校验后写偏好，`Collection`/集合范围键拒绝，主题成员写本机偏好，目录外/Excluded 作为设备本地偏好。
+- `native/agent/src/gateway.rs`：`GatewayService` 注入共享 `Arc<LocalSettings>`；`preferences_patch` 对 `sync=false`、目录外或 `Excluded` 键直接调用本地路径，日志级别写入后通过该路径持久化投影，`platform_set_app_icon` 改用该路径；保留 `platform_set_app_icon` 的 `preference_lock` 与 `gateway_patch_lock`，并新增 `local_settings_error_data` 映射。
+- `native/agent/src/sync/mod.rs`：`SyncService` 持有共享 `LocalSettings`；`mark_local` 的目录外/本机专属分支不再先取 CloudApi epoch，`set_local_preference` 与 `project_local_preference` 委托本地实现；同步键仍保留真实云同步路径，未宣称同步服务已删除。同步测试构造同步注入 `LocalSettings`。
+- `native/agent/src/app_icon/mod.rs`：`AppIconService::new` 参数由 `Arc<SyncService>` 改为 `Arc<LocalSettings>`，`write_preference` 用共享本地写入持久化并保留 `preference_lock`。
+- `native/agent/src/runtime.rs`、`native/agent/src/embedded.rs`：装配并传递共享 `LocalSettings` 到 `start_cloud_services`、Gateway 与桌面 `AppIconService`。
+- 新增测试：
+  - `native/agent/src/local_settings.rs::owner_routing_persists_local_values_without_sync_entries`、`concurrent_local_writes_serialize_and_keep_both_values`、`persist_failure_rolls_back_state_and_emits_no_event`、`local_writes_preserve_old_preferences_and_existing_sync_state`：覆盖 owner 路由、主题/集合/daemon 配置、日志与图标偏好持久化、重启重读、并发 revision、失败回滚、旧配置保留与无同步条目。
+  - `native/agent/src/gateway.rs::local_preferences_patch_persists_without_sync_pending_and_restores_default`、`local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure`：经 `agent.preferences.patch` 真实入口覆盖无账号、目录外与目录内键、普通写入、null 恢复默认、非法值、落盘失败回滚、事件 revision 与持久化；`log_level_preference_patch_persists_and_projects` 增加状态文件重读断言。
+- Local Check 新增 `Local settings write path regressions` 精确 `--no-tests=fail` 过滤，覆盖两条 gateway 本地偏好测试、`owner_routing_persists_local_values_without_sync_entries`、`concurrent_local_writes_serialize_and_keep_both_values`、`persist_failure_rolls_back_state_and_emits_no_event`、`local_writes_preserve_old_preferences_and_existing_sync_state` 与既有日志级别测试；`test_evidence.json` 登记这些函数；保留现有 `Cloud notify removal regressions` 与 mobile 精确过滤。
+- 未覆盖/仍待后续：真实 Windows/macOS 桌面图标应用、托盘可见可听效果和真实 `fluxdownd` 双进程未在本次本地执行；同步服务仍承担真实云端同步调用（本轮只抽本地写入，不删除同步目录/协议）；本机未执行编译、测试、格式化，当前提交待 GitHub Actions 验证；G12/G13/G14 未关闭。
 
 ## 缺口
 

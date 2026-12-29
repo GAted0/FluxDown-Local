@@ -30,6 +30,7 @@ mod http_client;
 pub mod lifecycle;
 pub mod link;
 mod local_notify;
+mod local_settings;
 pub mod log_export;
 pub mod logging;
 pub mod nmh;

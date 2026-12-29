@@ -16,6 +16,7 @@ use crate::event_hub::AgentEventHub;
 use crate::game_mode::GameModeService;
 use crate::gateway::{GatewayService, GatewayShell, load_or_create_bearer};
 use crate::lifecycle::Lifecycle;
+use crate::local_settings::LocalSettings;
 use crate::power::PowerService;
 use crate::server_mode::{ServerHandle, ServerHandleParts, ServerRuntime, SetupGate, TokenSeed};
 use crate::shell::{ShellHost, ShellServices, ShellState};
@@ -336,6 +337,12 @@ async fn run_agent_with_paths(
     let effects_task = tokio::spawn(effects.run(cancel.clone()));
 
     let shared_state = Arc::new(tokio::sync::Mutex::new(state));
+    let local_settings = Arc::new(LocalSettings::new(
+        daemon.clone(),
+        events.clone(),
+        shared_state.clone(),
+        store.clone(),
+    ));
     // 局域网直连（L1）：先建服务，legacy 迁移完成后由 readiness 任务 `start`；
     // 桌面默认只监听回环时 `bound` 让它自动关闭广播 / 回连地址自报。
     let link = crate::link::LinkService::new(crate::link::LinkServiceParts {
@@ -411,6 +418,7 @@ async fn run_agent_with_paths(
         &events,
         &shared_state,
         &store,
+        local_settings.clone(),
         &cancel,
     )
     .await?;
@@ -497,6 +505,7 @@ async fn run_agent_with_paths(
         auth,
         cloud,
         sync.clone(),
+        local_settings.clone(),
         remote,
         capture.clone(),
         blobs.clone(),
@@ -539,7 +548,7 @@ async fn run_agent_with_paths(
             crate::app_icon::AppIconService::new(
                 &paths.agent_data_dir,
                 paths.daemon_data_dir.clone(),
-                sync,
+                local_settings,
                 events.clone(),
                 notifier,
                 shell,
@@ -909,6 +918,7 @@ pub(crate) async fn start_cloud_services(
     events: &AgentEventHub,
     state: &Arc<tokio::sync::Mutex<AgentState>>,
     store: &Arc<StateStore>,
+    local_settings: Arc<LocalSettings>,
     cancel: &CancellationToken,
 ) -> Result<CloudServices, crate::cloud::CloudError> {
     let cloud_client = crate::cloud::CloudClient::new(base_url, state.clone(), store.clone())?
@@ -925,6 +935,7 @@ pub(crate) async fn start_cloud_services(
         events.clone(),
         state.clone(),
         store.clone(),
+        local_settings,
     ));
     let sync_task = tokio::spawn(sync.clone().run(cancel.clone()));
     let remote = crate::remote::RemoteTaskService::new(

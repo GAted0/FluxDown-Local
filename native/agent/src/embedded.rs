@@ -23,6 +23,7 @@ use crate::event_hub::AgentEventHub;
 use crate::game_mode::GameModeService;
 use crate::gateway::{GatewayService, GatewayShell, LocalConnection};
 use crate::lifecycle::Lifecycle;
+use crate::local_settings::LocalSettings;
 use crate::power::PowerService;
 use crate::runtime::{
     CloudServices, finalize_device_identity, fluxcloud_base_url, spawn_daemon_projection,
@@ -182,6 +183,12 @@ pub async fn start_embedded(
     let notifier = Arc::new(crate::notification::Notifier::new(agent_data_dir));
     let shared_state: Arc<tokio::sync::Mutex<AgentState>> =
         Arc::new(tokio::sync::Mutex::new(state));
+    let local_settings = Arc::new(LocalSettings::new(
+        daemon.clone(),
+        events.clone(),
+        shared_state.clone(),
+        store.clone(),
+    ));
 
     let blobs = match crate::capture::DaemonBlobClient::new(&daemon_config) {
         Ok(blobs) => Arc::new(blobs),
@@ -204,6 +211,7 @@ pub async fn start_embedded(
         &events,
         &shared_state,
         &store,
+        local_settings.clone(),
         &cancel,
     )
     .await
@@ -273,6 +281,7 @@ pub async fn start_embedded(
         auth,
         Arc::new(cloud_api.clone()),
         sync,
+        local_settings,
         remote,
         capture,
         blobs,

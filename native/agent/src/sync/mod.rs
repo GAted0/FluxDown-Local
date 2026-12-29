@@ -47,6 +47,7 @@ use tokio_util::sync::CancellationToken;
 use crate::cloud::{CloudApi, CloudError};
 use crate::daemon_client::DaemonClient;
 use crate::event_hub::AgentEventHub;
+use crate::local_settings::{LocalSettings, LocalSettingsError};
 use crate::state::{AgentState, StateStore};
 use fluxdown_protocol::CUSTOM_THEMES_KEY;
 use fluxdown_protocol::{setting_spec, validate_value, value_to_daemon_config};
@@ -143,6 +144,7 @@ pub struct SyncService {
     events: AgentEventHub,
     state: Arc<Mutex<AgentState>>,
     store: Arc<StateStore>,
+    local_settings: Arc<LocalSettings>,
     gate: Mutex<()>,
     /// 本地变更 / 开关变化：唤醒等待中的循环。
     wake: Notify,
@@ -164,6 +166,7 @@ impl SyncService {
         events: AgentEventHub,
         state: Arc<Mutex<AgentState>>,
         store: Arc<StateStore>,
+        local_settings: Arc<LocalSettings>,
     ) -> Self {
         let rpc: Arc<dyn DaemonRpc> = daemon.clone();
         Self {
@@ -172,6 +175,7 @@ impl SyncService {
             events,
             state,
             store,
+            local_settings,
             gate: Mutex::new(()),
             wake: Notify::new(),
             resume: Notify::new(),
@@ -1044,7 +1048,6 @@ impl SyncService {
         value: Value,
         deleted: bool,
     ) -> Result<u64, SyncError> {
-        let epoch = self.cloud.request_epoch();
         if key == CUSTOM_THEMES_KEY {
             // 集合范围键只承载分组与本机专属开关；主题逐个写 `appearance.custom_themes.<id>`。
             return Err(SyncError::InvalidValue(format!(
@@ -1060,6 +1063,7 @@ impl SyncService {
                 "{key} belongs to a synced collection; the collection engine writes its members"
             )));
         }
+        let epoch = self.cloud.request_epoch();
         if !deleted {
             validate_value(spec.key, &value).map_err(SyncError::InvalidValue)?;
         }
@@ -1118,31 +1122,33 @@ impl SyncService {
         value: Value,
         deleted: bool,
     ) -> Result<u64, SyncError> {
-        let preferences = {
-            let mut state = self.state.lock().await;
-            if deleted {
-                state.preferences.values.remove(&key);
-            } else {
-                state.preferences.values.insert(key, value);
-            }
-            state.preferences.revision = state.preferences.revision.saturating_add(1);
-            state.preferences.clone()
-        };
-        let revision = preferences.revision;
-        self.persist().await?;
-        self.events
-            .publish(AgentEvent::PreferencesChanged(preferences));
-        Ok(revision)
+        self.local_settings
+            .set_preference(key, value, deleted)
+            .await
+            .map_err(SyncError::from)
     }
 
     /// Project a preference whose durable source is managed outside the sync store.
-    pub(crate) async fn project_local_preference(&self, key: String, value: Value) -> u64 {
-        let mut state = self.state.lock().await;
-        state.preferences.values.insert(key, value);
-        state.preferences.revision = state.preferences.revision.saturating_add(1);
-        self.events
-            .publish(AgentEvent::PreferencesChanged(state.preferences.clone()));
-        state.preferences.revision
+    pub(crate) async fn project_local_preference(
+        &self,
+        key: String,
+        value: Value,
+    ) -> Result<u64, SyncError> {
+        self.local_settings
+            .project_preference(key, value)
+            .await
+            .map_err(SyncError::from)
+    }
+}
+
+impl From<LocalSettingsError> for SyncError {
+    fn from(error: LocalSettingsError) -> Self {
+        match error {
+            LocalSettingsError::InvalidValue(message) => Self::InvalidValue(message),
+            LocalSettingsError::Daemon(error) => Self::Daemon(error),
+            LocalSettingsError::Protocol(message) => Self::Protocol(message),
+            LocalSettingsError::State(error) => Self::State(error),
+        }
     }
 }
 

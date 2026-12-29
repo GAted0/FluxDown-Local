@@ -1070,12 +1070,20 @@ impl Harness {
             ..fluxdown_protocol::AgentSnapshot::default()
         };
         let events = crate::event_hub::AgentEventHub::new(snapshot);
+        let daemon_client = Arc::new(crate::daemon_client::DaemonClient::disconnected());
+        let local_settings = Arc::new(crate::local_settings::LocalSettings::new(
+            daemon_client.clone(),
+            events.clone(),
+            state.clone(),
+            store.clone(),
+        ));
         let mut service = SyncService::new(
             crate::cloud::CloudApi::new(cloud_client),
-            Arc::new(crate::daemon_client::DaemonClient::disconnected()),
+            daemon_client,
             events,
             state.clone(),
             store.clone(),
+            local_settings,
         );
         if let Some((rpc, _)) = daemon {
             service = service.with_rpc(rpc);
@@ -1520,6 +1528,13 @@ async fn network_failures_report_cloud_unreachable() {
         }),
         ..Default::default()
     }));
+    let daemon = Arc::new(crate::daemon_client::DaemonClient::disconnected());
+    let local_settings = Arc::new(crate::local_settings::LocalSettings::new(
+        daemon.clone(),
+        crate::event_hub::AgentEventHub::new(fluxdown_protocol::AgentSnapshot::default()),
+        state.clone(),
+        store.clone(),
+    ));
     let service = SyncService::new(
         crate::cloud::CloudApi::new(
             crate::cloud::CloudClient::new(
@@ -1529,10 +1544,11 @@ async fn network_failures_report_cloud_unreachable() {
             )
             .expect("client"),
         ),
-        Arc::new(crate::daemon_client::DaemonClient::disconnected()),
+        daemon,
         crate::event_hub::AgentEventHub::new(fluxdown_protocol::AgentSnapshot::default()),
         state,
         store.clone(),
+        local_settings,
     );
     let error = service.sync_once().await.expect_err("nothing is listening");
     assert_eq!(error.reason(), Some(ErrorReason::CloudUnreachable));

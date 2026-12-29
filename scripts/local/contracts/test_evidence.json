@@ -229,6 +229,29 @@
       ]
     },
     {
+      "id": "local-settings-write-path",
+      "level": "unit",
+      "targets": [
+        {
+          "file": "native/agent/src/gateway.rs",
+          "functions": [
+            "local_preferences_patch_persists_without_sync_pending_and_restores_default",
+            "local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure",
+            "log_level_preference_patch_persists_and_projects"
+          ]
+        },
+        {
+          "file": "native/agent/src/local_settings.rs",
+          "functions": [
+            "owner_routing_persists_local_values_without_sync_entries",
+            "concurrent_local_writes_serialize_and_keep_both_values",
+            "persist_failure_rolls_back_state_and_emits_no_event",
+            "local_writes_preserve_old_preferences_and_existing_sync_state"
+          ]
+        }
+      ]
+    },
+    {
       "id": "native-messaging",
       "level": "integration",
       "targets": [
