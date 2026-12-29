@@ -320,8 +320,7 @@ async fn serve_observer(
     let path = raw_path.split('?').next().unwrap_or(raw_path).to_owned();
     if header(&head, "x-fluxdown-test-control").is_some() {
         observed.control.record(&method, &path);
-        let response =
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
         stream.write_all(response.as_bytes()).await?;
         return stream.shutdown().await;
     }
