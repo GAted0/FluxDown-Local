@@ -31,7 +31,6 @@ MAIN_EXES = [
     "fluxdown-desktop.exe",
     "fluxdown-agent.exe",
     "fluxdownd.exe",
-    "fluxdown_nmh.exe",
 ]
 WINDOWS_REQUIRED = [
     *MAIN_EXES,
@@ -63,6 +62,14 @@ SOURCE_REQUIRED = [
     "scripts/local/platform/build_extension.py",
     "scripts/local/platform/make_source_bundle.py",
 ]
+
+
+def windows_archive_member_issues(names: set[str]) -> list[str]:
+    return [
+        f"windows: extension Native Messaging Host must not be packaged: {name}"
+        for name in sorted(names)
+        if name.rsplit("/", 1)[-1].lower().endswith("_nmh.exe")
+    ]
 
 
 class Report:
@@ -259,6 +266,8 @@ def check_windows(out: Path, program_version: str, mode: str, upstream: dict, re
                             report.bad(f"windows: ZIP contains forbidden package: {name}")
                         if base in {"flux_down.db", "agent-state.json"} or base.endswith(".db"):
                             report.bad(f"windows: ZIP contains user data: {name}")
+                    for issue in windows_archive_member_issues(names):
+                        report.bad(issue)
                     for exe in [*MAIN_EXES, "flux_down.exe"]:
                         if exe not in names:
                             continue
@@ -607,6 +616,10 @@ def self_test() -> int:
             ],
         }
         assert windows_media_report_issues(report, zpath, "a" * 40) == []
+        assert windows_archive_member_issues({"fluxdown_nmh.exe"})
+        assert not windows_archive_member_issues(
+            {"fluxdown-desktop.exe", "fluxdown-agent.exe", "fluxdownd.exe", "flux_down.exe"}
+        )
         for mutate in ("missing", "duplicate", "path", "sha", "arch", "source", "archive"):
             bad = json.loads(json.dumps(report))
             if mutate == "missing":

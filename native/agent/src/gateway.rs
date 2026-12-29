@@ -713,19 +713,27 @@ impl GatewayService {
                 Ok(serde_json::json!({ "ok": true }))
             }
             method::AGENT_PLATFORM_BROWSER_EXTENSION_STATUS => {
-                platform_blocking(|| Ok(crate::platform::browser_extension::status()))
-                    .await
-                    .and_then(to_value)
+                if cfg!(feature = "local-portable") {
+                    Err(RpcErrorData::new(ApplicationErrorCode::Unsupported, false))
+                } else {
+                    platform_blocking(|| Ok(crate::platform::browser_extension::status()))
+                        .await
+                        .and_then(to_value)
+                }
             }
             method::AGENT_PLATFORM_INSTALL_BROWSER_EXTENSION => {
-                let params = parse_params::<
-                    fluxdown_protocol::browser_extension::BrowserExtensionInstallParams,
-                >(request.params)?;
-                platform_blocking(move || {
-                    crate::platform::browser_extension::install(params.browser)
-                })
-                .await
-                .and_then(to_value)
+                if cfg!(feature = "local-portable") {
+                    Err(RpcErrorData::new(ApplicationErrorCode::Unsupported, false))
+                } else {
+                    let params = parse_params::<
+                        fluxdown_protocol::browser_extension::BrowserExtensionInstallParams,
+                    >(request.params)?;
+                    platform_blocking(move || {
+                        crate::platform::browser_extension::install(params.browser)
+                    })
+                    .await
+                    .and_then(to_value)
+                }
             }
             method::AGENT_SOUND_PREVIEW => {
                 let params =

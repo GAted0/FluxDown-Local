@@ -250,6 +250,9 @@ pub fn run_shell_open(args: &[String]) -> Option<i32> {
         }
         (OPEN_DIR_ARG, [dir]) => open_dir(Path::new(dir)),
         (INSTALL_BROWSER_EXTENSION_ARG, [browser]) => {
+            if cfg!(feature = "local-portable") {
+                return Some(EXIT_UNSUPPORTED);
+            }
             let Some(kind) = BrowserKind::parse(browser) else {
                 return Some(EXIT_USAGE);
             };

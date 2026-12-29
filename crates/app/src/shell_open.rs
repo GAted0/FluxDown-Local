@@ -12,9 +12,10 @@ use std::process::{Command, ExitStatus, Stdio};
 
 use fluxdown_protocol::browser_extension::BrowserKind;
 use fluxdown_protocol::shell_open::{
-    EXIT_NOT_FOUND, EXIT_OK, EXIT_OK_STORE_ONLY, EXIT_UNSUPPORTED, INSTALL_BROWSER_EXTENSION_ARG,
-    OPEN_DIR_ARG, OPEN_TASK_ARG, REVEAL_TASK_ARG,
+    EXIT_NOT_FOUND, EXIT_OK, EXIT_UNSUPPORTED, OPEN_DIR_ARG, OPEN_TASK_ARG, REVEAL_TASK_ARG,
 };
+#[cfg(not(feature = "local-portable"))]
+use fluxdown_protocol::shell_open::{EXIT_OK_STORE_ONLY, INSTALL_BROWSER_EXTENSION_ARG};
 use fluxdown_protocol::{ApplicationErrorCode, RpcErrorData, TaskDto, method};
 
 use crate::agent_client::AgentClient;
@@ -50,6 +51,14 @@ pub(crate) async fn directory(path: String) -> Result<(), RpcErrorData> {
 
 /// 为浏览器安装 FluxDown 扩展（登记商店外部扩展并拉起浏览器）；结果同
 /// `agent.platform.installBrowserExtension` 的 `BrowserExtensionInstallResult`。
+#[cfg(feature = "local-portable")]
+pub(crate) async fn browser_extension(
+    _browser: BrowserKind,
+) -> Result<serde_json::Value, RpcErrorData> {
+    Err(RpcErrorData::new(ApplicationErrorCode::Unsupported, false))
+}
+
+#[cfg(not(feature = "local-portable"))]
 pub(crate) async fn browser_extension(
     browser: BrowserKind,
 ) -> Result<serde_json::Value, RpcErrorData> {

@@ -285,17 +285,27 @@ impl DiagnosticsService {
                 ))
             }
         };
+        let nmh_launch_future = async {
+            if cfg!(feature = "local-portable") {
+                Vec::new()
+            } else {
+                self.probe_nmh_launch(&sync_probe.nmh_diagnosis).await
+            }
+        };
         let (daemon, gateway_checks, daemon_startup, permissions, desktop, nmh_launch) = tokio::join!(
             self.probe_daemon(),
             gateway_probes,
             self.probe_daemon_startup(),
             self.probe_permissions(category_dirs),
             self.probe_desktop(),
-            self.probe_nmh_launch(&sync_probe.nmh_diagnosis),
+            nmh_launch_future,
         );
 
-        let mut checks = sync_probe.nmh;
-        checks.extend(nmh_launch);
+        let mut checks = Vec::new();
+        if !cfg!(feature = "local-portable") {
+            checks.extend(sync_probe.nmh);
+            checks.extend(nmh_launch);
+        }
 
         if let Some((listener, local_server)) = gateway_checks {
             checks.push(listener);
@@ -349,8 +359,20 @@ impl DiagnosticsService {
     pub async fn repair(&self, params: &DiagnosticRepairParams) -> Result<Value, DiagnosticsError> {
         let _serial = self.repair_lock.lock().await;
         match params.action.as_str() {
-            ACTION_REREGISTER | ACTION_USE_THIS_INSTALL => self.repair_nmh().await,
-            ACTION_FIX_COMSPEC => self.repair_comspec().await,
+            ACTION_REREGISTER | ACTION_USE_THIS_INSTALL => {
+                if cfg!(feature = "local-portable") {
+                    Err(DiagnosticsError::InvalidAction(params.action.clone()))
+                } else {
+                    self.repair_nmh().await
+                }
+            }
+            ACTION_FIX_COMSPEC => {
+                if cfg!(feature = "local-portable") {
+                    Err(DiagnosticsError::InvalidAction(params.action.clone()))
+                } else {
+                    self.repair_comspec().await
+                }
+            }
             ACTION_FIX_DIR_ACCESS => self.repair_dir_access(&params.target).await,
             ACTION_FIX_COMPONENT => self.repair_component(&params.target).await,
             ACTION_ENABLE_AUTOSTART => self.repair_autostart().await,
@@ -780,9 +802,14 @@ struct SyncProbe {
 }
 
 fn probe_sync(agent_log_dir: &Path, opted_out: &[OpenAssociation]) -> SyncProbe {
-    let nmh_diagnosis = crate::nmh::registry::diagnose();
+    let (nmh, nmh_diagnosis) = if cfg!(feature = "local-portable") {
+        (Vec::new(), crate::nmh::registry::NmhDiagnosis::default())
+    } else {
+        let diagnosis = crate::nmh::registry::diagnose();
+        (nmh_checks(&diagnosis), diagnosis)
+    };
     SyncProbe {
-        nmh: nmh_checks(&nmh_diagnosis),
+        nmh,
         nmh_diagnosis,
         shell: shell_checks(&crate::platform::integration_status(), opted_out),
         log_dir: probe_log_dir(agent_log_dir),

@@ -190,6 +190,8 @@ def local_check_scope_issues(doc: dict) -> list[str]:
         "-p fluxdown_agent",
         "-p fluxdown_daemon",
         "--features fluxdown_agent/desktop",
+        "fluxdown_agent/local-portable",
+        "fluxdown_ui_app/local-portable",
         "--bins",
     ):
         if token not in gpui_text:

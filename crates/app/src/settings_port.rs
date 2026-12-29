@@ -39,6 +39,10 @@ impl SettingsPort for AgentSettingsPort {
         &self,
         browser: fluxdown_protocol::browser_extension::BrowserKind,
     ) -> Option<PortFuture<serde_json::Value>> {
-        Some(Box::pin(crate::shell_open::browser_extension(browser)))
+        if cfg!(feature = "local-portable") {
+            None
+        } else {
+            Some(Box::pin(crate::shell_open::browser_extension(browser)))
+        }
     }
 }

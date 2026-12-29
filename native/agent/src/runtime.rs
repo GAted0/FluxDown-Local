@@ -440,8 +440,8 @@ async fn run_agent_with_paths_and_cloud_base(
         shell.clone(),
     ));
     let blobs = Arc::new(crate::capture::DaemonBlobClient::new(&daemon_config)?);
-    let nmh_task = if server.is_some() {
-        // server 模式没有浏览器扩展中继：不启动 NMH IPC 也不注册 native messaging host；
+    let nmh_task = if server.is_some() || cfg!(feature = "local-portable") {
+        // server 模式与本地便携版没有浏览器扩展中继：不启动 NMH IPC，也不注册 native messaging host；
         // 占位任务永不完成，退出时 abort。
         tokio::spawn(std::future::pending::<Result<(), std::io::Error>>())
     } else {

@@ -2,7 +2,7 @@
 """Build the Windows x64 portable ZIP from source (full or baseline).
 
 Only x64 non-installer portable ZIP is produced: no Inno Setup, no MSI/MSIX,
-no setup/uninstaller. The ZIP root contains the four runtime executables,
+no setup/uninstaller. The ZIP root contains the three runtime executables,
 the legacy compatibility launcher flux_down.exe, MSVC CRT DLLs, the zero-byte
 `portable` marker, WINDOWS-FILES.md, LICENSE and THIRD-PARTY-NOTICES.md.
 """
@@ -14,10 +14,12 @@ import http.server
 import json
 import os
 import shutil
+import socket
 import struct
 import subprocess
 import sys
 import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -28,11 +30,15 @@ import media_tools  # noqa: E402
 
 ROOT = common.ROOT
 TARGET = "x86_64-pc-windows-msvc"
+BUILD_FEATURES = (
+    "fluxdown_agent/desktop,"
+    "fluxdown_agent/local-portable,"
+    "fluxdown_ui_app/local-portable"
+)
 MAIN_EXES = [
     "fluxdown-desktop.exe",
     "fluxdown-agent.exe",
     "fluxdownd.exe",
-    "fluxdown_nmh.exe",
 ]
 LEGACY_LAUNCHER = "flux_down.exe"
 
@@ -178,6 +184,136 @@ def verify_ytdlp_local_parse(exe: Path, verify_root: Path, env: dict[str, str]) 
         )
 
 
+def reserve_loopback_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def tail_text(path: Path, limit: int = 4096) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")[-limit:]
+    except OSError:
+        return ""
+
+
+def verify_agent_server_startup(verify_root: Path, env: dict[str, str]) -> None:
+    """Smoke the retained agent/daemon with a temp data root and controlled loopback only."""
+    smoke_root = verify_root / ".agent-smoke"
+    if smoke_root.exists():
+        shutil.rmtree(smoke_root)
+    smoke_root.mkdir(parents=True)
+    for name in ("fluxdown-agent.exe", "fluxdownd.exe"):
+        shutil.copy2(verify_root / name, smoke_root / name)
+    port = reserve_loopback_port()
+    smoke_env = dict(env)
+    for key in (
+        "FLUXDOWN_BIND",
+        "FLUXDOWN_DATA_DIR",
+        "FLUXDOWN_AGENT_DATA_DIR",
+        "FLUXDOWN_SAVE_DIR",
+        "FLUXDOWN_DAEMON_BIN",
+        "FLUXDOWN_TOKEN",
+        "FLUXDOWN_TOKEN_FORCE",
+        "FLUXDOWN_AGENT_TOKEN_FILE",
+        "FLUXDOWN_DAEMON_TOKEN_FILE",
+        "FLUXDOWN_WEBROOT",
+        "FLUXDOWN_ALLOW_LOCAL_PLATFORM",
+        "FLUXDOWN_DEMO",
+        "FLUXDOWN_DEMO_URL",
+        "FLUXDOWN_DAEMON_URL",
+        "FLUXDOWN_DAEMON_BIND",
+        "FLUXDOWN_DATABASE_URL",
+        "FLUXDOWN_SHUTDOWN_DRY_RUN",
+    ):
+        smoke_env.pop(key, None)
+    data_root = smoke_root / "data"
+    smoke_env.update(
+        {
+            "FLUXDOWN_BIND": f"127.0.0.1:{port}",
+            "FLUXDOWN_DATA_DIR": str(data_root),
+            "FLUXDOWN_AGENT_DATA_DIR": str(data_root / "agent"),
+            "FLUXDOWN_SAVE_DIR": str(smoke_root / "downloads"),
+            "FLUXDOWN_DAEMON_BIN": str(smoke_root / "fluxdownd.exe"),
+            "FLUXDOWN_LANG": "en",
+        }
+    )
+    stderr_path = smoke_root / "agent-smoke.stderr.log"
+    stderr_handle = stderr_path.open("w", encoding="utf-8", errors="replace")
+    process: subprocess.Popen[bytes] | None = None
+    failure: str | None = None
+    try:
+        process = subprocess.Popen(
+            [str(smoke_root / "fluxdown-agent.exe"), "--server"],
+            cwd=str(smoke_root),
+            env=smoke_env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=stderr_handle,
+        )
+        deadline = time.monotonic() + 60
+        ready = False
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                failure = (
+                    f"fluxdown-agent --server exited before ready: rc={process.returncode}; "
+                    f"stderr={tail_text(stderr_path)!r}"
+                )
+                break
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1.0) as connection:
+                    origin = f"http://127.0.0.1:{port}"
+                    connection.sendall(
+                        (
+                            "GET /api/v1/setup/status HTTP/1.1\r\n"
+                            f"Host: 127.0.0.1:{port}\r\n"
+                            f"Origin: {origin}\r\n"
+                            "Connection: close\r\n\r\n"
+                        ).encode("ascii")
+                    )
+                    response = bytearray()
+                    while True:
+                        chunk = connection.recv(4096)
+                        if not chunk:
+                            break
+                        response.extend(chunk)
+                head, _, body = bytes(response).partition(b"\r\n\r\n")
+                if b" 200 " in head.split(b"\r\n", 1)[0] and b"setupRequired" in body:
+                    ready = True
+                    break
+            except OSError:
+                pass
+            time.sleep(0.25)
+        if not ready and failure is None:
+            failure = (
+                "fluxdown-agent --server loopback startup timed out; "
+                f"stderr={tail_text(stderr_path)!r}"
+            )
+    finally:
+        if process is not None:
+            if process.poll() is None:
+                subprocess.run(
+                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                    check=False,
+                )
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+        stderr_handle.close()
+        shutil.rmtree(smoke_root, ignore_errors=True)
+    if failure:
+        fail(failure)
+
+
 def verify_extracted(
     zip_path: Path,
     verify_root: Path,
@@ -205,6 +341,9 @@ def verify_extracted(
             fail(f"extracted copy is missing {required}")
     if (verify_root / "portable").stat().st_size != 0:
         fail("portable marker must be a zero-byte file")
+    for path in verify_root.rglob("*"):
+        if path.is_file() and path.name.lower().endswith("_nmh.exe"):
+            fail(f"extension Native Messaging Host must not be packaged: {path.name}")
     if (verify_root / "WINDOWS-FILES.md").read_bytes() != (ROOT / "localization" / "WINDOWS-FILES.md").read_bytes():
         fail("packaged WINDOWS-FILES.md does not match localization/WINDOWS-FILES.md")
     ytdlp = verify_root / "bin" / "yt-dlp.exe"
@@ -304,21 +443,8 @@ def verify_extracted(
                 fail(f"{exe} lacks version resource marker {marker}")
         if program_version.encode("utf-16le") not in data:
             fail(f"{exe} version resource does not contain {program_version}")
-    result = subprocess.run(
-        [str(verify_root / "fluxdown_nmh.exe"), "--version"],
-        cwd=str(verify_root),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    if result.returncode != 0 or program_version not in (result.stdout or ""):
-        fail(
-            f"fluxdown_nmh --version smoke failed: rc={result.returncode} "
-            f"stdout={result.stdout!r} stderr={result.stderr!r}"
-        )
-    print("extracted-copy verification passed; fluxdown_nmh:", (result.stdout or "").strip())
+    verify_agent_server_startup(verify_root, env)
+    print("extracted-copy verification passed; fluxdown-agent --server loopback smoke ready")
     return names
 
 
@@ -365,10 +491,8 @@ def main() -> int:
             "fluxdown_agent",
             "-p",
             "fluxdown_daemon",
-            "-p",
-            "fluxdown_nmh",
             "--features",
-            "fluxdown_agent/desktop",
+            BUILD_FEATURES,
             "--bins",
         ],
         env=env,
@@ -427,12 +551,12 @@ def main() -> int:
     extra_lines = [
         f"- Artifact: `{zip_path.name}`",
         f"- Package files: {', '.join(f'`{name}`' for name in names)}",
-        "- Build command: `cargo build --locked --release --target x86_64-pc-windows-msvc -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh --features fluxdown_agent/desktop --bins`",
+        f"- Build command: `cargo build --locked --release --target x86_64-pc-windows-msvc -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon --features {BUILD_FEATURES} --bins`",
         "- Env: `FLUXDOWN_APP_VERSION` set to program version; official cloud/analytics variables removed from the build environment.",
         "- Installer/Inno Setup/MSI/MSIX: not built, not packaged.",
-        "- Verification: extracted copy file list, zero-byte `portable`, PE x64 machine for 5 EXEs, version resource strings for 4 main EXEs, `fluxdown_nmh --version` (no network).",
+        "- Verification: extracted copy file list, zero-byte `portable`, PE x64 machine for 4 EXEs, version resource strings for 3 main EXEs, `fluxdown-agent --server` controlled loopback startup smoke with temp data directories (no bundled NMH).",
         "- Bundled media tool: `bin/yt-dlp.exe` 2026.12.12 (fixed SHA-256, GPG-verified official SHA2-256SUMS, PE x64, extracted `--version` and isolated local HTTP parse).",
-        "- Offline runtime note: MSVC CRT DLLs are bundled; GUI apps are not launched in CI; runtime network behaviors are not exercised.",
+        "- Offline runtime note: MSVC CRT DLLs are bundled; GUI apps are not launched in CI; the agent server smoke uses loopback only and temp data directories.",
     ]
     common.write_build_report(
         out_dir / "BUILD-REPORT.md",

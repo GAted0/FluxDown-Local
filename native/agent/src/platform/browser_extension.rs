@@ -48,6 +48,11 @@ fn entry(kind: BrowserKind) -> BrowserExtensionEntryDto {
 /// 未检测到浏览器返回 [`PlatformError::NotFound`]。登记失败不阻断：仍打开商店页让用户手动添加。
 /// 用户在浏览器里移除过外部扩展时登记不再生效，只打开商店页（结果 `external_registered = false`）。
 pub fn install(kind: BrowserKind) -> Result<BrowserExtensionInstallResult, PlatformError> {
+    if cfg!(feature = "local-portable") {
+        return Err(PlatformError::Unsupported(
+            "browser extension installation is disabled in local portable builds",
+        ));
+    }
     let browser =
         find_browser(kind).ok_or_else(|| PlatformError::NotFound(PathBuf::from(kind.label())))?;
     let blocked = external_uninstalled(kind);

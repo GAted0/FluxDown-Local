@@ -7,7 +7,7 @@
 - **S2 最新可核验 Actions 证据**：提交 `65e2442418e4857da09b4025956489f37d4bf5a8` 的 `Local Check`（run `52546578676`）成功，Windows `gpui-check`、静态工作流注册表检查、Rust/合同/Web 共用检查均通过。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
-## S1 三目标范围与共享测试迁移（历史；S2 已实施，S3/S4 尚未实施）
+## S1 三目标范围与共享测试迁移（历史；S2 已完成，S3 已实施待 CI，S4 尚未实施）
 
 - **当前产品范围**：只支持 Windows x64 原生便携 ZIP、Debian 13 Docker `linux/amd64` / `linux/arm64`；Docker 内嵌 Web 保留。其余源码保留、不作产品或必测平台；详见 `POLICY.md` §0。旧的移动端/扩展/其他平台记录保留为历史。
 - **测试迁移**：`native/mobile/tests/mobile/cloud_notify_e2e.rs` 的旧 `cloudNotify` 兼容行为迁移到平台中立的 `native/agent/tests/local_stack_recovery.rs::legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart`：真实 agent + 真实 daemon、服务端临时观察器（无固定端口）、无账号旧状态、修改默认保存目录、回环下载、重启保留、重连/退出，且通知端点与 `/api/v1/devices/current` PATCH 零请求。移动端专用 `embedded_host`、`local_e2e` 与库测试不再作为 CI 门禁，源码与历史保留。
@@ -17,7 +17,7 @@
 - **验证状态**：`c4f5abaa57f95041499b43da138d611fb43d7792` 的 Local Check 全部 job `success`，其中迁移后的 `Agent legacy cloud notify stack regression` 已执行成功；S1 实施完成并通过 CI 验证。S2 随后由 `65e2442418e4857da09b4025956489f37d4bf5a8` 验证通过；S3、S4 尚未实施。
 - **CI 修复**：`24181f553` 的 Actions 暴露 `native/agent/tests/local_stack_recovery.rs` 新集成测试引用未定义的 `STEP`（改为既有 `TOKEN_WAIT`），以及 `cargo fmt --all --check` 对 `runtime.rs` 调用换行和 `CloudObserver` listener 链式调用的两处差异；`c4f5abaa` 修正后 Local Check 成功。
 
-## S2 Local Check 与 Local Maintenance 收窄（本轮；S3/S4 尚未实施）
+## S2 Local Check 与 Local Maintenance 收窄（历史；S3 已实施待 CI，S4 尚未实施）
 
 - **GPUI Windows 检查**：`.github/workflows/local-check.yml` 的 `gpui-check` 改为 `windows-latest`，显式安装/使用 `x86_64-pc-windows-msvc`，所有 run 保持 `shell: bash`；删除 Linux apt 安装；编译 `fluxdown_ui_app`、`fluxdown_agent`、`fluxdown_daemon` 的 `--features fluxdown_agent/desktop --bins` 组合；保留 assistant 移除回归，并以完整路径 `store::tests::local_settings_writes_do_not_route_through_cloud_sync` 的 `--lib --exact` 校验恰好 1 个测试且通过。
 - **Local Check 收窄**：删除独立 `extension` 作业、`Native Messaging relay tests`、`fluxdown_nmh`/`fluxdown_cli` 的编译与测试目标、`mobile` 遗留门禁；保留 Rust 共享库/协议/合同、下载媒体、鉴权/设置/外联、Web SPA 与 clean/legacy 浏览器检查。Ubuntu 仅保留服务、容器及共享组件任务。
@@ -26,6 +26,14 @@
 - **验证状态**：`65e2442418e4857da09b4025956489f37d4bf5a8` 的 Local Check（run `52546578676`）全部 job `success`，Windows `gpui-check`（含 Strawberry Perl PATH、assistant 与 C4 回归）已通过；S2 实施完成并通过 CI 验证。S3、S4 尚未实施。
 - **未覆盖（须单列）**：Windows 托管 runner 无交互桌面会话，不能验证真实托盘图标、声音播放/设备切换或人工窗口交互；本卡只验证 Windows 编译、测试与非交互启动断言，不宣称 GUI 交互已验证。
 - **CI 修复**：Windows `gpui-check` 首次运行因 `openssl-src` 调用 Git Bash 自带 `perl` 缺少 `Locale::Maketext::Simple` 失败；`GITHUB_PATH` 方案未改变 Git Bash 的 `perl` 解析，改为在每个 Windows cargo 步骤内显式前置 `/c/Strawberry/perl/bin:/c/Strawberry/c/bin` 到 `PATH`，并在准备步骤验证 `Locale::Maketext::Simple` 可加载；随后 `check_workflows.py` 又把多行 `cargo check ... \` 误判为缺少 `-p`，现先合并 shell 反斜杠续行再校验，并补正反自检；`65e2442418e4857da09b4025956489f37d4bf5a8` 的 Local Check 已通过。
+
+## S3 Windows 便携包与扩展专用入口收窄（本轮；S4 尚未实施）
+
+- **Windows 包内容**：`build_windows_portable.py` 的 Cargo 包列表改为 `fluxdown_ui_app`/`fluxdown_agent`/`fluxdown_daemon`（启用 `desktop` 与 `local-portable` feature），`MAIN_EXES` 删除扩展 Native Messaging Host，复制/PE/版本资源/报告/解压校验同步去除；`verify_acceptance.py` 删除旧 Host 必选项并增加 `_nmh.exe` 注入负例自检；`check_local_rules.py` 增加包脚本与清单防回归检查。
+- **运行时/界面禁用**：新增 `local-portable` feature：agent 不启动 NMH IPC、不自动注册、不执行 NMH/ComSpec 诊断修复，Windows shell-open 与 Gateway 的扩展安装/状态入口返回 Unsupported；GPUI 设置隐藏扩展引导区，Web 关于页移除扩展商店安装卡片；共享下载接管、通用捕获、任务、RPC、鉴权、端口与本地通知保留。
+- **启动验证**：旧 `fluxdown_nmh --version` 冒烟替换为 `fluxdown-agent --server` 临时目录、无真实凭据、127.0.0.1 临时端口、60 秒超时并回收整个进程树的启动验证；FFmpeg/ffprobe/yt-dlp 既有校验和媒体测试保留。
+- **文档/路径**：`WINDOWS-FILES.md` 移除包内 Host 与 NMH 文件/注册表项，标明本地版移除项，补充便携启动失败临时日志；核实便携数据根仍以主程序 EXE 所在目录的 `portable_data` 为准，未引入调用者工作目录依赖。
+- **验证状态**：本机未运行构建、测试或格式化；S3 修改的 Actions 结果**待 CI 验证**。S4 尚未实施。
 
 ## 阶段表（P00–P11）
 

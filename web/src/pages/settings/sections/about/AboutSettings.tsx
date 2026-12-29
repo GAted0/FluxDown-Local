@@ -11,9 +11,6 @@ import { Button, toast } from '../../../../ui'
 import { rpcErrorText } from '../../../../lib/rpcErrorText'
 import { DaemonNumberRow, PrefDropdownRow, SettingsPage, SettingsRow, SettingsSection, useSettingsReadOnly } from '../../kit'
 
-const CHROME_STORE = 'https://chromewebstore.google.com/detail/fluxdown/meleenglfggcmcajknpeeeiobnpfmahc'
-const FIREFOX_STORE = 'https://addons.mozilla.org/firefox/addon/fluxdown/'
-const EDGE_STORE = 'https://microsoftedge.microsoft.com/addons/detail/fluxdown/nglkkjbogjghekbhhcnccnpfedjbdhhd'
 const DONATE = 'https://fluxdown.com/sponsor'
 const WEBSITE = 'https://fluxdown.com'
 /** 对端国家：DB-IP lite 地理库（CC BY 4.0 署名）与国旗图标（flag-icons，MIT）。 */
@@ -117,16 +114,7 @@ export function AboutSettings() {
         <DaemonNumberRow configKey="log_max_size_mb" titleKey="logMaxSize" descKey="logMaxSizeDesc" unit={byteUnit(2, units)} />
         <ExportRow />
       </SettingsSection>
-      <SettingsSection title={t('extensionCardTitle')} subtitle={t('extensionCardDesc')}>
-        <SettingsRow title={t('extensionCardTitle')}>
-          <LinkButtons
-            links={[
-              { label: 'Chrome', url: CHROME_STORE },
-              { label: 'Firefox', url: FIREFOX_STORE },
-              { label: 'Edge', url: EDGE_STORE },
-            ]}
-          />
-        </SettingsRow>
+      <SettingsSection>
         <SettingsRow title={t('donateTitle')}>
           <LinkButtons
             links={[

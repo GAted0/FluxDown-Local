@@ -4,19 +4,18 @@
 
 - 基准：官方 `v0.6.14` 的源码；本地版（`full`）版本号由官方版本加一次 `-local` 推导（例如 `0.6.14-local`）；手动 `baseline` 原版对照保持官方数字版本 `0.6.14`。
 - 验证状态：本清单来自基准源码静态核对（`BASELINE.md` §4），**实际生成/缺失/多余情况待 CI 验证（P10/P11）**。
-- 标「本地版移除」的条目是上游基线存在、但本地版按 `POLICY.md` 删除对应功能后不应再产生的文件。P03 阶段的 `full` 构建尚未改产品业务源码，运行时仍等同原版，待 P04–P09 移除后按本表复核。
+- 标「本地版移除」的条目是上游基线存在、但本地版按 `POLICY.md` 删除对应功能后不应再产生的文件；S3 起 Windows 便携包不再包含或启动扩展专用 Native Messaging Host，也不再引导安装浏览器扩展。
 
 ## 0. 包内文件与版本差异（baseline 原版 / full 本地化版）
 
-- 包根文件（两者相同）：`fluxdown-desktop.exe`（主程序）、`fluxdown-agent.exe`、`fluxdownd.exe`、`fluxdown_nmh.exe`、`flux_down.exe`（旧 Flutter 更新器兼容启动器）、MSVC CRT DLL（`msvcp140*.dll`、`vcruntime140*.dll`）、零字节 `portable`、`WINDOWS-FILES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`。不包含安装器/卸载器/MSI/MSIX、数据库、日志、`portable_data` 或运行后配置。
+- 包根文件（两者相同）：`fluxdown-desktop.exe`（主程序）、`fluxdown-agent.exe`、`fluxdownd.exe`、`flux_down.exe`（旧 Flutter 更新器兼容启动器）、MSVC CRT DLL（`msvcp140*.dll`、`vcruntime140*.dll`）、零字节 `portable`、`WINDOWS-FILES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`。不包含扩展 Native Messaging Host、安装器/卸载器/MSI/MSIX、数据库、日志、`portable_data` 或运行后配置。
 - 文件命名：`full` 为 `FluxDown-0.6.14-local-windows-x64-portable.zip`；`baseline` 为 `FluxDown-0.6.14-windows-x64-portable.zip`。ZIP 外的 `SHA256SUMS.txt`、`BUILD-REPORT.md`、`TEST-SUMMARY.txt` 记录对应版本、提交与构建工具信息。
 
 | 包内文件 | 用途 / 来源 | 源码依据 |
 |---|---|---|
 | `fluxdown-desktop.exe` | 主程序（GPUI 桌面界面，GUI 子系统） | `crates/app/src/main.rs`、`crates/app/src/legacy_launcher.rs`（转发目标） |
-| `fluxdown-agent.exe` | 常驻网关/托盘，拉起并连接同目录 `fluxdownd.exe` 与浏览器中继 | `native/agent/src/main.rs` |
+| `fluxdown-agent.exe` | 常驻网关/托盘，拉起并连接同目录 `fluxdownd.exe` | `native/agent/src/main.rs` |
 | `fluxdownd.exe` | 下载核心守护进程（必须与 agent 同目录） | `native/daemon/src/main.rs` |
-| `fluxdown_nmh.exe` | 浏览器 Native Messaging Host 中继（扩展与 agent 之间） | `native/nmh/src/main.rs` |
 | `flux_down.exe` | 旧 Flutter 更新器兼容启动器：带参拉起同目录 `fluxdown-desktop.exe` 后退出，无网络 | `crates/app/src/legacy_launcher.rs` |
 | `msvcp140*.dll`、`vcruntime140*.dll` | MSVC 运行时 DLL（无 VCRedist 的干净系统可运行），从 runner 的 MSVC Redist 目录复制 | `build_windows_portable.py::stage_crt` |
 | 内嵌资源（无独立文件） | 应用图标/清单/版本信息资源编译进 EXE（`assets/logo/windows/app_icon.ico`、manifest、`FLUXDOWN_APP_VERSION` 版本块）；包内不需要外部资源目录 | `crates/app/build.rs`、`native/*/build.rs`、`native/protocol/build/windows_version_info.rs` |
@@ -60,8 +59,7 @@
 | `<AGENT>\logs\agent.log`、`<AGENT>\logs\desktop.log`（含轮转） | agent 与桌面界面日志（脱敏、有界轮转） | 运行时持续写 | 诊断用；可删；建议按敏感对待（含路径/URL 片段） | `agent/src/logging.rs`、`crates/app/src/logging.rs` | 待 CI 验证 |
 | `<DATA>\logs\fluxdown_YYYY-MM-DD.log`（+ `.N.log` 分卷） | 引擎/daemon 日志（单文件约 2MB 分卷，自动清理超过 7 天） | 引擎初始化后 | 自动轮转与清理；可删 | `engine/src/logger.rs`（`LOG_RETENTION_DAYS`） | 待 CI 验证 |
 | `<DATA>\diagnostic-logs\agent`、`<DATA>\diagnostic-logs\engine` | 主日志目录不可写时的私有回退日志 | 仅当日志目录不可写 | 可删 | `agent/src/logging.rs`、`engine/src/logger.rs` | 待 CI 验证 |
-| `<DATA>\nmh\endpoint.json` | NMH 中继与 agent 的本地 IPC 端点发现文件（Windows 管道名） | agent 启动/端点重建时写 | 可删（重启重建）；无凭据 | `agent/src/nmh/endpoint_file.rs`、`agent/src/nmh.rs` | 待 CI 验证 |
-| `<DATA>\nmh\com.fluxdownlocal.nmh.json`、`<DATA>\nmh\com.fluxdownlocal.nmh.firefox.json` | Chrome/Edge 与 Firefox 的 FluxDown Local Native Messaging 清单（指向 `fluxdown_nmh.exe`） | agent 启动自愈或注册时 | 可删（自动重建）；无凭据 | `agent/src/nmh.rs`（清单文件名常量） | 待 CI 验证 |
+| `<DATA>\nmh\`（端点/清单） | 上游 NMH 中继端点发现与浏览器 Native Messaging 清单 | 上游 agent 启动/注册时 | **本地版移除**：S3 起不启动 NMH、不写扩展清单，也不打包扩展 Host；上游源码保留 | `agent/src/nmh.rs`、`agent/src/nmh/endpoint_file.rs` | 待 CI 验证 |
 | `<DATA>\bt_session\`（`dht.json`、`*.bitv`、`*.torrent`、`session.json` 等） | BitTorrent 会话持久化：DHT 节点、校验位图、种子缓存 | 运行 BT 任务/做种时 | 可删；删除后 BT 任务需重新校验（任务记录仍在数据库） | `engine/src/bt_downloader.rs`（`bt_session`、`dht.json`） | 待 CI 验证 |
 | `<DATA>\bin\ffmpeg.exe`、`<DATA>\bin\ffprobe.exe`（+ 版本记录） | 用户主动安装的受管组件（DASH/音视频合并用） | 在设置中手动安装 ffmpeg 时下载；卸载时删除 | 可删（重新安装即可）；不是包内预置文件 | `engine/src/components/ffmpeg.rs`（`managed_ffmpeg_path`） | 待 CI 验证 |
 | `<DATA>\bin\yt-dlp.exe` | 上游插件解析用组件 | 上游基线手动安装时 | **本地版移除**（插件链删除后无用途；P10 复核不出现） | `engine/src/components/ytdlp.rs`（`managed_ytdlp_path`） | 待 CI 验证 |
@@ -75,7 +73,7 @@
 | `<DATA>\settings.json` | 旧版遗留配置 | 仅旧版遗留（**未发现当前代码写入**） | 仅在便携迁移时被移动；新版不依赖 | `engine/src/data_dir.rs::KNOWN_ITEMS`、`agent/src/device_identity.rs`（只读旧值） | 待 CI 验证 |
 | `<DATA>\migration_errors.log`、`<DATA>\.db_migration_pending`、`<DATA>\flux_down.db.pre_migration_<时间>` | 旧便携布局迁移失败记录、重试标记与空库备份 | 旧版数据迁移时 | 确认迁移成功后可按需删除 | `engine/src/data_dir.rs`（`migrate_portable_data`、`backup_fresh_db`） | 待 CI 验证 |
 | `<DATA>\.acl-inherited` | 便携目录已恢复继承文件夹权限的标记 | 旧版收紧过 ACL 的便携目录首次启动 | 建议保留（删后可能被重新收紧） | `daemon/src/private_fs.rs`、`agent/src/state.rs` | 待 CI 验证 |
-| `%TEMP%\fluxdown_nmh.log` | 浏览器 Native Messaging 中继诊断日志（约 4KB 截断） | 扩展使用中继时 | 可删 | `native/nmh/src/main.rs::log_path` | 待 CI 验证 |
+| `%TEMP%\FluxDown-<进程名>-portable-startup.log` | 便携启动租约/更新门禁阻止启动时的简短失败原因 | 两次便携进程启动冲突或更新门禁拒绝时 | 可删 | `native/portable_process.rs::log_startup_failure` | 待 CI 验证 |
 | `%TEMP%\FluxDown\<目录散列>\...` | 当 `<AGENT>` 目录不可访问（例如旧账户权限）时的回退：启动失败记录、桌面日志、实例锁 | 仅主目录不可用时 | 可删 | `protocol/src/local_service.rs::local_fallback_dir`、`crates/app/src/launch.rs::instance_dir` | 待 CI 验证 |
 
 ### 数据库内的配置（不是独立文件）
@@ -93,21 +91,21 @@
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 值 `FluxDown` | 开机自启（只读 `StartupApproved\Run` 判断系统开关） | 用户在设置中开启开机自启 | `agent/src/platform/autostart.rs` |
 | `HKCU\Software\Classes\.torrent` 与 `FluxDown.TorrentFile`（图标、打开命令指向同级 `fluxdown-desktop.exe`） | `.torrent` 文件关联 | 用户开启文件关联 | `agent/src/platform/file_association.rs` |
 | `HKCU\Software\Classes\<协议名>`（`URL Protocol`、图标、命令） | 磁力/自定义链接协议注册 | 用户开启 URL 协议关联 | `agent/src/platform/protocol_registry.rs` |
-| `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.fluxdownlocal.nmh`、`HKCU\Software\Mozilla\NativeMessagingHosts\com.fluxdownlocal.nmh` | 让 Chrome/Edge/Firefox 找到 FluxDown Local 本机 NMH 中继 | agent 启动自愈或注册 | `agent/src/nmh.rs`（注册表路径常量） |
-| 浏览器“外部扩展”登记项（Chrome/Edge `External Extensions` 下的 JSON；Firefox 扩展注册项） | 联动安装浏览器扩展 | 用户在设置中触发安装扩展 | `protocol/src/browser_extension.rs`、`agent/src/platform/browser_extension.rs` |
+| `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.fluxdownlocal.nmh`、`HKCU\Software\Mozilla\NativeMessagingHosts\com.fluxdownlocal.nmh` | 上游浏览器 Native Messaging Host 注册 | 上游 agent 启动自愈或注册 | **本地版移除**：S3 起不启动 NMH、不写这些注册项；上游源码保留但不打包 |
+| 浏览器“外部扩展”登记项（Chrome/Edge `External Extensions` 下的 JSON；Firefox 扩展注册项） | 联动安装浏览器扩展 | 用户在设置中触发安装扩展 | **本地版移除**：S3 起隐藏扩展引导/安装入口，不调用登记；上游源码保留 |
 | `HKCU\Software\Classes\AppUserModelId\<…>`（`DisplayName`、`IconUri`） | Windows 原生通知显示名与图标 | 首次初始化 Windows 通知 | `agent/src/notification.rs` |
-| `HKCU\Environment\ComSpec` | 修复 `ComSpec`（Doctor 修复动作） | 用户主动执行诊断修复 | `agent/src/diagnostics/repair.rs`、`agent/src/nmh/comspec.rs` |
+| `HKCU\Environment\ComSpec` | 上游 NMH 浏览器启动用的 `ComSpec` 修复 | 用户主动执行诊断修复 | **本地版移除**：S3 起不显示/执行 NMH 修复；上游源码保留 |
 | 只读项：`HKCU\Environment\Path`、`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`、附件管理器策略键 | 查找可执行文件 / 读取系统代理 / 判断“来自网络的文件”标记 | 运行期只读 | `engine/src/components/windows_path.rs`（读 PATH；插件 PATH 合并属上游插件链，本地版移除）、`engine/src/proxy_config.rs`、`engine/src/mark_of_the_web.rs` |
 
-其他目录外位置：见上表 `%TEMP%\fluxdown_nmh.log`、`%TEMP%\FluxDown\<散列>\`；程序在用户修改“应用图标”时可能改写桌面/开始菜单中**指向自身**的快捷方式图标与自身 EXE 图标缓存（`agent/src/platform/app_icon/*`，只改指向自身的目标，便携场景可忽略）。
+其他目录外位置：见上表 `%TEMP%\FluxDown\<散列>\` 与便携启动失败日志；程序在用户修改“应用图标”时可能改写桌面/开始菜单中**指向自身**的快捷方式图标与自身 EXE 图标缓存（`agent/src/platform/app_icon/*`，只改指向自身的目标，便携场景可忽略）。
 
 ## 4. 凭据与敏感数据
 
 - **不含** Windows 凭据管理器 / DPAPI / keyring 存储（**未发现**；本地版沿用这一事实）。
 - 本地令牌：`<DATA>\daemon.token`（agent↔daemon）、`<AGENT>\agent.token`（本机 UI/RPC）。安装模式下会尝试仅授权当前用户、SYSTEM 与 Administrators；**便携模式不收紧 ACL**，继承文件夹权限，并写 `.acl-inherited` 标记（`daemon/src/private_fs.rs`、`agent/src/state.rs`）。便携场景请自行保护所在文件夹。
 - 数据库 `config` 表：`proxy_password`、`site_auth_credentials` 为明文；旧版 `local_server_token` 为本机 API 密钥（迁移到 agent 后见 `agent-state.json` 的 `gatewayUserToken`）。Windows 本地版首次桌面运行默认启用受认证管理 RPC（只绑回环），自动生成并原子保存 64 位十六进制 `gatewayUserToken`；可在「设置 → API 服务」查看/自定义/重新生成。`agent-state.json` 也可能含登录/同步信息（本地版应不再产生云凭据字段）。
-- 日志（`agent.log`、`desktop.log`、`fluxdown_*.log`、`fluxdown_nmh.log`）经过脱敏，但仍建议按敏感对待，分享前先检查。
-- 浏览器扩展自身的数据（规则、设置等）保存在浏览器扩展存储中，不在此目录。
+- 日志（`agent.log`、`desktop.log`、`fluxdown_*.log`）经过脱敏，但仍建议按敏感对待，分享前先检查。
+- 浏览器扩展自身的数据（规则、设置等）保存在浏览器扩展存储中，不在此目录；本版不随包分发、也不引导安装该扩展。
 
 ## 5. 备份、清理与只读处理
 

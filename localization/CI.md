@@ -9,7 +9,8 @@
 > **S1/S2 范围说明**：当前产品只保留 Windows x64 原生便携 ZIP 与 Debian 13 Docker
 > `linux/amd64` / `linux/arm64`（内嵌 Web）。本文下方关于扩展、移动端及其他平台的旧记录保留为历史；
 > S3/S4 尚未实施，相关打包/分发迁移尚未执行。S1 已从 `local-check.yml` 移除移动端编译与测试入口；
-> S2 已将 `gpui-check` 迁至 Windows x86_64 MSVC、移除 extension/NMH/独立 CLI 检查，并收窄 Local Maintenance。
+> S2 已将 `gpui-check` 迁至 Windows x86_64 MSVC、移除 extension/NMH/独立 CLI 检查，并收窄 Local Maintenance；
+> S3 已从 Windows 便携包移除扩展 Native Messaging Host，并在本地便携构建/界面路径禁用 NMH 与扩展安装引导。
 
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、
@@ -55,7 +56,7 @@
 | `rust-core` | ubuntu-latest | 45m | `cargo metadata --locked --no-deps`；保留的 engine/daemon/agent/api/protocol/engine_protocol/link/logfile 编译检查；engine feature 组合 |
 | `rust-tests` | ubuntu-latest | 90m | `cargo nextest run --locked --no-tests=pass --lib`（`taiki-e/install-action@nextest`，与上游 `rust-test` 同款；每个测试独立进程）：api、protocol、logfile、link、engine、daemon、agent；构建 `fluxdownd` 并精确运行迁移后的 `Agent legacy cloud notify stack regression`（S1） |
 | `contract-tests` | ubuntu-22.04 | 120m | 安装上游 `rust-test` 的 Linux 系统依赖；`cargo nextest run --locked --no-tests=pass -p fluxdown_engine`（全部测试目标，含本地 loopback 协议/下载夹具） |
-| `gpui-check` | windows-latest | 60m | 使用 `x86_64-pc-windows-msvc` 编译 `fluxdown_ui_app/agent/daemon` 与 `fluxdown_agent/desktop` feature；执行 assistant 移除回归及完整路径 `store::tests::local_settings_writes_do_not_route_through_cloud_sync` 的 `--lib --exact` 回归 |
+| `gpui-check` | windows-latest | 60m | 使用 `x86_64-pc-windows-msvc` 编译 `fluxdown_ui_app/agent/daemon` 与 `desktop`、`local-portable` feature；执行 assistant 移除回归及完整路径 `store::tests::local_settings_writes_do_not_route_through_cloud_sync` 的 `--lib --exact` 回归 |
 | `web` | ubuntu-latest | 25m | `web/`：`bun install --frozen-lockfile && bun run lint && bun run test && bun run build`；lockfile 未改动 |
 
 ### Local Build（`local-build.yml`，P03 已补齐平台脚本）
@@ -68,7 +69,7 @@
 | `preflight` | ubuntu-latest | 10m | `platform_build.py --preflight`：检查 P03 平台脚本、`make_source_bundle.py`、`verify_acceptance.py` 存在 |
 | `check` | 复用 `local-check.yml` | 同 Local Check | 强制复用全部 Local Check 检查（静态审计、Rust 编译/测试、GPUI Windows、Web） |
 | `source` | ubuntu-latest | 20m | `make_source_bundle.py`：`git archive HEAD` 生成 `FluxDown-<program_version>-source.zip`；检查子模块/LFS/生成输入；只含已跟踪文件；上传 `local-build-<mode>-source` |
-| `windows-portable` | windows-latest | 150m | `build_windows_portable.py`：release+`--locked` 构建 4 个 crate（`fluxdown_agent/desktop`）；只产 x64 便携 ZIP；解压副本验证；上传 `local-build-<mode>-windows-x64-portable` |
+| `windows-portable` | windows-latest | 150m | `build_windows_portable.py`：release+`--locked` 构建 3 个 crate（`fluxdown_ui_app`/`fluxdown_agent`/`fluxdown_daemon`，含 `desktop` 与 `local-portable` feature）；只产 x64 便携 ZIP；解压副本验证（含 agent/daemon 临时目录回环启动与无 NMH 负例）；上传 `local-build-<mode>-windows-x64-portable` |
 | `docker`（matrix） | amd64 → `ubuntu-24.04`；arm64 → `ubuntu-24.04-arm` | 180m | `build_docker.py --arch <amd64\|arm64>`：原生架构 `docker build`（`docker/server.Dockerfile`，本仓上下文）→ inspect → 容器内检查 `/app/fluxdown-agent`、`/app/fluxdownd`、`/data` → `docker save` → 每架构 `image.tar` + `compose.yaml` + `README.md` + 报告；上传 `local-build-<mode>-docker-<arch>` |
 | `extension` | ubuntu-latest | 30m | `build_extension.py`：`npm ci`，把 `fluxDown/package.json` 版本临时设为官方纯数字版本，`WXT_HIDE_BUILTIN_RULES=1` 构建 Chromium/Firefox，根目录布局 ZIP；后恢复 package.json；上传 `local-build-<mode>-extension` |
 | `acceptance` | ubuntu-latest | 15m | 下载全部产物到 `dist/{windows,docker/amd64,docker/arm64,extension,source}` 后运行 `verify_acceptance.py`；逐项校验文件名、内容、PE 架构/版本资源、SHA256SUMS、报告字段、compose（无 build/无 latest）、跨架构不可相同；上传 `local-build-<mode>-acceptance-report` |
@@ -122,7 +123,7 @@
 
 | 平台 | 脚本 | CLI | 输出/校验 |
 |---|---|---|---|
-| Windows | `scripts/local/platform/build_windows_portable.py` | `--mode --program-version --release-tag --out-dir [--arch x64]` | `FluxDown-<program_version>-windows-x64-portable.zip`：根目录含 `fluxdown-desktop.exe`、`fluxdown-agent.exe`、`fluxdownd.exe`、`fluxdown_nmh.exe`、`flux_down.exe`、`msvcp140*.dll`、`vcruntime140*.dll`、零字节 `portable`、`WINDOWS-FILES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`；禁止安装器/卸载器/`setup*`/MSI/MSIX/APPX 与 `portable_data`/DB/日志；另生成 `SHA256SUMS.txt`、`BUILD-REPORT.md`、`TEST-SUMMARY.txt`、`THIRD-PARTY-NOTICES.md` |
+| Windows | `scripts/local/platform/build_windows_portable.py` | `--mode --program-version --release-tag --out-dir [--arch x64]` | `FluxDown-<program_version>-windows-x64-portable.zip`：根目录含 `fluxdown-desktop.exe`、`fluxdown-agent.exe`、`fluxdownd.exe`、`flux_down.exe`、`msvcp140*.dll`、`vcruntime140*.dll`、零字节 `portable`、`WINDOWS-FILES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`；**不含扩展 Native Messaging Host**；禁止安装器/卸载器/`setup*`/MSI/MSIX/APPX 与 `portable_data`/DB/日志；另生成 `SHA256SUMS.txt`、`BUILD-REPORT.md`、`TEST-SUMMARY.txt`、`THIRD-PARTY-NOTICES.md` |
 | Docker | `scripts/local/platform/build_docker.py` | 同上 + `--arch {amd64,arm64} [--emulated]` | 每架构目录：`image.tar`、`compose.yaml`（`image: fluxdown-server:<program_version>`，无 `build:`、无 `latest`）、`README.md`、`image-info.json`（arch/os/image_id/loaded/saved/verified/pushed=false/emulated）、`BUILD-REPORT.md`、`TEST-SUMMARY.txt`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt` |
 | 扩展 | `scripts/local/platform/build_extension.py` | 同上 | `FluxDown-<program_version>-chrome.zip`、`FluxDown-<program_version>-firefox.zip`（根目录有 `manifest.json`，manifest 版本为纯数字官方值）+ 报告/校验和 |
 | 源码 | `scripts/local/platform/make_source_bundle.py` | 同上 | `FluxDown-<program_version>-source.zip`（`git archive HEAD`，只含已跟踪文件；校验子模块/LFS/生成输入；排除 `target/`、`node_modules/`、`portable_data/`、`.git/`、DB/状态文件）+ 报告/校验和 |

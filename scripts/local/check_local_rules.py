@@ -121,6 +121,19 @@ def main() -> int:
     local_check = read(".github/workflows/local-check.yml")
     if "version.py" not in local_check:
         fail("local-check.yml must run scripts/local/version.py")
+    build_windows = read("scripts/local/platform/build_windows_portable.py")
+    for token in ("fluxdown_ui_app", "fluxdown_agent", "fluxdown_daemon", "local-portable"):
+        if token not in build_windows:
+            fail(f"build_windows_portable.py missing retained Windows target token {token!r}")
+    if re.search(r'"-p"\s*,\s*"fluxdown_nmh"', build_windows):
+        fail("build_windows_portable.py must not build fluxdown_nmh")
+    verify_acceptance = read("scripts/local/verify_acceptance.py")
+    main_exes = re.search(r"MAIN_EXES\s*=\s*\[(.*?)\]", verify_acceptance, re.S)
+    if main_exes is None or "fluxdown_nmh.exe" in main_exes.group(1):
+        fail("verify_acceptance.py MAIN_EXES must exclude fluxdown_nmh.exe")
+    windows_files = read("localization/WINDOWS-FILES.md")
+    if "fluxdown_nmh.exe" in windows_files:
+        fail("WINDOWS-FILES.md must not list fluxdown_nmh.exe as packaged")
 
     for wf in sorted(ALLOWED_WORKFLOWS):
         text = read(f".github/workflows/{wf}")
@@ -128,7 +141,6 @@ def main() -> int:
             if forbidden in text:
                 fail(f"{wf} must not pass upstream cloud/analytics secrets ({forbidden})")
 
-    windows_files = read("localization/WINDOWS-FILES.md")
     for token in ["portable_data", "flux_down.db", "config", "agent.token", "daemon.token"]:
         if token not in windows_files:
             fail(f"WINDOWS-FILES.md is missing required entry {token!r}")

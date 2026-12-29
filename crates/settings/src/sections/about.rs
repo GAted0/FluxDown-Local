@@ -21,23 +21,17 @@ const DONATE: &str = "https://fluxdown.com/sponsor";
 const DB_IP: &str = "https://db-ip.com";
 const FLAG_ICONS: &str = "https://github.com/lipis/flag-icons";
 pub(crate) fn page(ctx: &SectionContext, cx: &mut App) -> SettingsPage {
+    let mut sections = vec![Some(version_section(ctx)), Some(logs_section(ctx, cx))];
+    #[cfg(not(feature = "local-portable"))]
+    sections.push(Some(browser_extension_section(ctx, cx)));
+    sections.extend([Some(links_section(ctx)), Some(open_source_section(ctx))]);
     SettingsPage::new(
         "about",
         ctx.t("settingsCatAbout"),
         ctx.t("settingsCatAboutDesc"),
         FluxIcon::Info,
     )
-    .sections(
-        [
-            Some(version_section(ctx)),
-            Some(logs_section(ctx, cx)),
-            Some(browser_extension_section(ctx, cx)),
-            Some(links_section(ctx)),
-            Some(open_source_section(ctx)),
-        ]
-        .into_iter()
-        .flatten(),
-    )
+    .sections(sections.into_iter().flatten())
 }
 
 fn version_section(ctx: &SectionContext) -> SettingsSection {

@@ -54,6 +54,9 @@ fluxdown_ui_plugin_ui = { version = "0.1.0", path = "../plugin_ui" }
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 
+[features]
+local-portable = ["fluxdown_ui_settings/local-portable"]
+
 [target.'cfg(windows)'.build-dependencies]
 winresource.workspace = true
 

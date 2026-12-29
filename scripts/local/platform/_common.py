@@ -32,9 +32,8 @@ CHECK_COMMANDS = [
     "cargo metadata --locked --no-deps --format-version 1",
     "cargo check --locked -p <core crates>",
     "cargo test --locked --lib -p fluxdown_api/protocol/logfile/link/engine/daemon/agent",
-    "cargo check --locked -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh --features fluxdown_agent/desktop --bins",
+    "cargo check --locked -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon --features fluxdown_agent/desktop,fluxdown_agent/local-portable,fluxdown_ui_app/local-portable --bins",
     "web: bun install --frozen-lockfile && bun run lint && bun run test && bun run build",
-    "extension: npm ci && bun test && npm run typecheck && npm run build && npm run build:firefox",
 ]
 
 
@@ -230,8 +229,8 @@ def write_test_summary(path: Path, mode: str, extra_lines: list[str] | None = No
     lines.extend(f"  - `{command}`" for command in CHECK_COMMANDS)
     lines.extend(
         [
-            "- Runtime validation policy: 原版/本地桌面、agent、daemon 均未在 CI 中启动（原版可能主动联网，且 CI 无桌面会话）。",
-            "  仅对解压副本做文件清单、PE 架构/版本资源、零字节 `portable` 标记与 `fluxdown_nmh --version`（不联网）检查。",
+            "- Runtime validation policy: 原版 GUI 未在 CI 中启动；本地版仅使用临时数据目录、无真实凭据、受控回环启动 `fluxdown-agent --server` 并超时回收。",
+            "  同时检查解压副本文件清单、PE 架构/版本资源与零字节 `portable` 标记；扩展 Native Messaging Host 不打包且注入负例必须失败。",
             "- 跳过项：GUI 首次启动/交互、真实下载与网络协议、Docker 容器首次设置流程、扩展在真实浏览器中的安装与签名验证。",
         ]
     )

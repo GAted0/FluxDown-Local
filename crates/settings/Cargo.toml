@@ -21,3 +21,7 @@ base64 = "0.22"
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+
+[features]
+# 本地便携版隐藏浏览器扩展引导/安装界面；共享设置源码保留。
+local-portable = []

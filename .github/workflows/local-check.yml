@@ -232,7 +232,8 @@ jobs:
           export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
           cargo check --locked --target x86_64-pc-windows-msvc \
             -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon \
-            --features fluxdown_agent/desktop --bins
+            --features fluxdown_agent/desktop,fluxdown_agent/local-portable,fluxdown_ui_app/local-portable \
+            --bins
       - name: GPUI assistant removal regressions
         shell: bash
         run: |
