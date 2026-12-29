@@ -251,7 +251,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          one="$(cargo test --locked -p fluxdown_ui_settings local_settings_writes_do_not_route_through_cloud_sync -- --exact)"
+          one="$(cargo test --locked -p fluxdown_ui_settings store::tests::local_settings_writes_do_not_route_through_cloud_sync -- --exact)"
           printf '%s\n' "$one" | grep -F "running 1 test"
 
   web:
