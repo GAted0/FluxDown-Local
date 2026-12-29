@@ -1960,8 +1960,7 @@ mod tests {
         let prove = read_daemon_request(&mut socket).await;
         assert_eq!(prove.method, SYSTEM_AUTH_PROVE);
         let proved: AuthProveParams =
-            serde_json::from_value(prove.params.expect("prove params"))
-                .expect("auth prove params");
+            serde_json::from_value(prove.params.expect("prove params")).expect("auth prove params");
         assert!(
             verify_client_proof(
                 token,
@@ -2155,16 +2154,14 @@ mod tests {
             &std::fs::read(agent_dir.join("agent-state.json")).expect("read agent state"),
         )
         .expect("decode agent state");
-        raw.as_object_mut()
-            .expect("agent state object")
-            .insert(
-                "cloudNotify".to_owned(),
-                serde_json::json!({
-                    "reporting": true,
-                    "includeUrl": true,
-                    "includeSaveDir": true
-                }),
-            );
+        raw.as_object_mut().expect("agent state object").insert(
+            "cloudNotify".to_owned(),
+            serde_json::json!({
+                "reporting": true,
+                "includeUrl": true,
+                "includeSaveDir": true
+            }),
+        );
         std::fs::write(
             agent_dir.join("agent-state.json"),
             serde_json::to_vec_pretty(&raw).expect("encode legacy agent state"),
@@ -2172,19 +2169,14 @@ mod tests {
         .expect("write legacy agent state");
 
         let daemon_token = "run-agent-b4-daemon-token".to_owned();
-        std::fs::write(
-            daemon_dir.join("daemon.token"),
-            format!("{daemon_token}\n"),
-        )
-        .expect("write mock daemon token");
+        std::fs::write(daemon_dir.join("daemon.token"), format!("{daemon_token}\n"))
+            .expect("write mock daemon token");
         let daemon_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind mock daemon");
         let daemon_url = format!(
             "ws://{}/rpc",
-            daemon_listener
-                .local_addr()
-                .expect("mock daemon address")
+            daemon_listener.local_addr().expect("mock daemon address")
         );
         let (action_tx, mut action_rx) = tokio::sync::mpsc::channel::<MockDaemonAction>(8);
         let (connected_tx, mut connected_rx) = tokio::sync::mpsc::channel::<u32>(4);
@@ -2254,13 +2246,10 @@ mod tests {
             paths,
         ));
 
-        let first = tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            connected_rx.recv(),
-        )
-        .await
-        .expect("mock daemon first connection timed out")
-        .expect("mock daemon connected");
+        let first = tokio::time::timeout(std::time::Duration::from_secs(10), connected_rx.recv())
+            .await
+            .expect("mock daemon first connection timed out")
+            .expect("mock daemon connected");
         assert_eq!(first, 1);
         tokio::time::timeout(std::time::Duration::from_secs(10), async {
             loop {
@@ -2275,8 +2264,7 @@ mod tests {
         .await
         .expect("gateway endpoint was not published");
         let endpoint: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(agent_dir.join("gateway-endpoint.json"))
-                .expect("read gateway endpoint"),
+            &std::fs::read(agent_dir.join("gateway-endpoint.json")).expect("read gateway endpoint"),
         )
         .expect("decode gateway endpoint");
         let rpc_url = endpoint["rpcUrl"].as_str().expect("gateway rpcUrl");
@@ -2316,15 +2304,15 @@ mod tests {
             .send(MockDaemonAction::Close)
             .await
             .expect("close first daemon connection");
-        let second = tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            connected_rx.recv(),
-        )
-        .await
-        .expect("mock daemon reconnect timed out")
-        .expect("mock daemon reconnected");
+        let second = tokio::time::timeout(std::time::Duration::from_secs(10), connected_rx.recv())
+            .await
+            .expect("mock daemon reconnect timed out")
+            .expect("mock daemon reconnected");
         assert_eq!(second, 2);
-        assert!(!run.is_finished(), "run_agent must survive daemon reconnect");
+        assert!(
+            !run.is_finished(),
+            "run_agent must survive daemon reconnect"
+        );
         assert_eq!(hits.load(Ordering::SeqCst), 0);
 
         drop(action_tx);
