@@ -10,7 +10,7 @@
 - **只支持并分发三个产品目标**：Windows 10/11 x64 原生免安装 ZIP；Debian 13 Docker `linux/amd64` 与 `linux/arm64`。两个 Docker 架构都必须内嵌由本仓 `web/` 构建的 Web（保留 `FLUXDOWN_EMBED_WEBROOT`）。
 - **其他平台、移动端与独立产品停止构建、专项测试和分发**：包括 Android / iOS 应用及其 `native/mobile` 共享入口、Chromium / Firefox 扩展、macOS / 其他 Linux 桌面与 CLI 的专项产物等。它们的现有源码、历史与上游 Cargo 成员声明保留，便于上游合并；不再作为本版产品或必测平台，不恢复旧接口，也不要求维护旧客户端。
 - **共享模块按保留目标的真实依赖处理**：保留 Windows / Docker 实际使用的 Rust、Web、GPUI 与 agent/daemon/engine 验证；不能因停用移动端而跳过共享检查。
-- 旧 P03 / 扩展 / 移动端记录继续作为历史保留；**S1 已完成，S2 已实施待 CI 验证，S3、S4 尚未实施**。
+- 旧 P03 / 扩展 / 移动端记录继续作为历史保留；**S1、S2 已完成并通过 CI 验证，S3、S4 尚未实施**。
 
 记录约定（全文与所有报告统一）：
 
