@@ -4,8 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use fluxdown_protocol::{
     AgentEvent, AgentSnapshot, ApplicationErrorCode, ComponentKind, ComponentStatusDto,
-    DaemonConfigSnapshot, DaemonEvent, PluginDto, RpcErrorData, ServiceEvent,
-    WsServerMsg, method,
+    DaemonConfigSnapshot, DaemonEvent, PluginDto, RpcErrorData, ServiceEvent, WsServerMsg, method,
 };
 
 use crate::{ExtensionsPort, PortFuture};

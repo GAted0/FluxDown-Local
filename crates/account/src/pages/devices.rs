@@ -100,7 +100,7 @@ fn render_cloud(
         connection
             .last_error_reason
             .and_then(|reason| {
-                crate::errors::reason_key(reason, crate::errors::ErrorContext::General)
+                crate::errors::reason_key(reason)
             })
             .unwrap_or("accountErrorNetwork")
     });

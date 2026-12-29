@@ -15,8 +15,8 @@ use fluxdown_protocol::{
     ConnPolicySummaryDto, DaemonConfigPatch, DaemonConfigSnapshot, DaemonEvent,
     DiagnosticsReportDto, ErrorReason, GatewayPatchParams, GatewayStatusDto,
     PlatformIntegrationDto, PluginDto, QueueDto, RpcErrorData, ServiceEvent, SettingOwner,
-    ShellStatusDto, SiteAuthEntryDto, SystemProxyDto, WebhookDeliveryDto, method,
-    setting_spec, value_to_daemon_config,
+    ShellStatusDto, SiteAuthEntryDto, SystemProxyDto, WebhookDeliveryDto, method, setting_spec,
+    value_to_daemon_config,
 };
 use fluxdown_ui_components::BusyHold;
 use gpui::{Context, SharedString};
@@ -1523,7 +1523,11 @@ mod tests {
         assert_eq!(calls[0].0, method::DAEMON_CONFIG_PATCH);
         assert_eq!(calls[1].0, method::AGENT_PREFERENCES_PATCH);
         assert_eq!(calls[1].1["sync"], json!(false));
-        assert!(calls.iter().all(|(method, _)| !method.starts_with("agent.sync.")));
+        assert!(
+            calls
+                .iter()
+                .all(|(method, _)| !method.starts_with("agent.sync."))
+        );
     }
 
     #[test]
@@ -1667,9 +1671,7 @@ mod tests {
         let mut store = store_with_server_value("3");
         store.capture_baselines(PREF, Some(WIRE));
         store.daemon.values.insert(WIRE.to_owned(), "8".to_owned());
-        store
-            .pending_prefs
-            .insert(PREF.to_owned(), json!(8));
+        store.pending_prefs.insert(PREF.to_owned(), json!(8));
 
         // 服务端快照（仍是旧值）整体替换 daemon 后重放本地编辑。
         store.daemon.values.insert(WIRE.to_owned(), "3".to_owned());
@@ -1682,9 +1684,7 @@ mod tests {
         let mut store = store_with_server_value("3");
         store.capture_baselines(PREF, Some(WIRE));
         store.daemon.values.insert(WIRE.to_owned(), "8".to_owned());
-        store
-            .inflight_prefs
-            .insert(PREF.to_owned(), json!(8));
+        store.inflight_prefs.insert(PREF.to_owned(), json!(8));
 
         store.rollback_inflight();
         assert_eq!(wire(&store), Some("3"));
@@ -1696,12 +1696,8 @@ mod tests {
         let mut store = store_with_server_value("3");
         store.capture_baselines(PREF, Some(WIRE));
         store.daemon.values.insert(WIRE.to_owned(), "9".to_owned());
-        store
-            .inflight_prefs
-            .insert(PREF.to_owned(), json!(8));
-        store
-            .pending_prefs
-            .insert(PREF.to_owned(), json!(9));
+        store.inflight_prefs.insert(PREF.to_owned(), json!(8));
+        store.pending_prefs.insert(PREF.to_owned(), json!(9));
 
         store.rollback_inflight();
         assert_eq!(wire(&store), Some("9"));

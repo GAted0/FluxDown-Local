@@ -415,15 +415,9 @@ fn endpoints_item(ctx: &SectionContext) -> SettingsRow {
                             .flex_1()
                             .min_w_0()
                             .gap(tokens.spacing.xxs)
-                            .child(
-                                h_flex()
-                                    .items_center()
-                                    .gap(tokens.spacing.sm)
-                                    .child(
-                                        body_text(cx)
-                                            .child(SharedString::from(endpoint.name.clone())),
-                                    )
-                            )
+                            .child(h_flex().items_center().gap(tokens.spacing.sm).child(
+                                body_text(cx).child(SharedString::from(endpoint.name.clone())),
+                            ))
                             .child(meta_text(cx).truncate().child(SharedString::from(format!(
                                 "{} · {}",
                                 endpoint.url, events

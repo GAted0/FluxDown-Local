@@ -199,7 +199,7 @@
 - 新增/调整验证：`crates/settings/src/store.rs::local_settings_writes_do_not_route_through_cloud_sync` 断言本地 daemon/偏好写回分别调用 `daemon.config.patch` 与 `agent.preferences.patch({sync:false})` 且无 `agent.sync.*` 请求；`.github/workflows/local-check.yml` 的 `GPUI local settings sync removal regression` 精确运行该测试；`scripts/local/contracts/test_evidence.json` 登记该测试；`scripts/local/contracts/verify_contracts.py` 新增 `check_gpui_sync_removed`，要求 12 个已删同步 UI 文件不存在、GPUI/App 源码不再含旧同步入口标记，并保留服务器/其他客户端方法表约束。
 - 保留：本地设置编辑、导入导出、主题/代理/图标、下载列表、任务创建、用户自建服务；`crates/settings` 的本地配置校验/覆盖回滚/写回泵与 `sync_theme_library` 等与云同步无关逻辑未删。
 - 未覆盖/仍留 C4：移动端尚未清理，真实调用为 `native/mobile/src/sections.rs` 的 `AGENT_SYNC`/`Section::AgentSync`；Android `HostMethod.kt`/`HostSections.kt`/`Sync.kt`、`AccountApi.kt` 的 `syncScope/syncPending/syncAcceptPending/syncDismissPending/syncOverwriteCloud/syncRestoreFromCloud/syncHistory/syncRevert`，以及 `AccountPage.kt`、`SyncScopeModel.kt`、`SyncScopeSection.kt`、`SyncScopeSheets.kt`、`SyncRowMarks.kt`、`SyncCollectionMarks.kt`；iOS `Methods.swift`/`HostSections.swift`/`Sync.swift`/`SyncScope.swift`/`SyncMarks.swift`、`AgentAPI.swift` 同组同步方法，以及 `AccountCloudFeatures.swift`、`SyncScopeModel.swift`、`SyncScopeViews.swift`、`SyncMarks.swift`、`AccountPage.swift`、`ExtensionsPage.swift`、`WebhookPage.swift`、`RssScreen.swift`、`ConfigEditor.swift`、`SettingsComponents.swift`、`AppContainer.swift`。临时仍有协议 DTO/方法表/快照字段留给 C5/C6，未删公共类型以免其他 crate 失败。
-- 当前 GPUI 改动待同 SHA GitHub Actions 验证；本机未运行编译、测试、格式化。G12/G13/G14 未关闭。
+- CI 修复：`ddc9d6476` 的 `cargo fmt --all --check` 暴露 7 个 Rust 文件的排版差异，`crates/account` 编译暴露 `pages/devices.rs::reason_key` 仍传已移除的 `ErrorContext` 参数、`rail.rs` 残留未使用 `Disableable`；均已按 CI 输出修正，当前修复提交待同 SHA GitHub Actions 验证。本机未运行编译、测试、格式化。G12/G13/G14 未关闭。
 
 ## 缺口
 

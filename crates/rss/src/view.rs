@@ -14,8 +14,8 @@ use fluxdown_protocol::{
     ServiceEvent, WsServerMsg, method,
 };
 use fluxdown_ui_components::{
-    BusyExt as _, BusyHold, CheckState, ControlExt as _, FluxIcon, SidebarPanel,
-    SidebarState, button, caption_number, check_mark, nav_icon_color, tabular_numbers, toast,
+    BusyExt as _, BusyHold, CheckState, ControlExt as _, FluxIcon, SidebarPanel, SidebarState,
+    button, caption_number, check_mark, nav_icon_color, tabular_numbers, toast,
     toolbar_action_button, tooltip_view,
 };
 use fluxdown_ui_i18n::Translator;
@@ -1107,7 +1107,7 @@ impl RssView {
                                 .tooltip(move |window, cx| tooltip_view(unread.clone(), window, cx))
                                 .child(caption_number(count.to_string(), cx)),
                         )
-                    })
+                    }),
             )
             .when(draggable, |row| {
                 let sources = &self.controller.sources;
@@ -1682,28 +1682,25 @@ impl RssView {
                                 .child(self.t("rssSidebarEmptyHint", cx)),
                         )
                     })
-                    .when(
-                        has_any_sources && visible_indices.is_empty(),
-                        |list| {
-                            list.child(
-                                v_flex()
-                                    .items_start()
-                                    .gap(spacing.xs)
-                                    .px(spacing.sm)
-                                    .py(spacing.lg)
-                                    .child(meta_text(cx).child(self.t("rssSourceNoMatch", cx)))
-                                    .child(
-                                        Button::new("rss-source-clear-filter")
-                                            .outline()
-                                            .small()
-                                            .label(self.t("rssSourceClearFilter", cx))
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.clear_source_filter(window, cx);
-                                            })),
-                                    ),
-                            )
-                        },
-                    )
+                    .when(has_any_sources && visible_indices.is_empty(), |list| {
+                        list.child(
+                            v_flex()
+                                .items_start()
+                                .gap(spacing.xs)
+                                .px(spacing.sm)
+                                .py(spacing.lg)
+                                .child(meta_text(cx).child(self.t("rssSourceNoMatch", cx)))
+                                .child(
+                                    Button::new("rss-source-clear-filter")
+                                        .outline()
+                                        .small()
+                                        .label(self.t("rssSourceClearFilter", cx))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.clear_source_filter(window, cx);
+                                        })),
+                                ),
+                        )
+                    })
                     .children(visible_indices.into_iter().map(|index| {
                         self.render_source(
                             index,

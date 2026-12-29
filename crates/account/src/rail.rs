@@ -24,9 +24,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled, StyledImage as _, WeakEntity, Window, div, img,
     prelude::FluentBuilder as _, white,
 };
-use gpui_component::{
-    Disableable as _, Icon, WindowExt as _, h_flex, popover::Popover, v_flex,
-};
+use gpui_component::{Icon, WindowExt as _, h_flex, popover::Popover, v_flex};
 
 use crate::assets::CROWN_ICON_PATH;
 use crate::errors::{ErrorContext, error_text};

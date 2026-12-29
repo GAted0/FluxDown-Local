@@ -28,15 +28,9 @@ pub(crate) fn render(
         .flex_col()
         .gap(tokens.spacing.sm)
         .child(ui::group_heading(heading, Some(desc), cx))
-        .child(
-            card(cx)
-                .w_full()
-                .flex()
-                .flex_col()
-                .child(multi_device_row(
-                    translator, tokens, logged_in, devices, max_online, cx,
-                )),
-        )
+        .child(card(cx).w_full().flex().flex_col().child(multi_device_row(
+            translator, tokens, logged_in, devices, max_online, cx,
+        )))
 }
 
 /// 行首图标块：`density.control` 见方的中性底 + `icon.lg` 图标。
