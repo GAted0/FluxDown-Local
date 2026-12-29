@@ -115,6 +115,22 @@ def job_run_texts(job: dict) -> list[str]:
     return texts
 
 
+def logical_run_lines(run_text: str) -> list[str]:
+    """Join shell backslash continuations before checking cargo commands."""
+    lines: list[str] = []
+    buffer = ""
+    for line in run_text.splitlines():
+        stripped = line.rstrip()
+        if stripped.endswith("\\"):
+            buffer += stripped[:-1].rstrip() + " "
+        else:
+            lines.append(buffer + stripped)
+            buffer = ""
+    if buffer:
+        lines.append(buffer.rstrip())
+    return lines
+
+
 def disabled_platform_issues(doc: dict, *, check_setup_node: bool = False) -> list[str]:
     issues: list[str] = []
     jobs = doc.get("jobs") or {}
@@ -137,13 +153,14 @@ def disabled_platform_issues(doc: dict, *, check_setup_node: bool = False) -> li
             for token in DISABLED_PLATFORM_RUN_TOKENS:
                 if token in lowered:
                     issues.append(f"{job_id}: disabled platform command token {token!r}")
-            for match in re.finditer(
-                r"\bcargo\s+(?:check|nextest|build|test)\b([^\n]*)", run_text
-            ):
-                if " -p " not in f" {match.group(1)} ":
-                    issues.append(
-                        f"{job_id}: cargo command lacks an explicit -p target: {match.group(0).strip()}"
-                    )
+            for logical in logical_run_lines(run_text):
+                for match in re.finditer(
+                    r"\bcargo\s+(?:check|nextest|build|test)\b([^\n]*)", logical
+                ):
+                    if " -p " not in f" {match.group(1)} ":
+                        issues.append(
+                            f"{job_id}: cargo command lacks an explicit -p target: {match.group(0).strip()}"
+                        )
     return issues
 
 
@@ -251,6 +268,32 @@ def self_test() -> None:
         }
     }
     assert not disabled_platform_issues(valid_web, check_setup_node=True)
+    valid_cargo = {
+        "jobs": {
+            "rust-core": {
+                "steps": [
+                    {
+                        "shell": "bash",
+                        "run": "cargo check --locked \\\n  -p fluxdown_engine",
+                    }
+                ]
+            }
+        }
+    }
+    assert not disabled_platform_issues(valid_cargo)
+    invalid_cargo = {
+        "jobs": {
+            "rust-core": {
+                "steps": [
+                    {
+                        "shell": "bash",
+                        "run": "cargo check --locked --target x86_64-pc-windows-msvc",
+                    }
+                ]
+            }
+        }
+    }
+    assert disabled_platform_issues(invalid_cargo)
     invalid_extension = {
         "jobs": {
             "extension": {

@@ -24,7 +24,7 @@
 - **静态检查与合同**：`check_locks.py`/`check_build_scripts.py`/`check_local_rules.py` 移除 `fluxDown` 锁/package、`native/nmh/build.rs`、`build_extension.py` 等本版外专项检查；`check_workflows.py` 增加禁用平台/旧 job 与显式 `-p` 目标校验，并加入合法 Web 与非法 extension 对照自检；`test_evidence.json` 移除 `native-messaging` 目标，保留 `verify_contracts.py` 的共享合同检查与 `check_gpui_sync_removed`。
 - **验证状态**：本机未运行构建、测试或格式化；S2 修改的 Actions 结果**待 CI 验证**。S3、S4 尚未实施。
 - **未覆盖（须单列）**：Windows 托管 runner 无交互桌面会话，不能验证真实托盘图标、声音播放/设备切换或人工窗口交互；本卡只验证 Windows 编译、测试与非交互启动断言，不宣称 GUI 交互已验证。
-- **CI 修复**：Windows `gpui-check` 首次运行因 `openssl-src` 调用 Git Bash 自带 `perl` 缺少 `Locale::Maketext::Simple` 失败；`GITHUB_PATH` 方案未改变 Git Bash 的 `perl` 解析，现改为在每个 Windows cargo 步骤内显式前置 `/c/Strawberry/perl/bin:/c/Strawberry/c/bin` 到 `PATH`，并在准备步骤验证 `Locale::Maketext::Simple` 可加载；`check_workflows.py` 同步检查该 PATH 准备；修复提交待同 SHA CI 验证。
+- **CI 修复**：Windows `gpui-check` 首次运行因 `openssl-src` 调用 Git Bash 自带 `perl` 缺少 `Locale::Maketext::Simple` 失败；`GITHUB_PATH` 方案未改变 Git Bash 的 `perl` 解析，现改为在每个 Windows cargo 步骤内显式前置 `/c/Strawberry/perl/bin:/c/Strawberry/c/bin` 到 `PATH`，并在准备步骤验证 `Locale::Maketext::Simple` 可加载；随后 `check_workflows.py` 又把多行 `cargo check ... \` 误判为缺少 `-p`，现先合并 shell 反斜杠续行再校验，并补正反自检；修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 
