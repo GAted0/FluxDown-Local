@@ -97,7 +97,8 @@
 - Runner：`ubuntu-latest`、`ubuntu-22.04`（`contract-tests`）、`ubuntu-24.04`（Docker amd64）、
   `ubuntu-24.04-arm`（Docker arm64，原生 aarch64）、`windows-latest`（GPUI Windows 检查与 Windows 便携 ZIP）。全部 GitHub 托管；
   Windows job 的 `run` 一律 `shell: bash`，文件/压缩由 Python 脚本处理；Windows 构建脚本在子进程 PATH
-  前追加 Strawberry Perl 目录（`C:\Strawberry\perl\bin`、`C:\Strawberry\c\bin`），以满足 openssl-src 构建。
+  前追加 Strawberry Perl 目录（`C:\Strawberry\perl\bin`、`C:\Strawberry\c\bin`），`gpui-check` 也通过
+  `GITHUB_PATH` 做同样处理，以满足 openssl-src 构建。
 - 工具链：Python 3.12（`actions/setup-python@v5`）、Rust stable + rustfmt（`dtolnay/rust-toolchain@stable`）、
   Bun（`oven-sh/setup-bun@v2` 默认最新版）、PyYAML 6.0.2（pip 固定版本）；Node 22/`setup-node` 仅作为
   S4 前旧 `local-build` 扩展 job 的历史过渡依赖，不再用于 Local Check/Local Maintenance。

@@ -218,6 +218,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: local-check-gpui-windows
+      - name: Prepare Strawberry Perl for openssl-src
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d "/c/Strawberry/perl/bin" ]; then
+            printf '%s\n' 'C:\Strawberry\perl\bin' >> "$GITHUB_PATH"
+            printf '%s\n' 'C:\Strawberry\c\bin' >> "$GITHUB_PATH"
+          fi
       - name: Windows desktop compile combination
         shell: bash
         run: >-
