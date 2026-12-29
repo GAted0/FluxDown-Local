@@ -24,6 +24,7 @@
 | 11 | 部分完成（自动 NMH 注册已改为仅在显式偏好 `nmh.auto_register=true` 时执行，待 CI 验证） | `native/agent/src/runtime.rs` 的 NMH 启动线程不再无条件调用 `registry::auto_register`；仅当 agent 偏好 `nmh.auto_register` 为 `true` 时才自动登记/自愈，缺省不写注册表/清单（用户可在 Doctor 手动登记）。**阻塞**：`fluxDown/wxt.config.ts` 仍用官方 Chrome `key`（ID `meleenglfggcmcajknpeeeiobnpfmahc`）与官方 Edge/Firefox ID，`native/agent/src/nmh.rs` 允许列表、`native/protocol/src/browser_extension.rs`、`native/agent/src/platform/browser_extension.rs`、Web/GUI 关于页链接仍引用旧官方 ID；独立 Chromium 公钥/扩展 ID 与 Firefox ID 资料需在受控 Actions 生成并人工审查，未完成身份/允许列表与撤销迁移，未补首次启动/移动/撤销/错误 ID 测试 |
 | 06-1 第②组 A | 完成（待 CI 验证） | 本地通知分发从旧云通知事件路由拆出到新模块 `native/agent/src/local_notify.rs`：`TaskNotice` 只送托盘 `record_tray_result`（Windows+desktop 条件）、`sound::offer`、`failure_notice::offer` 并返回给调用方（可再交云推送），其余事件走 `apply_daemon_event`；`runtime::spawn_daemon_projection` 改为先本地分发再 `notices.try_send`（临时云适配在本地分发之外）。新增 `local_notify` 单元测试（本地分发、UI 不泄露、无云/无声音消费者、普通事件转发）。后续 B 已删除旧云通知服务与通道；本行仅保留本地通知拆分记录。 |
 | 06-1 第②组 B | 完成（本地云端推送已移除，待 CI 验证） | 已删除 agent 云通知模块与 gateway 分发、协议云通知 DTO/方法/事件/快照字段、桌面 GPUI 云端推送页面与 RPC、Web Cloud* 页面与共享 TS 协议、移动端云通知分区与 e2e、未使用 i18n 文案与来源锁条目；保留 `TaskNoticeDto`/`TaskNoticeTaskDto` 本地通知通道与用户自建 Webhook。`659cab551` 的七项 Local Check 已成功；i18n 清理待后续 CI 验证。 |
+| 06-1 第②组 B4 | 已实施，待 CI 验证 | 补旧 `agent.cloudNotify.*` 鉴权负向与零副作用测试、固定出口通知端点零请求与旧配置夹具 e2e、桌面投影空闲/成功/失败/重连/退出及 UI 隐私测试、合同反例与 PROGRESS 记录；G12/G13/G14 仍未关闭。 |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
 
@@ -131,6 +132,16 @@
 - 全新配置启动：移除 analytics/CDN/BT 云 worker 与 update 自动/静默启动后，无激活任务、无订阅时不主动触发这些后台外联；P06 静态合同断言禁止的源码标记不存在。
 - 保留：用户下载所需 DNS/代理/TLS/HTTP 重定向、本地多 CDN 解析与调度、本地 BT 防吸血、RSS/Webhook、用户自选 tracker/server.met/filter 订阅、本地回环及按需 LAN。
 - 缺口 G11：本机禁止运行，内网/外网实际连接尝试观察依赖 CI；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链更新器仍待后续阶段；`native/agent/src/update` 的手动检查路径与官方站点常量仍在（后台自动/静默启动已移除），`outbound_baseline` 仍保留该锚点。
+
+## 06-1 第②组 B4 验证记录
+
+- 已经执行：`eb281afd9` 的 Local Check 七项全部成功（Static、Rust compile、Rust tests、P04 contract、GPUI、Web SPA、Browser extension）；`42e43e314` 的 Rust tests 已实际运行 mobile library 与 `--test mobile` 集成目标，当前 B4 提交仍待 GitHub Actions 验证。
+- 本轮新增覆盖：
+  - `native/agent/src/gateway.rs::removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged`：有效访问密钥经 `/rpc` 验证旧读/写/发送方法明确返回 `Unsupported`，错误凭据 401，本地授权 RPC 与 LAN 设备凭据仍可用，拒绝前后快照字段、队列、任务和出站计数不变。
+  - `native/mobile/tests/mobile/cloud_notify_e2e.rs::legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc`：旧 `agent-state.json` 原始 `cloudNotify` 夹具（无账号）加载、本地回环下载成功、旧 RPC 拒绝、通知端点零请求、观察器正控命中后清零；账号旧配置阶段验证其他云链应用流量经过固定出口观察器，同时通知端点仍为零请求，并覆盖会话重连与退出。
+  - `native/agent/src/runtime.rs::daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy`：桌面投影空闲、成功/失败本地通知、连接快照/陈旧重连、取消退出，确认任务隐私不进入 UI 事件流且失败原因脱敏。
+  - `scripts/local/contracts/rpc_surface_contract.json` 增加 `agent.cloudNotify.` 禁止前缀；`outbound_baseline.json` 增加协议云通知模块删除锚点与 cloud API 通知端点禁止 token；`verify_contracts.py --self-test` 增加协议与四种客户端方法表重新接入旧云通知方法时的反例。
+- 未覆盖/仍待后续：未在本机启动完整桌面 `run_agent` 进程级链路（仅覆盖投影与既有 daemon_client/runtime 测试）；真实 Windows/macOS 托盘与声音播放未在 Linux CI 执行；云账号、云同步、远控、离线下载、设备元数据等其他云链仍存在，观察器只证明通知端点零请求，不宣称全部外联为零；G12/G13/G14 均未关闭。
 
 ## 缺口
 

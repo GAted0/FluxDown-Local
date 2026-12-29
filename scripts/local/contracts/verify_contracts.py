@@ -210,11 +210,13 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
     methods = re.findall(pattern, source, re.M)
     if len(methods) < 20:
         return [f"{kind}: production method table missing or incomplete ({len(methods)})"]
-    return [
-        f"{kind}: removed assistant method returned: {name}"
-        for name in methods
-        if name.startswith("agent.assistant.")
-    ]
+    issues: list[str] = []
+    for name in methods:
+        if name.startswith("agent.assistant."):
+            issues.append(f"{kind}: removed assistant method returned: {name}")
+        if name.startswith("agent.cloudNotify."):
+            issues.append(f"{kind}: removed cloud notify method returned: {name}")
+    return issues
 
 
 def check_client_method_tables() -> int:
@@ -343,6 +345,13 @@ def self_test() -> None:
     restored = [*baseline, "agent.assistant.ask"]
     restored_issues = protocol_method_issues(restored, policy)
     assert any("forbidden protocol method prefix returned" in issue for issue in restored_issues)
+    restored_cloud = [*baseline, "agent.cloudNotify.get"]
+    restored_cloud_issues = protocol_method_issues(restored_cloud, policy)
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.cloudNotify.get" in issue
+        for issue in restored_cloud_issues
+    )
     missing = [name for name in baseline if name != "daemon.task.list"]
     missing_issues = protocol_method_issues(missing, policy)
     assert any("preserved protocol method missing" in issue for issue in missing_issues)
@@ -364,6 +373,19 @@ def self_test() -> None:
         assert any(
             "removed assistant method returned" in issue
             for issue in client_method_table_issues(kind, restored_source)
+        )
+        cloud_source = source + (
+            '\npub const CLOUD_NOTIFY_PROBE: &str = "agent.cloudNotify.get";\n'
+            if kind == "rust"
+            else 'const val cloudNotifyProbe = "agent.cloudNotify.get"\n'
+            if kind == "kotlin"
+            else 'public static let cloudNotifyProbe = "agent.cloudNotify.get"\n'
+            if kind == "swift"
+            else "\n  CLOUD_NOTIFY_PROBE: 'agent.cloudNotify.get',\n"
+        )
+        assert any(
+            "removed cloud notify method returned" in issue
+            for issue in client_method_table_issues(kind, cloud_source)
         )
         assert client_method_table_issues(kind, "")
     try:

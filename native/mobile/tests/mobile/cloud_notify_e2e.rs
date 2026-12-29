@@ -160,6 +160,8 @@ async fn serve_file(mut stream: TcpStream) -> std::io::Result<()> {
 struct ObservedNotifications {
     hits: AtomicUsize,
     requests: Mutex<Vec<String>>,
+    all_hits: AtomicUsize,
+    all_requests: Mutex<Vec<String>>,
 }
 
 struct NotificationObserver {
@@ -200,11 +202,23 @@ impl NotificationObserver {
         self.observed.hits.load(Ordering::SeqCst)
     }
 
+    fn all_hits(&self) -> usize {
+        self.observed.all_hits.load(Ordering::SeqCst)
+    }
+
     fn requests(&self) -> Vec<String> {
         self.observed
             .requests
             .lock()
             .expect("observer requests")
+            .clone()
+    }
+
+    fn all_requests(&self) -> Vec<String> {
+        self.observed
+            .all_requests
+            .lock()
+            .expect("observer all requests")
             .clone()
     }
 
@@ -214,6 +228,12 @@ impl NotificationObserver {
             .requests
             .lock()
             .expect("observer requests")
+            .clear();
+        self.observed.all_hits.store(0, Ordering::SeqCst);
+        self.observed
+            .all_requests
+            .lock()
+            .expect("observer all requests")
             .clear();
     }
 }
@@ -232,6 +252,12 @@ async fn serve_observer(
     let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
     let method = parts.next().unwrap_or_default().to_owned();
     let path = parts.next().unwrap_or_default().to_owned();
+    observed.all_hits.fetch_add(1, Ordering::SeqCst);
+    observed
+        .all_requests
+        .lock()
+        .expect("observer all requests")
+        .push(format!("{method} {path}"));
     if path.starts_with("/api/v1/notifications/") {
         observed.hits.fetch_add(1, Ordering::SeqCst);
         observed
@@ -314,10 +340,10 @@ impl Dirs {
         }
     }
 
-    fn seed_legacy_cloud_notify_state(&self) {
+    fn seed_legacy_cloud_notify_state(&self, with_account: bool) {
         let agent_dir = self.data().join("agent");
         std::fs::create_dir_all(&agent_dir).expect("create legacy agent state dir");
-        let fixture = json!({
+        let mut fixture = json!({
             "deviceId": LEGACY_DEVICE_ID,
             "deviceName": "Legacy Notify Device",
             "platform": "android",
@@ -328,6 +354,18 @@ impl Dirs {
                 "includeSaveDir": true,
             },
         });
+        if with_account {
+            fixture["credentials"] = json!({
+                "accessToken": "legacy-access",
+                "refreshToken": "legacy-refresh",
+                "expiresAtUnix": i64::MAX,
+                "session": {
+                    "user": { "id": "legacy-user", "email": "legacy@example.test" },
+                    "currentPlan": null,
+                    "device": { "id": "d1", "deviceId": LEGACY_DEVICE_ID },
+                },
+            });
+        }
         std::fs::write(
             agent_dir.join("agent-state.json"),
             serde_json::to_vec_pretty(&fixture).expect("encode legacy fixture"),
@@ -454,7 +492,7 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
     assert_eq!(observer.notification_hits(), 0);
 
     let dirs = Dirs::new();
-    dirs.seed_legacy_cloud_notify_state();
+    dirs.seed_legacy_cloud_notify_state(false);
     let files = FileServer::start().await;
     let core = FluxCore::new().expect("core");
     let session = core.open_local(dirs.config()).await.expect("open local");
@@ -463,6 +501,8 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         !dirs.has_corrupt_state_backup(),
         "legacy cloudNotify fixture must load without corrupt-state quarantine"
     );
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(observer.notification_hits(), 0);
 
     for method in [
         "agent.cloudNotify.get",
@@ -506,9 +546,45 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         observer.requests()
     );
     assert!(observer.requests().is_empty());
+    assert_eq!(observer.all_hits(), 0, "no-account host should stay idle");
 
     session.disconnect();
     tokio::time::timeout(STEP, core.shutdown_local())
         .await
         .expect("shutdown_local timeout");
+
+    // Second startup path with a legacy account: remaining cloud services must make real
+    // app traffic visible to the same observer while notification endpoints stay untouched.
+    let accounted = Dirs::new();
+    accounted.seed_legacy_cloud_notify_state(true);
+    let second_core = FluxCore::new().expect("second core");
+    let second_session = second_core
+        .open_local(accounted.config())
+        .await
+        .expect("open accounted local");
+    wait_ready(&second_session).await;
+    tokio::time::timeout(STEP, async {
+        loop {
+            if observer.all_hits() > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("remaining cloud chain traffic must traverse the observer");
+    let other_paths = observer.all_requests();
+    assert!(
+        other_paths
+            .iter()
+            .any(|request| !request.contains("/api/v1/notifications/")),
+        "expected non-notification app traffic, got {other_paths:?}"
+    );
+    assert_eq!(observer.notification_hits(), 0);
+    assert!(observer.requests().is_empty());
+
+    second_session.disconnect();
+    tokio::time::timeout(STEP, second_core.shutdown_local())
+        .await
+        .expect("second shutdown_local timeout");
 }

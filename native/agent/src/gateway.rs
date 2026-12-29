@@ -4852,6 +4852,211 @@ mod tests {
         host.finish().await;
     }
 
+    #[tokio::test]
+    async fn removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
+
+        fn task(task_id: &str) -> TaskDto {
+            serde_json::from_value(serde_json::json!({
+                "taskId": task_id, "url": "https://example.com/f",
+                "fileName": "f", "saveDir": "/tmp", "status": 2,
+                "downloadedBytes": 0, "totalBytes": 0, "createdAt": "1"
+            }))
+            .expect("task fixture")
+        }
+
+        fn queue() -> QueueDto {
+            QueueDto {
+                queue_id: "main".to_owned(),
+                name: "Main".to_owned(),
+                speed_limit_kbps: 0,
+                upload_limit_kbps: 0,
+                max_concurrent: 2,
+                default_save_dir: "/tmp".to_owned(),
+                position: 0,
+                default_segments: 8,
+                default_user_agent: String::new(),
+                is_running: true,
+                schedule_enabled: false,
+                schedule_start: String::new(),
+                schedule_stop: String::new(),
+                schedule_days: 127,
+            }
+        }
+
+        let host = TestGateway::new_server_mode("cloud_notify_rpc_socket", true, false).await;
+        host.patch_gateway(serde_json::json!({ "userToken": "flux2026abc" }))
+            .await;
+        host.service.events.replace_daemon_snapshot(DaemonSnapshot {
+            tasks: vec![task("fd-ci-before-1"), task("fd-ci-before-2")],
+            queues: vec![queue()],
+            ..DaemonSnapshot::default()
+        });
+
+        let outbound_hits = Arc::new(AtomicUsize::new(0));
+        let hits = outbound_hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind outbound fixture");
+        let outbound_addr = listener.local_addr().expect("outbound fixture address");
+        let stop = tokio_util::sync::CancellationToken::new();
+        let stop_server = stop.clone();
+        let outbound_server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                axum::Router::new().fallback(move || {
+                    let hits = hits.clone();
+                    async move {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        (axum::http::StatusCode::NOT_FOUND, "{}")
+                    }
+                }),
+            )
+            .with_graceful_shutdown(stop_server.cancelled_owned())
+            .await
+            .expect("serve outbound fixture");
+        });
+        host.service
+            .cloud
+            .set_endpoint(&format!("http://{outbound_addr}"))
+            .await
+            .expect("set outbound fixture endpoint");
+
+        let local_ping = host
+            .call(fluxdown_protocol::method::SYSTEM_PING, serde_json::json!({}))
+            .await;
+        assert!(matches!(local_ping, RpcResponse::Success(_)));
+        let before_wire = host.wire_snapshot().await;
+
+        let address = host.address().await;
+        let error = connect_rpc(address, "wrongkey000")
+            .await
+            .expect_err("wrong credential must be rejected");
+        assert!(rejected_with(&error, 401), "{error:?}");
+        let mut socket = connect_rpc(address, "flux2026abc")
+            .await
+            .expect("correct access key opens /rpc");
+        rpc_hello(&mut socket, 1).await;
+        let (mut next_id, before_tasks) = socket_task_fingerprint(&mut socket, 2).await;
+        let before_outbound = outbound_hits.load(Ordering::SeqCst);
+
+        for (index, (method, params)) in [
+            ("agent.cloudNotify.get", serde_json::json!({})),
+            ("agent.cloudNotify.refresh", serde_json::json!({})),
+            (
+                "agent.cloudNotify.setReporting",
+                serde_json::json!({ "enabled": true }),
+            ),
+            (
+                "agent.cloudNotify.setPrivacy",
+                serde_json::json!({ "includeUrl": true, "includeSaveDir": true }),
+            ),
+            (
+                "agent.cloudNotify.createChannel",
+                serde_json::json!({ "kind": "email", "name": "x", "events": ["task.completed"] }),
+            ),
+            (
+                "agent.cloudNotify.updateChannel",
+                serde_json::json!({ "id": "c1", "name": "x" }),
+            ),
+            ("agent.cloudNotify.deleteChannel", serde_json::json!({ "id": "c1" })),
+            ("agent.cloudNotify.testChannel", serde_json::json!({ "id": "c1" })),
+            ("agent.cloudNotify.telegramBindStart", serde_json::json!({})),
+            (
+                "agent.cloudNotify.telegramBindStatus",
+                serde_json::json!({ "code": "c" }),
+            ),
+            (
+                "agent.cloudNotify.deliveries",
+                serde_json::json!({ "limit": 10 }),
+            ),
+            (
+                "agent.cloudNotify.sendEmailCode",
+                serde_json::json!({ "address": "a@b.c" }),
+            ),
+            (
+                "agent.cloudNotify.verifyEmail",
+                serde_json::json!({ "address": "a@b.c", "code": "123456" }),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = next_id + i64::try_from(index).unwrap_or(i64::MAX);
+            let response = socket_request(&mut socket, id, method, params).await;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method} must be explicitly rejected");
+            };
+            let data = failure.error.data.expect("application error data");
+            assert_eq!(
+                data.code,
+                ApplicationErrorCode::Unsupported,
+                "unexpected rejection for {method}"
+            );
+        }
+        next_id += 13;
+
+        let after_wire = host.wire_snapshot().await;
+        let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
+        assert_eq!(after_tasks, before_tasks);
+        assert_eq!(after_wire["sequence"], before_wire["sequence"]);
+        let before_snapshot = &before_wire["body"]["snapshot"];
+        let after_snapshot = &after_wire["body"]["snapshot"];
+        for key in ["preferences", "gateway", "session", "cloudDevices"] {
+            assert_eq!(after_snapshot[key], before_snapshot[key], "{key} changed");
+        }
+        assert_eq!(
+            after_snapshot["daemon"]["queues"],
+            before_snapshot["daemon"]["queues"]
+        );
+        assert_eq!(outbound_hits.load(Ordering::SeqCst), before_outbound);
+        assert_rpc_alive(&mut socket, after_id).await;
+
+        let lan = super::SessionContext::new(
+            false,
+            super::session_auth::RpcCredential::Device {
+                token: "lan-token".to_owned(),
+                fingerprint: "lan-fingerprint".to_owned(),
+            },
+        );
+        let lan_ping = host
+            .service
+            .call_with(
+                &lan,
+                RpcRequest::new(
+                    RequestId::Integer(1),
+                    fluxdown_protocol::method::SYSTEM_PING,
+                    Some(serde_json::json!({})),
+                ),
+            )
+            .await;
+        assert!(matches!(lan_ping, RpcResponse::Success(_)), "{lan_ping:?}");
+        let lan_rejected = host
+            .service
+            .call_with(
+                &lan,
+                RpcRequest::new(
+                    RequestId::Integer(2),
+                    "agent.cloudNotify.get",
+                    Some(serde_json::json!({})),
+                ),
+            )
+            .await;
+        let RpcResponse::Failure(failure) = lan_rejected else {
+            panic!("LAN session must also reject removed cloud notify RPC");
+        };
+        assert_eq!(
+            failure.error.data.map(|data| data.code),
+            Some(ApplicationErrorCode::Unsupported)
+        );
+
+        stop.cancel();
+        outbound_server.await.expect("join outbound fixture");
+        host.finish().await;
+    }
+
     /// `daemon.bt.guard.cloud.apply` 携带「agent 已验签」的云名单、`daemon.bt.guard.evidence.drain` 弹出
     /// 待上报证据、`daemon.plugin.{installPrivate,revokePrivate}` 只接受 agent 校验过的 FluxCloud 私有包 /
     /// 撤回清单：它们只有 agent 自己的模块调用，经 Gateway 的任何会话（本机 UI、访问密钥、

@@ -1714,4 +1714,161 @@ mod tests {
         let joined = tokio::time::timeout(std::time::Duration::from_secs(2), handle).await;
         assert!(joined.is_ok(), "projection stops after cancel");
     }
+
+    #[tokio::test]
+    async fn daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy() {
+        use fluxdown_protocol::{
+            DaemonEvent, DaemonSnapshot, EventFrame, ServiceEvent, Snapshot, SnapshotBody,
+            TaskNoticeDto, TaskNoticeTaskDto,
+        };
+
+        use crate::daemon_client::DaemonClientEvent;
+
+        fn notice(event: &str, file_name: &str) -> TaskNoticeDto {
+            TaskNoticeDto {
+                delivery_id: format!("d-{event}"),
+                event: event.to_owned(),
+                timestamp_ms: 0,
+                queue_id: "q".to_owned(),
+                queue_name: "default".to_owned(),
+                task: Some(TaskNoticeTaskDto {
+                    id: "t".to_owned(),
+                    file_name: file_name.to_owned(),
+                    url: "https://example.test/file?token=SECRET".to_owned(),
+                    error_message: "HTTP 403 for url (https://example.test/file?token=SECRET)"
+                        .to_owned(),
+                    ..TaskNoticeTaskDto::default()
+                }),
+            }
+        }
+
+        fn frame(sequence: u64, event: DaemonEvent) -> EventFrame {
+            EventFrame {
+                epoch: "e".to_owned(),
+                sequence,
+                previous: None,
+                event: ServiceEvent::Daemon(event),
+            }
+        }
+
+        let (daemon_events, receiver) = tokio::sync::mpsc::channel(8);
+        let events = crate::event_hub::AgentEventHub::new(Default::default());
+        let (mut ui, _) = events.subscribe_and_snapshot();
+        let (sound_tx, mut sound_rx) = crate::sound::channel();
+        let (failure_tx, mut failure_rx) = crate::failure_notice::channel();
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let handle = super::spawn_daemon_projection(
+            receiver,
+            events.clone(),
+            Some(sound_tx),
+            Some(failure_tx),
+            cancel.clone(),
+        );
+
+        // Idle: no daemon event, projection remains alive and sends nothing.
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!handle.is_finished(), "idle projection must stay alive");
+        assert!(ui.try_recv().is_err());
+        assert!(sound_rx.try_recv().is_err());
+        assert!(failure_rx.try_recv().is_err());
+
+        // Reconnect: a daemon snapshot flips connected on, stale flips it off.
+        daemon_events
+            .send(DaemonClientEvent::Snapshot(Snapshot {
+                epoch: "e".to_owned(),
+                sequence: 1,
+                body: SnapshotBody::Daemon(Box::new(DaemonSnapshot::default())),
+            }))
+            .await
+            .expect("send daemon snapshot");
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if events.inspect(|snapshot| snapshot.daemon_connected) {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("snapshot reconnects projection");
+        daemon_events
+            .send(DaemonClientEvent::Stale)
+            .await
+            .expect("send stale");
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if events.inspect(|snapshot| !snapshot.daemon_connected) {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("stale disconnects projection");
+        while ui.try_recv().is_ok() {}
+
+        daemon_events
+            .send(DaemonClientEvent::Event(Box::new(frame(
+                2,
+                DaemonEvent::TaskNotice(notice("task.completed", "private.iso")),
+            ))))
+            .await
+            .expect("send completed notice");
+        let completed = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if let Ok(kind) = sound_rx.try_recv() {
+                    break kind;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("completed sound");
+        assert_eq!(completed, crate::sound::SoundKind::TaskCompleted);
+        assert!(failure_rx.try_recv().is_err());
+        assert!(
+            ui.try_recv().is_err(),
+            "TaskNotice must not leak task privacy into UI events"
+        );
+
+        daemon_events
+            .send(DaemonClientEvent::Event(Box::new(frame(
+                3,
+                DaemonEvent::TaskNotice(notice("task.failed", "private.iso")),
+            ))))
+            .await
+            .expect("send failed notice");
+        let failed_sound = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if let Ok(kind) = sound_rx.try_recv() {
+                    break kind;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("failed sound");
+        assert_eq!(failed_sound, crate::sound::SoundKind::TaskFailed);
+        let failed = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if let Ok(failed) = failure_rx.try_recv() {
+                    break failed;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("failure notice");
+        assert_eq!(failed.name, "private.iso");
+        assert!(!failed.reason.contains("SECRET"));
+        assert!(
+            ui.try_recv().is_err(),
+            "failed TaskNotice must not leak task privacy into UI events"
+        );
+
+        cancel.cancel();
+        let joined = tokio::time::timeout(std::time::Duration::from_secs(2), handle).await;
+        assert!(joined.is_ok(), "projection exits promptly after cancel");
+        assert!(joined.expect("join").is_ok());
+    }
 }

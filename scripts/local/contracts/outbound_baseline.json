@@ -33,12 +33,18 @@
     { "id": "agent-private-plugin-module", "file": "native/agent/src/private_plugin.rs" },
     { "id": "agent-private-plugin-tests", "file": "native/agent/src/private_plugin/tests.rs" },
     { "id": "agent-plugin-revocation-module", "file": "native/agent/src/plugin_revocation.rs" },
-    { "id": "agent-cloud-notify-module", "file": "native/agent/src/cloud_notify/mod.rs" }
+    { "id": "agent-cloud-notify-module", "file": "native/agent/src/cloud_notify/mod.rs" },
+    { "id": "protocol-cloud-notify-module", "file": "native/protocol/src/cloud_notify.rs" }
   ],
   "forbidden_tokens": [
     {
       "file": "native/agent/src/cloud/api.rs",
-      "tokens": ["/api/v1/private-plugins", "fn private_plugins", "fn private_plugin_ticket"]
+      "tokens": [
+        "/api/v1/private-plugins",
+        "fn private_plugins",
+        "fn private_plugin_ticket",
+        "/api/v1/notifications/events"
+      ]
     },
     {
       "file": "native/agent/src/runtime.rs",
