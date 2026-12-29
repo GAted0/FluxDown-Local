@@ -197,7 +197,6 @@ pub async fn start_embedded(
         remote,
         sync_task,
         remote_task,
-        device_meta_task,
     } = match start_cloud_services(
         // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
         fluxcloud_base_url(),
@@ -219,7 +218,6 @@ pub async fn start_embedded(
     let mut tasks: Vec<(&'static str, JoinHandle<()>)> = vec![
         ("cloud sync", sync_task),
         ("remote tasks", remote_task),
-        ("device metadata", device_meta_task),
         ("power", tokio::spawn(power.clone().run(cancel.clone()))),
         (
             "daemon event projection",

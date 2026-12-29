@@ -280,20 +280,32 @@ def check_test_evidence() -> int:
     return total_functions
 
 
-def check_outbound_baseline() -> int:
-    fixture = load_fixture("outbound_baseline.json")
+def outbound_baseline_issues(fixture: dict) -> list[str]:
+    issues: list[str] = []
     for anchor in fixture["anchors"]:
         text = read(anchor["file"])
         if anchor["needle"] and anchor["needle"] not in text:
-            fail(f"outbound baseline anchor drift: {anchor['id']} ({anchor['file']})")
+            issues.append(
+                f"outbound baseline anchor drift: {anchor['id']} ({anchor['file']})"
+            )
     for removed in fixture.get("removed", []):
         if (ROOT / removed["file"]).exists():
-            fail(f"outbound baseline removal incomplete: {removed['file']}")
+            issues.append(f"outbound baseline removal incomplete: {removed['file']}")
     for item in fixture.get("forbidden_tokens", []):
         text = read(item["file"])
         for token in item["tokens"]:
             if token in text:
-                fail(f"outbound baseline forbidden token returned: {item['file']} :: {token}")
+                issues.append(
+                    f"outbound baseline forbidden token returned: {item['file']} :: {token}"
+                )
+    return issues
+
+
+def check_outbound_baseline() -> int:
+    fixture = load_fixture("outbound_baseline.json")
+    issues = outbound_baseline_issues(fixture)
+    if issues:
+        fail(issues[0])
     print(f"OK  outbound baseline anchors: {len(fixture['anchors'])} (removal targets, not exceptions)")
     return len(fixture["anchors"])
 
@@ -352,6 +364,32 @@ def self_test() -> None:
         and "agent.cloudNotify.get" in issue
         for issue in restored_cloud_issues
     )
+    outbound = load_fixture("outbound_baseline.json")
+    assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
+    assert any(
+        item["file"] == "native/agent/src/device_meta.rs"
+        for item in outbound.get("removed", [])
+    )
+    api_tokens = next(
+        item["tokens"]
+        for item in outbound["forbidden_tokens"]
+        if item["file"] == "native/agent/src/cloud/api.rs"
+    )
+    assert "fn patch_current_device" in api_tokens
+    assert "/api/v1/devices/current" in api_tokens
+    probe = {
+        "anchors": [],
+        "removed": [{"id": "present", "file": "native/agent/src/runtime.rs"}],
+        "forbidden_tokens": [
+            {
+                "file": "native/agent/src/runtime.rs",
+                "tokens": ["fn fluxcloud_base_url"],
+            }
+        ],
+    }
+    probe_issues = outbound_baseline_issues(probe)
+    assert any("removal incomplete" in issue for issue in probe_issues)
+    assert any("forbidden token returned" in issue for issue in probe_issues)
     missing = [name for name in baseline if name != "daemon.task.list"]
     missing_issues = protocol_method_issues(missing, policy)
     assert any("preserved protocol method missing" in issue for issue in missing_issues)

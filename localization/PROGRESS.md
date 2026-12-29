@@ -25,6 +25,7 @@
 | 06-1 第②组 A | 完成（待 CI 验证） | 本地通知分发从旧云通知事件路由拆出到新模块 `native/agent/src/local_notify.rs`：`TaskNotice` 只送托盘 `record_tray_result`（Windows+desktop 条件）、`sound::offer`、`failure_notice::offer` 并返回给调用方（可再交云推送），其余事件走 `apply_daemon_event`；`runtime::spawn_daemon_projection` 改为先本地分发再 `notices.try_send`（临时云适配在本地分发之外）。新增 `local_notify` 单元测试（本地分发、UI 不泄露、无云/无声音消费者、普通事件转发）。后续 B 已删除旧云通知服务与通道；本行仅保留本地通知拆分记录。 |
 | 06-1 第②组 B | 完成（本地云端推送已移除，待 CI 验证） | 已删除 agent 云通知模块与 gateway 分发、协议云通知 DTO/方法/事件/快照字段、桌面 GPUI 云端推送页面与 RPC、Web Cloud* 页面与共享 TS 协议、移动端云通知分区与 e2e、未使用 i18n 文案与来源锁条目；保留 `TaskNoticeDto`/`TaskNoticeTaskDto` 本地通知通道与用户自建 Webhook。`659cab551` 的七项 Local Check 已成功；i18n 清理待后续 CI 验证。 |
 | 06-1 第②组 B4 | 已实施，待 CI 验证 | 补旧 `agent.cloudNotify.*` 鉴权负向与零副作用测试、固定出口通知端点零请求与旧配置夹具 e2e、真实 `run_agent` 启动与网关/daemon 重连测试、桌面投影空闲/成功/失败/退出及 UI 隐私测试、合同反例与 PROGRESS 记录；G12/G13/G14 仍未关闭。 |
+| 06-1 第③组 C1 | 已实施，待 CI 验证 | 删除 `device_meta` 服务、启动/退出任务、`CloudApi::patch_current_device` 与专属测试；保留设备身份/本机目录解析/LAN 设备 API；扩展 e2e 观察器区分测试/产品流量、方法/去查询串路径，验证无账号与旧账号、改目录、完成、重开与退出均不触发设备元数据上报和通知端点请求。 |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
 
@@ -144,7 +145,21 @@
   - `scripts/local/contracts/rpc_surface_contract.json` 增加 `agent.cloudNotify.` 禁止前缀；`outbound_baseline.json` 增加协议云通知模块删除锚点与 cloud API 通知端点禁止 token；`verify_contracts.py --self-test` 增加协议与四种客户端方法表重新接入旧云通知方法时的反例。
   - 合同检查发现 Kotlin/Swift 协议常量表仍残留旧 `agent.cloudNotify.*` 方法与 `HostSection.agentCloudNotify`；已同步删除并更新 Swift 分区计数为 15，保留旧方法禁止回归反例。
 - Local Check 的 `Cloud notify removal regressions` 步骤用 `--no-tests=fail` 精确执行网关旧 RPC、桌面投影和真实 `run_agent` 启动回归；既有 mobile 集成步骤精确执行 `legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc`。
-- 未覆盖/仍待后续：未用真实 `fluxdownd` 二进制做双进程黑盒（本轮使用协议级模拟 daemon 与真实 `run_agent` 装配）；真实 Windows/macOS 托盘与声音播放未在 Linux CI 执行，列为 Windows 专项；云账号、云同步、远控、离线下载、设备元数据等其他云链仍存在，观察器只按路径区分并证明通知端点零请求，不宣称全部外联为零；G12/G13/G14 均未关闭。
+- 未覆盖/仍待后续：未用真实 `fluxdownd` 二进制做双进程黑盒（本轮使用协议级模拟 daemon 与真实 `run_agent` 装配）；真实 Windows/macOS 托盘与声音播放未在 Linux CI 执行，列为 Windows 专项；云账号、云同步、远控、离线下载等其他云链仍存在（设备元数据上报已在 C1 移除），观察器只按路径区分并证明通知端点零请求，不宣称全部外联为零；G12/G13/G14 均未关闭。
+
+## 06-1 第③组 C1 验证记录
+
+- 删除 `native/agent/src/device_meta.rs` 的 `DeviceMetaService`（`run` / `current_meta` / `report`、30 秒重试、500ms 防抖、事件触发及旧测试 `reports_on_login_and_again_when_default_save_dir_changes`）。
+- `native/agent/src/lib.rs` 移除 `pub mod device_meta;`。
+- `native/agent/src/runtime.rs` 移除 `CloudServices.device_meta_task`、`start_cloud_services` 的设备元数据任务构造、`run_agent` 解构和退出列表项；`native/agent/src/embedded.rs` 同步移除解构与任务列表项。
+- `native/agent/src/cloud/api.rs` 删除已无调用者的 `patch_current_device`；保留 `devices`、`rename_device`、`delete_device`、`disconnect_device` 等仍有合法用途的设备 API；未改 `initialize_device_identity`、本机设备 ID、LAN 配对或设备批准。
+- `native/mobile/tests/mobile/cloud_notify_e2e.rs::legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc` 扩展：
+  - 观察器分成 `control` / `product` / `notification` 流量桶，记录并分别计数方法（method）与去掉查询串的路径（path）；带标记的主动对照请求命中后清零，证明观测能力而不恢复产品上报。
+  - 无账号旧配置：修改 `default_save_dir` 后本地任务下载到新目录、旧 RPC 仍拒绝、通知端点与 `PATCH /api/v1/devices/current` 零请求、关闭后重开再退出。
+  - 旧账号配置：修改默认目录、任务完成、会话重连与退出期间 `PATCH /api/v1/devices/current` 与通知端点零请求；不再等待或依赖 `all_hits > 0`，其他非通知云流量仅保留记录。
+- `scripts/local/contracts/outbound_baseline.json` 增加已删除模块 `native/agent/src/device_meta.rs` 与 `cloud/api.rs`、`runtime.rs`、`embedded.rs` 的禁止 token；保留 `agent-sync-module`、`agent-remote-module` 锚点。`verify_contracts.py` 抽出 `outbound_baseline_issues` 并在 `--self-test` 增加已存在删除目标与禁止 token 的反例。
+- CI 入口仍为 `Mobile embedded host integration tests` 的精确过滤 `cloud_notify_e2e::legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc`（`--no-tests=fail`）及既有 agent 回归精确过滤；当前提交待 GitHub Actions 验证。
+- 未覆盖：未跑真实 `fluxdownd` 双进程/Windows 托盘专项；其他云链仍存在；本机未执行编译、测试、格式化；C1 源码剩余调用点为无，若 CI 出现新失败再处理。G12/G13/G14 未关闭。
 
 ## 缺口
 

@@ -1,14 +1,14 @@
 //! 旧云端推送配置兼容 e2e：真实嵌入式宿主 + 回环下载 + 通知端点观察器。
 //!
 //! 旧 `agent-state.json` 夹具保留原始 `cloudNotify` 对象，但不能靠恢复已删 Rust 字段读取。
-//! 验证旧配置可启动、本机下载成功、旧 `agent.cloudNotify.*` RPC 明确拒绝，且实际生产
-//! FluxCloud 出口地址上的通知端点收到零请求。
+//! 验证旧配置可启动、本机下载成功、修改默认目录生效、旧 `agent.cloudNotify.*` RPC 明确拒绝，
+//! 且实际生产 FluxCloud 出口地址上的通知端点与 `PATCH /api/v1/devices/current` 均收到零请求。
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,7 +17,7 @@ use fluxdown_mobile::{
     CreateTaskRequestDto, ErrorCodeDto, FluxCore, FluxError, HostEventDto, HostSession,
     HostSignalDto, LocalHostConfig,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
@@ -157,11 +157,73 @@ async fn serve_file(mut stream: TcpStream) -> std::io::Result<()> {
 }
 
 #[derive(Default)]
-struct ObservedNotifications {
+struct TrafficCounts {
     hits: AtomicUsize,
     requests: Mutex<Vec<String>>,
-    all_hits: AtomicUsize,
-    all_requests: Mutex<Vec<String>>,
+    methods: Mutex<HashMap<String, usize>>,
+    paths: Mutex<HashMap<String, usize>>,
+}
+
+impl TrafficCounts {
+    fn record(&self, method: &str, path: &str) {
+        self.hits.fetch_add(1, Ordering::SeqCst);
+        self.requests
+            .lock()
+            .expect("traffic requests")
+            .push(format!("{method} {path}"));
+        *self
+            .methods
+            .lock()
+            .expect("traffic methods")
+            .entry(method.to_owned())
+            .or_default() += 1;
+        *self
+            .paths
+            .lock()
+            .expect("traffic paths")
+            .entry(path.to_owned())
+            .or_default() += 1;
+    }
+
+    fn reset(&self) {
+        self.hits.store(0, Ordering::SeqCst);
+        self.requests.lock().expect("traffic requests").clear();
+        self.methods.lock().expect("traffic methods").clear();
+        self.paths.lock().expect("traffic paths").clear();
+    }
+
+    fn hits(&self) -> usize {
+        self.hits.load(Ordering::SeqCst)
+    }
+
+    fn requests(&self) -> Vec<String> {
+        self.requests.lock().expect("traffic requests").clone()
+    }
+
+    fn method_hits(&self, method: &str) -> usize {
+        self.methods
+            .lock()
+            .expect("traffic methods")
+            .get(method)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn path_hits(&self, path: &str) -> usize {
+        self.paths
+            .lock()
+            .expect("traffic paths")
+            .get(path)
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+#[derive(Default)]
+struct ObservedNotifications {
+    notification: TrafficCounts,
+    product: TrafficCounts,
+    control: TrafficCounts,
 }
 
 struct NotificationObserver {
@@ -199,42 +261,45 @@ impl NotificationObserver {
     }
 
     fn notification_hits(&self) -> usize {
-        self.observed.hits.load(Ordering::SeqCst)
+        self.observed.notification.hits()
     }
 
-    fn all_hits(&self) -> usize {
-        self.observed.all_hits.load(Ordering::SeqCst)
+    fn notification_requests(&self) -> Vec<String> {
+        self.observed.notification.requests()
     }
 
-    fn requests(&self) -> Vec<String> {
-        self.observed
-            .requests
-            .lock()
-            .expect("observer requests")
-            .clone()
+    fn product_hits(&self) -> usize {
+        self.observed.product.hits()
     }
 
-    fn all_requests(&self) -> Vec<String> {
-        self.observed
-            .all_requests
-            .lock()
-            .expect("observer all requests")
-            .clone()
+    fn product_requests(&self) -> Vec<String> {
+        self.observed.product.requests()
+    }
+
+    fn product_method_hits(&self, method: &str) -> usize {
+        self.observed.product.method_hits(method)
+    }
+
+    fn product_path_hits(&self, path: &str) -> usize {
+        self.observed.product.path_hits(path)
+    }
+
+    fn control_hits(&self) -> usize {
+        self.observed.control.hits()
+    }
+
+    fn control_method_hits(&self, method: &str) -> usize {
+        self.observed.control.method_hits(method)
+    }
+
+    fn control_path_hits(&self, path: &str) -> usize {
+        self.observed.control.path_hits(path)
     }
 
     fn reset(&self) {
-        self.observed.hits.store(0, Ordering::SeqCst);
-        self.observed
-            .requests
-            .lock()
-            .expect("observer requests")
-            .clear();
-        self.observed.all_hits.store(0, Ordering::SeqCst);
-        self.observed
-            .all_requests
-            .lock()
-            .expect("observer all requests")
-            .clear();
+        self.observed.notification.reset();
+        self.observed.product.reset();
+        self.observed.control.reset();
     }
 }
 
@@ -251,20 +316,18 @@ async fn serve_observer(
     let (head, _) = read_request(&mut stream).await?;
     let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
     let method = parts.next().unwrap_or_default().to_owned();
-    let path = parts.next().unwrap_or_default().to_owned();
-    observed.all_hits.fetch_add(1, Ordering::SeqCst);
-    observed
-        .all_requests
-        .lock()
-        .expect("observer all requests")
-        .push(format!("{method} {path}"));
+    let raw_path = parts.next().unwrap_or_default();
+    let path = raw_path.split('?').next().unwrap_or(raw_path).to_owned();
+    if header(&head, "x-fluxdown-test-control").is_some() {
+        observed.control.record(&method, &path);
+        let response =
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        stream.write_all(response.as_bytes()).await?;
+        return stream.shutdown().await;
+    }
+    observed.product.record(&method, &path);
     if path.starts_with("/api/v1/notifications/") {
-        observed.hits.fetch_add(1, Ordering::SeqCst);
-        observed
-            .requests
-            .lock()
-            .expect("observer requests")
-            .push(format!("{method} {path}"));
+        observed.notification.record(&method, &path);
     }
     let (status, payload) = if path == "/api/v1/notifications/events" {
         (
@@ -284,12 +347,12 @@ async fn serve_observer(
     stream.shutdown().await
 }
 
-async fn post_to_observer(addr: SocketAddr, path: &str, body: &str) {
+async fn post_to_observer(addr: SocketAddr, method: &str, path: &str, body: &str) {
     let mut stream = TcpStream::connect(addr)
         .await
         .expect("connect notification observer");
     let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nX-Fluxdown-Test-Control: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     stream
@@ -390,7 +453,7 @@ impl Dirs {
 impl Drop for Dirs {
     fn drop(&mut self) {
         if let Err(error) = std::fs::remove_dir_all(&self.root) {
-            eprintln!("test cleanup failed for {}: {error}", self.root.display());
+            eprintln!("test cleanup failed: {error}");
         }
     }
 }
@@ -466,6 +529,37 @@ async fn wait_completed(session: &HostSession, task_id: &str) {
     .expect("local download completion timeout");
 }
 
+async fn patch_default_save_dir(session: &HostSession, dir: &Path) {
+    let raw = session
+        .call("daemon.config.get".to_owned(), None)
+        .await
+        .expect("read daemon config");
+    let config: Value = serde_json::from_str(&raw).expect("decode daemon config");
+    let revision = config["revision"].as_u64().expect("daemon config revision");
+    let mut values = HashMap::new();
+    values.insert("default_save_dir".to_owned(), dir.display().to_string());
+    session
+        .patch_config(revision, values)
+        .await
+        .expect("patch default save dir");
+    let expected = dir.display().to_string();
+    tokio::time::timeout(STEP, async {
+        loop {
+            let raw = session
+                .call("daemon.config.get".to_owned(), None)
+                .await
+                .expect("read patched daemon config");
+            let config: Value = serde_json::from_str(&raw).expect("decode patched config");
+            if config["values"]["default_save_dir"].as_str() == Some(expected.as_str()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("default save dir change timed out");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
     assert!(
@@ -475,24 +569,55 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
     let observer = NotificationObserver::start().await;
     post_to_observer(
         observer.addr,
-        "/api/v1/notifications/events",
+        "POST",
+        "/api/v1/notifications/events?probe=1",
         r#"{"events":[]}"#,
     )
     .await;
     assert_eq!(
-        observer.notification_hits(),
+        observer.control_hits(),
         1,
         "positive control must hit notification observer"
     );
     assert_eq!(
-        observer.requests(),
-        vec!["POST /api/v1/notifications/events".to_owned()]
+        observer.control_method_hits("POST"),
+        1,
+        "control method is counted separately"
     );
+    assert_eq!(
+        observer.control_path_hits("/api/v1/notifications/events"),
+        1,
+        "control path query string is stripped"
+    );
+    assert_eq!(
+        observer.control_path_hits("/api/v1/notifications/events?probe=1"),
+        0
+    );
+    post_to_observer(
+        observer.addr,
+        "PATCH",
+        "/api/v1/devices/current?probe=1",
+        "{}",
+    )
+    .await;
+    assert_eq!(observer.control_hits(), 2);
+    assert_eq!(observer.control_method_hits("PATCH"), 1);
+    assert_eq!(
+        observer.control_path_hits("/api/v1/devices/current"),
+        1,
+        "device metadata control path query string is stripped"
+    );
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.notification_hits(), 0);
     observer.reset();
+    assert_eq!(observer.control_hits(), 0);
+    assert_eq!(observer.product_hits(), 0);
     assert_eq!(observer.notification_hits(), 0);
 
     let dirs = Dirs::new();
     dirs.seed_legacy_cloud_notify_state(false);
+    let changed_dir = dirs.save().join("changed");
+    std::fs::create_dir_all(&changed_dir).expect("create changed save dir");
     let files = FileServer::start().await;
     let core = FluxCore::new().expect("core");
     let session = core.open_local(dirs.config()).await.expect("open local");
@@ -501,7 +626,11 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         !dirs.has_corrupt_state_backup(),
         "legacy cloudNotify fixture must load without corrupt-state quarantine"
     );
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    patch_default_save_dir(&session, &changed_dir).await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.product_method_hits("PATCH"), 0);
+    assert_eq!(observer.product_path_hits("/api/v1/devices/current"), 0);
     assert_eq!(observer.notification_hits(), 0);
 
     for method in [
@@ -526,7 +655,7 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         .await
         .expect("create local task");
     wait_completed(&session, &task_id).await;
-    let downloaded = dirs.save().join("local.bin");
+    let downloaded = changed_dir.join("local.bin");
     let bytes = std::fs::read(&downloaded).expect("read downloaded file");
     assert_eq!(bytes.len(), usize::try_from(FILE_LEN).expect("file length"));
     assert!(
@@ -543,10 +672,11 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         observer.notification_hits(),
         0,
         "notification endpoints received requests: {:?}",
-        observer.requests()
+        observer.notification_requests()
     );
-    assert!(observer.requests().is_empty());
-    assert_eq!(observer.all_hits(), 0, "no-account host should stay idle");
+    assert!(observer.notification_requests().is_empty());
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.product_path_hits("/api/v1/devices/current"), 0);
 
     session.disconnect();
     tokio::time::timeout(STEP, core.shutdown_local())
@@ -560,44 +690,71 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         .expect("reopen embedded host");
     wait_ready(&reopened).await;
     assert_eq!(observer.notification_hits(), 0);
-    assert_eq!(observer.all_hits(), 0);
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.product_path_hits("/api/v1/devices/current"), 0);
     reopened.disconnect();
     tokio::time::timeout(STEP, core.shutdown_local())
         .await
         .expect("second shutdown_local timeout");
 
-    // Second startup path with a legacy account: remaining cloud services must make real
-    // app traffic visible to the same observer while notification endpoints stay untouched.
+    // Second startup path with a legacy account: remaining cloud services may produce
+    // non-notification traffic, but PATCH /api/v1/devices/current must stay absent.
     let accounted = Dirs::new();
     accounted.seed_legacy_cloud_notify_state(true);
+    let accounted_changed = accounted.save().join("accounted-changed");
+    std::fs::create_dir_all(&accounted_changed).expect("create accounted save dir");
     let second_core = FluxCore::new().expect("second core");
     let second_session = second_core
         .open_local(accounted.config())
         .await
         .expect("open accounted local");
     wait_ready(&second_session).await;
-    tokio::time::timeout(STEP, async {
-        loop {
-            if observer.all_hits() > 0 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .expect("remaining cloud chain traffic must traverse the observer");
-    let other_paths = observer.all_requests();
-    assert!(
-        other_paths
-            .iter()
-            .any(|request| !request.contains("/api/v1/notifications/")),
-        "expected non-notification app traffic, got {other_paths:?}"
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(observer.notification_hits(), 0);
+    assert_eq!(observer.product_path_hits("/api/v1/devices/current"), 0);
+    patch_default_save_dir(&second_session, &accounted_changed).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(
+        observer.product_path_hits("/api/v1/devices/current"),
+        0,
+        "default save dir change must not trigger device metadata reporting"
     );
     assert_eq!(observer.notification_hits(), 0);
-    assert!(observer.requests().is_empty());
+    assert!(
+        observer
+            .product_requests()
+            .iter()
+            .all(|request| !request.contains("/api/v1/notifications/")
+                && !request.contains("/api/v1/devices/current")),
+        "product traffic must exclude notification and device metadata endpoints"
+    );
+    let accounted_task = second_session
+        .create_task(create_request(files.url("local.bin")))
+        .await
+        .expect("create accounted local task");
+    wait_completed(&second_session, &accounted_task).await;
+    let accounted_bytes =
+        std::fs::read(accounted_changed.join("local.bin")).expect("read accounted downloaded file");
+    assert_eq!(
+        accounted_bytes.len(),
+        usize::try_from(FILE_LEN).expect("file length")
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(observer.product_path_hits("/api/v1/devices/current"), 0);
+    assert_eq!(observer.notification_hits(), 0);
 
     second_session.disconnect();
+    let reconnected = second_core
+        .open_local(accounted.config())
+        .await
+        .expect("reconnect accounted session");
+    wait_ready(&reconnected).await;
+    assert_eq!(observer.product_path_hits("/api/v1/devices/current"), 0);
+    assert_eq!(observer.notification_hits(), 0);
+    reconnected.disconnect();
     tokio::time::timeout(STEP, second_core.shutdown_local())
         .await
         .expect("second shutdown_local timeout");
+    assert_eq!(observer.product_path_hits("/api/v1/devices/current"), 0);
+    assert_eq!(observer.notification_hits(), 0);
 }

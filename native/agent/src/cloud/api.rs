@@ -57,13 +57,6 @@ impl CloudApi {
         .await
     }
 
-    /// `PATCH /devices/current`：按令牌里的设备定位本机，上报默认目录 / 路径风格 / 版本。
-    /// 旧版云端没有该端点（404）——调用方应忽略。
-    pub async fn patch_current_device<P: Serialize>(&self, body: &P) -> Result<Value, CloudError> {
-        self.authed(Method::PATCH, "/api/v1/devices/current", Some(body))
-            .await
-    }
-
     pub async fn rename_device(&self, id: &str, name: &str) -> Result<Value, CloudError> {
         self.authed(
             Method::PATCH,

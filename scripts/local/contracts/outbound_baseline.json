@@ -34,7 +34,8 @@
     { "id": "agent-private-plugin-tests", "file": "native/agent/src/private_plugin/tests.rs" },
     { "id": "agent-plugin-revocation-module", "file": "native/agent/src/plugin_revocation.rs" },
     { "id": "agent-cloud-notify-module", "file": "native/agent/src/cloud_notify/mod.rs" },
-    { "id": "protocol-cloud-notify-module", "file": "native/protocol/src/cloud_notify.rs" }
+    { "id": "protocol-cloud-notify-module", "file": "native/protocol/src/cloud_notify.rs" },
+    { "id": "agent-device-meta-module", "file": "native/agent/src/device_meta.rs" }
   ],
   "forbidden_tokens": [
     {
@@ -43,12 +44,23 @@
         "/api/v1/private-plugins",
         "fn private_plugins",
         "fn private_plugin_ticket",
-        "/api/v1/notifications/events"
+        "/api/v1/notifications/events",
+        "/api/v1/devices/current",
+        "fn patch_current_device"
       ]
     },
     {
       "file": "native/agent/src/runtime.rs",
-      "tokens": ["plugin_revocation::spawn", "private_plugin::PrivatePluginService"]
+      "tokens": [
+        "plugin_revocation::spawn",
+        "private_plugin::PrivatePluginService",
+        "device_meta::DeviceMetaService",
+        "device_meta_task"
+      ]
+    },
+    {
+      "file": "native/agent/src/embedded.rs",
+      "tokens": ["device_meta_task", "device metadata"]
     },
     {
       "file": "native/agent/src/gateway.rs",

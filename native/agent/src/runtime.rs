@@ -405,7 +405,6 @@ async fn run_agent_with_paths(
         remote,
         sync_task,
         remote_task,
-        device_meta_task,
     } = start_cloud_services(
         fluxcloud_base_url(),
         &daemon,
@@ -644,7 +643,6 @@ async fn run_agent_with_paths(
         ("cloud sync", sync_task),
         ("remote tasks", remote_task),
         ("device link", link_task),
-        ("device metadata", device_meta_task),
         ("background effects", effects_task),
         ("sound", sound_task),
         ("power", power_task),
@@ -894,7 +892,7 @@ pub(crate) fn fluxcloud_base_url() -> String {
     "http://127.0.0.1:8720".to_owned()
 }
 
-/// FluxCloud 客户端与依赖它的后台服务（云认证、配置同步、远程任务、设备元数据、CDN）。
+/// FluxCloud 客户端与依赖它的后台服务（云认证、配置同步、远程任务、CDN）。
 pub(crate) struct CloudServices {
     pub(crate) auth: Arc<crate::cloud::CloudAuthService>,
     pub(crate) api: crate::cloud::CloudApi,
@@ -902,7 +900,6 @@ pub(crate) struct CloudServices {
     pub(crate) remote: Arc<crate::remote::RemoteTaskService>,
     pub(crate) sync_task: tokio::task::JoinHandle<()>,
     pub(crate) remote_task: tokio::task::JoinHandle<()>,
-    pub(crate) device_meta_task: tokio::task::JoinHandle<()>,
 }
 
 /// 装配并启动云相关服务；桌面 / server 与嵌入式宿主共用，差别只在 `base_url` 的来源。
@@ -939,13 +936,6 @@ pub(crate) async fn start_cloud_services(
     );
     let remote = Arc::new(remote);
     let remote_task = tokio::spawn(remote.clone().run(cancel.clone()));
-    let device_meta_task = tokio::spawn(
-        Arc::new(crate::device_meta::DeviceMetaService::new(
-            api.clone(),
-            events.clone(),
-        ))
-        .run(cancel.clone()),
-    );
     Ok(CloudServices {
         auth,
         api,
@@ -953,7 +943,6 @@ pub(crate) async fn start_cloud_services(
         remote,
         sync_task,
         remote_task,
-        device_meta_task,
     })
 }
 
