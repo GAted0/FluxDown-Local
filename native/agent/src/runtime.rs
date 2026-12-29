@@ -126,8 +126,18 @@ async fn run_agent(
     server: Option<ServerRuntime>,
     report: Option<&StartupReport>,
 ) -> AgentResult {
-    let server_config = server.as_ref().map(|server| &server.config);
     let paths = AgentPaths::resolve()?;
+    run_agent_with_paths(cancel, host, server, report, paths).await
+}
+
+async fn run_agent_with_paths(
+    cancel: CancellationToken,
+    host: ShellHost,
+    server: Option<ServerRuntime>,
+    report: Option<&StartupReport>,
+    paths: AgentPaths,
+) -> AgentResult {
+    let server_config = server.as_ref().map(|server| &server.config);
     let store = match StateStore::open(paths.agent_data_dir.clone()).await {
         Ok(store) => Arc::new(store),
         Err(StateError::Locked) => {
@@ -1870,5 +1880,473 @@ mod tests {
         let joined = tokio::time::timeout(std::time::Duration::from_secs(2), handle).await;
         assert!(joined.is_ok(), "projection exits promptly after cancel");
         assert!(joined.expect("join").is_ok());
+    }
+
+    type DaemonSocket = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+    async fn read_daemon_request(socket: &mut DaemonSocket) -> fluxdown_protocol::RpcRequest {
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message;
+
+        loop {
+            let message = socket
+                .next()
+                .await
+                .expect("mock daemon client frame")
+                .expect("mock daemon frame ok");
+            if let Message::Text(text) = message {
+                return serde_json::from_str(&text).expect("mock daemon request json");
+            }
+        }
+    }
+
+    async fn send_daemon_response(
+        socket: &mut DaemonSocket,
+        response: fluxdown_protocol::RpcResponse,
+    ) {
+        use futures_util::SinkExt;
+        use tokio_tungstenite::tungstenite::Message;
+
+        socket
+            .send(Message::Text(
+                serde_json::to_string(&response)
+                    .expect("encode mock daemon response")
+                    .into(),
+            ))
+            .await
+            .expect("send mock daemon response");
+    }
+
+    async fn accept_daemon_session(
+        listener: &tokio::net::TcpListener,
+        token: &str,
+    ) -> DaemonSocket {
+        use fluxdown_protocol::handshake::{
+            AuthChallengeParams, AuthChallengeResult, AuthProveParams, SYSTEM_AUTH_CHALLENGE,
+            SYSTEM_AUTH_PROVE, server_proof, verify_client_proof,
+        };
+        use fluxdown_protocol::{
+            RpcResponse, ServiceHello, ServiceRole, Snapshot, SnapshotBody, method,
+        };
+
+        let (tcp, _) = listener.accept().await.expect("accept mock daemon");
+        let mut socket = tokio_tungstenite::accept_async(tcp)
+            .await
+            .expect("mock daemon websocket");
+        let challenge = read_daemon_request(&mut socket).await;
+        assert_eq!(challenge.method, SYSTEM_AUTH_CHALLENGE);
+        let params: AuthChallengeParams =
+            serde_json::from_value(challenge.params.expect("challenge params"))
+                .expect("auth challenge params");
+        let server_nonce = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        let proof = server_proof(token, &params.client_nonce, &server_nonce)
+            .expect("mock daemon server proof");
+        send_daemon_response(
+            &mut socket,
+            RpcResponse::success(
+                challenge.id,
+                serde_json::to_value(AuthChallengeResult {
+                    server_nonce: server_nonce.clone(),
+                    server_proof: proof,
+                })
+                .expect("auth challenge result"),
+            ),
+        )
+        .await;
+        let prove = read_daemon_request(&mut socket).await;
+        assert_eq!(prove.method, SYSTEM_AUTH_PROVE);
+        let proved: AuthProveParams =
+            serde_json::from_value(prove.params.expect("prove params"))
+                .expect("auth prove params");
+        assert!(
+            verify_client_proof(
+                token,
+                &params.client_nonce,
+                &server_nonce,
+                &proved.client_proof
+            ),
+            "mock daemon must verify the agent proof"
+        );
+        send_daemon_response(
+            &mut socket,
+            RpcResponse::success(prove.id, serde_json::json!({ "authenticated": true })),
+        )
+        .await;
+        let hello = read_daemon_request(&mut socket).await;
+        assert_eq!(hello.method, method::SYSTEM_HELLO);
+        let reply = ServiceHello::new(ServiceRole::Daemon, "daemon", "test", "instance", vec![]);
+        send_daemon_response(
+            &mut socket,
+            RpcResponse::success(
+                hello.id,
+                serde_json::to_value(reply).expect("service hello"),
+            ),
+        )
+        .await;
+        let snapshot_request = read_daemon_request(&mut socket).await;
+        assert_eq!(snapshot_request.method, method::SYSTEM_SNAPSHOT);
+        let snapshot = Snapshot {
+            epoch: "e".to_owned(),
+            sequence: 1,
+            body: SnapshotBody::Daemon(Box::new(fluxdown_protocol::DaemonSnapshot::default())),
+        };
+        send_daemon_response(
+            &mut socket,
+            RpcResponse::success(
+                snapshot_request.id,
+                serde_json::to_value(snapshot).expect("daemon snapshot"),
+            ),
+        )
+        .await;
+        socket
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn run_agent_startup_serves_legacy_state_without_cloud_notify_requests() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use fluxdown_protocol::{
+            DaemonEvent, EventFrame, RpcNotification, ServiceEvent, TaskNoticeDto,
+            TaskNoticeTaskDto, method,
+        };
+        use futures_util::SinkExt;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio_tungstenite::tungstenite::Message;
+
+        enum MockDaemonAction {
+            Event(DaemonEvent),
+            Close,
+        }
+
+        fn notice(event: &str) -> TaskNoticeDto {
+            TaskNoticeDto {
+                delivery_id: format!("d-{event}"),
+                event: event.to_owned(),
+                timestamp_ms: 0,
+                queue_id: "q".to_owned(),
+                queue_name: "default".to_owned(),
+                task: Some(TaskNoticeTaskDto {
+                    id: "t".to_owned(),
+                    file_name: "private.iso".to_owned(),
+                    url: "https://example.test/file?token=SECRET".to_owned(),
+                    error_message: "HTTP 403".to_owned(),
+                    ..TaskNoticeTaskDto::default()
+                }),
+            }
+        }
+
+        let hits = Arc::new(AtomicUsize::new(0));
+        let all_hits = Arc::new(AtomicUsize::new(0));
+        let observer_stop = tokio_util::sync::CancellationToken::new();
+        let observer_listener = tokio::net::TcpListener::bind("127.0.0.1:8720")
+            .await
+            .expect("bind notification observer");
+        let observer_hits = hits.clone();
+        let observer_all_hits = all_hits.clone();
+        let observer_stop_task = observer_stop.clone();
+        let observer = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = observer_stop_task.cancelled() => break,
+                    accepted = observer_listener.accept() => {
+                        let Ok((mut stream, _)) = accepted else { continue };
+                        let hits = observer_hits.clone();
+                        let all_hits = observer_all_hits.clone();
+                        tokio::spawn(async move {
+                            all_hits.fetch_add(1, Ordering::SeqCst);
+                            let mut buffer = vec![0_u8; 4096];
+                            let read = stream.read(&mut buffer).await.unwrap_or(0);
+                            let request = String::from_utf8_lossy(&buffer[..read]);
+                            let path = request
+                                .lines()
+                                .next()
+                                .and_then(|line| line.split_whitespace().nth(1))
+                                .unwrap_or_default()
+                                .to_owned();
+                            let response = if path.starts_with("/api/v1/notifications/") {
+                                hits.fetch_add(1, Ordering::SeqCst);
+                                "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                            } else {
+                                "HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                            };
+                            let _ = stream.write_all(response.as_bytes()).await;
+                        });
+                    }
+                }
+            }
+        });
+
+        let mut control = tokio::net::TcpStream::connect("127.0.0.1:8720")
+            .await
+            .expect("connect notification observer control");
+        control
+            .write_all(
+                b"POST /api/v1/notifications/events HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+            )
+            .await
+            .expect("write notification observer control");
+        let mut control_response = Vec::new();
+        control
+            .read_to_end(&mut control_response)
+            .await
+            .expect("read notification observer control");
+        assert!(
+            String::from_utf8_lossy(&control_response).starts_with("HTTP/1.1 200 OK"),
+            "positive control must hit the notification observer"
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                if hits.load(Ordering::SeqCst) == 1 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("positive control observed");
+        hits.store(0, Ordering::SeqCst);
+        all_hits.store(0, Ordering::SeqCst);
+
+        let root = std::env::temp_dir().join(format!(
+            "fluxdown_agent_run_agent_b4_{}_{}",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ));
+        let agent_dir = root.join("agent");
+        let daemon_dir = root.join("daemon");
+        std::fs::create_dir_all(&agent_dir).expect("create agent test dir");
+        std::fs::create_dir_all(&daemon_dir).expect("create daemon test dir");
+
+        let reservation = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("reserve gateway port");
+        let gateway_port = reservation
+            .local_addr()
+            .expect("reserved gateway address")
+            .port();
+        drop(reservation);
+
+        let store = crate::state::StateStore::open(agent_dir.clone())
+            .await
+            .expect("open run agent store");
+        let mut state = AgentState::default();
+        state.device_id = "run-agent-b4".to_owned();
+        state.device_name = "Run Agent B4".to_owned();
+        state.platform = "linux".to_owned();
+        state.gateway.port = gateway_port;
+        state.link_migration_revision = Some(0);
+        state.gateway_migration_revision = Some(0);
+        state.preferences.values.insert(
+            "desktop.notify_on_fail".to_owned(),
+            serde_json::json!(false),
+        );
+        state.preferences.values.insert(
+            "download.notify_on_complete".to_owned(),
+            serde_json::json!(false),
+        );
+        store.save(&state).await.expect("save run agent state");
+        drop(store);
+        let mut raw = serde_json::from_slice::<serde_json::Value>(
+            &std::fs::read(agent_dir.join("agent-state.json")).expect("read agent state"),
+        )
+        .expect("decode agent state");
+        raw.as_object_mut()
+            .expect("agent state object")
+            .insert(
+                "cloudNotify".to_owned(),
+                serde_json::json!({
+                    "reporting": true,
+                    "includeUrl": true,
+                    "includeSaveDir": true
+                }),
+            );
+        std::fs::write(
+            agent_dir.join("agent-state.json"),
+            serde_json::to_vec_pretty(&raw).expect("encode legacy agent state"),
+        )
+        .expect("write legacy agent state");
+
+        let daemon_token = "run-agent-b4-daemon-token".to_owned();
+        std::fs::write(
+            daemon_dir.join("daemon.token"),
+            format!("{daemon_token}\n"),
+        )
+        .expect("write mock daemon token");
+        let daemon_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock daemon");
+        let daemon_url = format!(
+            "ws://{}/rpc",
+            daemon_listener
+                .local_addr()
+                .expect("mock daemon address")
+        );
+        let (action_tx, mut action_rx) = tokio::sync::mpsc::channel::<MockDaemonAction>(8);
+        let (connected_tx, mut connected_rx) = tokio::sync::mpsc::channel::<u32>(4);
+        let server_token = daemon_token.clone();
+        let daemon_server = tokio::spawn(async move {
+            let mut socket = accept_daemon_session(&daemon_listener, &server_token).await;
+            let _ = connected_tx.send(1).await;
+            let mut sequence = 2_u64;
+            while let Some(action) = action_rx.recv().await {
+                match action {
+                    MockDaemonAction::Event(event) => {
+                        let frame = EventFrame {
+                            epoch: "e".to_owned(),
+                            sequence,
+                            previous: Some(sequence - 1),
+                            event: ServiceEvent::Daemon(event),
+                        };
+                        let notification = RpcNotification::new(
+                            method::SERVICE_EVENT,
+                            Some(serde_json::to_value(frame).expect("encode event frame")),
+                        );
+                        socket
+                            .send(Message::Text(
+                                serde_json::to_string(&notification)
+                                    .expect("encode daemon notification")
+                                    .into(),
+                            ))
+                            .await
+                            .expect("send daemon notification");
+                        sequence += 1;
+                    }
+                    MockDaemonAction::Close => {
+                        socket.close(None).await.expect("close mock daemon socket");
+                        break;
+                    }
+                }
+            }
+            let mut socket = accept_daemon_session(&daemon_listener, &server_token).await;
+            let _ = connected_tx.send(2).await;
+            while let Some(action) = action_rx.recv().await {
+                if matches!(action, MockDaemonAction::Close) {
+                    socket
+                        .close(None)
+                        .await
+                        .expect("close reconnected mock daemon socket");
+                    break;
+                }
+            }
+        });
+
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let host = crate::shell::ShellHost::without_tray(
+            fluxdown_protocol::TrayUnavailableReason::NotBuilt,
+            false,
+        );
+        let paths = super::AgentPaths {
+            agent_data_dir: agent_dir.clone(),
+            daemon_data_dir: daemon_dir.clone(),
+            daemon_token_file: daemon_dir.join("daemon.token"),
+            daemon_rpc_url: Some(daemon_url),
+        };
+        let run = tokio::spawn(super::run_agent_with_paths(
+            cancel.clone(),
+            host,
+            None,
+            None,
+            paths,
+        ));
+
+        let first = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            connected_rx.recv(),
+        )
+        .await
+        .expect("mock daemon first connection timed out")
+        .expect("mock daemon connected");
+        assert_eq!(first, 1);
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                if agent_dir.join("gateway-endpoint.json").is_file()
+                    && agent_dir.join("agent.token").is_file()
+                {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .expect("gateway endpoint was not published");
+        let endpoint: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(agent_dir.join("gateway-endpoint.json"))
+                .expect("read gateway endpoint"),
+        )
+        .expect("decode gateway endpoint");
+        let rpc_url = endpoint["rpcUrl"].as_str().expect("gateway rpcUrl");
+        let rpc_address = rpc_url
+            .strip_prefix("ws://")
+            .and_then(|url| url.strip_suffix("/rpc"))
+            .expect("loopback gateway rpc url")
+            .parse::<std::net::SocketAddr>()
+            .expect("gateway rpc socket address");
+        drop(
+            tokio::net::TcpStream::connect(rpc_address)
+                .await
+                .expect("gateway must accept loopback connections"),
+        );
+
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        assert!(!run.is_finished(), "idle run_agent must stay running");
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        assert_eq!(all_hits.load(Ordering::SeqCst), 0);
+
+        action_tx
+            .send(MockDaemonAction::Event(DaemonEvent::TaskNotice(notice(
+                "task.completed",
+            ))))
+            .await
+            .expect("send completed notice");
+        action_tx
+            .send(MockDaemonAction::Event(DaemonEvent::TaskNotice(notice(
+                "task.failed",
+            ))))
+            .await
+            .expect("send failed notice");
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+        action_tx
+            .send(MockDaemonAction::Close)
+            .await
+            .expect("close first daemon connection");
+        let second = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            connected_rx.recv(),
+        )
+        .await
+        .expect("mock daemon reconnect timed out")
+        .expect("mock daemon reconnected");
+        assert_eq!(second, 2);
+        assert!(!run.is_finished(), "run_agent must survive daemon reconnect");
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+        drop(action_tx);
+        cancel.cancel();
+        let result = tokio::time::timeout(std::time::Duration::from_secs(10), run)
+            .await
+            .expect("run_agent shutdown timed out")
+            .expect("run_agent task panicked");
+        assert!(result.is_ok(), "run_agent exited with an error");
+        tokio::time::timeout(std::time::Duration::from_secs(2), daemon_server)
+            .await
+            .expect("mock daemon shutdown timed out")
+            .expect("mock daemon task panicked");
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+        observer_stop.cancel();
+        tokio::time::timeout(std::time::Duration::from_secs(2), observer)
+            .await
+            .expect("notification observer shutdown timed out")
+            .expect("notification observer panicked");
+        if let Err(error) = std::fs::remove_dir_all(&root) {
+            tracing::warn!(path = %root.display(), %error, "run_agent test cleanup failed");
+        }
     }
 }

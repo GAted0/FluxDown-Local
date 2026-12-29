@@ -209,7 +209,8 @@
         {
           "file": "native/agent/src/runtime.rs",
           "functions": [
-            "daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy"
+            "daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy",
+            "run_agent_startup_serves_legacy_state_without_cloud_notify_requests"
           ]
         },
         {

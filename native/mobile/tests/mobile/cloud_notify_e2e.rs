@@ -553,6 +553,19 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         .await
         .expect("shutdown_local timeout");
 
+    // Reopen the real embedded host against the same legacy state and verify restart/exit.
+    let reopened = core
+        .open_local(dirs.config())
+        .await
+        .expect("reopen embedded host");
+    wait_ready(&reopened).await;
+    assert_eq!(observer.notification_hits(), 0);
+    assert_eq!(observer.all_hits(), 0);
+    reopened.disconnect();
+    tokio::time::timeout(STEP, core.shutdown_local())
+        .await
+        .expect("second shutdown_local timeout");
+
     // Second startup path with a legacy account: remaining cloud services must make real
     // app traffic visible to the same observer while notification endpoints stay untouched.
     let accounted = Dirs::new();
