@@ -34,6 +34,7 @@
 - **启动验证**：旧 `fluxdown_nmh --version` 冒烟替换为 `fluxdown-agent --server` 临时目录、无真实凭据、127.0.0.1 临时端口、60 秒超时并回收整个进程树的启动验证；FFmpeg/ffprobe/yt-dlp 既有校验和媒体测试保留。
 - **文档/路径**：`WINDOWS-FILES.md` 移除包内 Host 与 NMH 文件/注册表项，标明本地版移除项，补充便携启动失败临时日志；核实便携数据根仍以主程序 EXE 所在目录的 `portable_data` 为准，未引入调用者工作目录依赖。
 - **验证状态**：本机未运行构建、测试或格式化；S3 修改的 Actions 结果**待 CI 验证**。S4 尚未实施。
+- **CI 修复**：`15ba77e5f` 的 Agent 编译暴露 `diagnostics.rs` 中 `local-portable` 的 NMH 拉起分支返回 `Vec` 而普通分支为 `Option<DiagnosticCheckDto>`；已将本地便携分支改为 `None` 以匹配既有 `checks.extend(Option)` 语义，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

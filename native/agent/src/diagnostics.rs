@@ -287,7 +287,7 @@ impl DiagnosticsService {
         };
         let nmh_launch_future = async {
             if cfg!(feature = "local-portable") {
-                Vec::new()
+                None
             } else {
                 self.probe_nmh_launch(&sync_probe.nmh_diagnosis).await
             }
