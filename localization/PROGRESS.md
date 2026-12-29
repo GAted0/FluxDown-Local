@@ -13,6 +13,7 @@
 - **CI**：`.github/workflows/local-check.yml` 移除 Mobile core compile、Mobile library tests、Mobile embedded host integration tests 及全部 `fluxdown_mobile` 调用；保留 C2/C3/C4、Web/GPUI/Rust 共用验证，并新增 `Agent legacy cloud notify stack regression` 精确运行迁移后的集成测试。
 - **静态合同**：`verify_contracts.py` 停止 Kotlin/Swift 移动端方法表校验与 `check_mobile_sync_removed`；`check_mcp_removed` 仅精确跳过 `mobile/`、`native/mobile/`，仍扫描其余 `native/`、Web、Rust、GPUI 与通配检查；保留 `check_gpui_sync_removed`，并补休眠 Path 排除与旧 GPUI 标记回归自检。`test_evidence.json` 移除 mobile 目标并登记迁移后的 agent 集成测试。
 - **验证状态**：本机仅只读 Git/静态复核，未运行构建、测试或格式化；新增与修改后的全部 Actions 结果**待 CI 验证**。S2、S3、S4 尚未实施。
+- **CI 修复**：`24181f553` 的 Actions 暴露 `native/agent/tests/local_stack_recovery.rs` 新集成测试引用未定义的 `STEP`（改为既有 `TOKEN_WAIT`），以及 `cargo fmt --all --check` 对 `runtime.rs` 调用换行和 `CloudObserver` listener 链式调用的两处差异；已修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

@@ -138,15 +138,8 @@ async fn run_agent_with_paths(
     report: Option<&StartupReport>,
     paths: AgentPaths,
 ) -> AgentResult {
-    run_agent_with_paths_and_cloud_base(
-        cancel,
-        host,
-        server,
-        report,
-        paths,
-        fluxcloud_base_url(),
-    )
-    .await
+    run_agent_with_paths_and_cloud_base(cancel, host, server, report, paths, fluxcloud_base_url())
+        .await
 }
 
 async fn run_agent_with_paths_and_cloud_base(

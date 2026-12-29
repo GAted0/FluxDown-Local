@@ -527,7 +527,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         .unwrap_or_else(|| panic!("local task create failed: {created}"))
         .to_owned();
     assert!(!task_id.is_empty());
-    let downloaded = wait_for_local_file(&changed_dir.join("local.bin"), STEP).await;
+    let downloaded = wait_for_local_file(&changed_dir.join("local.bin"), TOKEN_WAIT).await;
     assert_local_file(&downloaded);
     tokio::time::sleep(Duration::from_millis(700)).await;
     assert_eq!(observer.product_hits(), 0);
@@ -1106,7 +1106,9 @@ struct CloudObserver {
 
 impl CloudObserver {
     async fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind cloud observer");
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind cloud observer");
         let addr = listener.local_addr().expect("cloud observer addr");
         let counts = Arc::new(ObserverCounts::default());
         let shared = counts.clone();
