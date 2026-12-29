@@ -222,20 +222,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -d "/c/Strawberry/perl/bin" ]; then
-            printf '%s\n' 'C:\Strawberry\perl\bin' >> "$GITHUB_PATH"
-            printf '%s\n' 'C:\Strawberry\c\bin' >> "$GITHUB_PATH"
-          fi
+          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
+          test -x /c/Strawberry/perl/bin/perl.exe
+          perl -MLocale::Maketext::Simple -e 'print "Strawberry Perl ready\n"'
       - name: Windows desktop compile combination
         shell: bash
-        run: >-
-          cargo check --locked --target x86_64-pc-windows-msvc
-          -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon
-          --features fluxdown_agent/desktop --bins
+        run: |
+          set -euo pipefail
+          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
+          cargo check --locked --target x86_64-pc-windows-msvc \
+            -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon \
+            --features fluxdown_agent/desktop --bins
       - name: GPUI assistant removal regressions
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
           listing="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_app --bin fluxdown-desktop -- --list)"
           printf '%s\n' "$listing" | grep -Fx "chrome_layout::tests::legacy_assistant_entries_are_dropped_without_losing_other_chrome_items: test"
           printf '%s\n' "$listing" | grep -Fx "command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered: test"
@@ -247,6 +249,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
           one="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_settings --lib store::tests::local_settings_writes_do_not_route_through_cloud_sync -- --exact)"
           printf '%s\n' "$one" | grep -F "running 1 test"
           printf '%s\n' "$one" | grep -F "test store::tests::local_settings_writes_do_not_route_through_cloud_sync ... ok"

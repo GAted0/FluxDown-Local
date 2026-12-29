@@ -164,7 +164,7 @@ def local_check_scope_issues(doc: dict) -> list[str]:
     gpui_text = "\n".join(job_run_texts(gpui))
     if "apt-get" in gpui_text.lower():
         issues.append("gpui-check must not install Linux desktop packages")
-    if "Strawberry" not in gpui_text:
+    if "Strawberry" not in gpui_text or "/c/Strawberry/perl/bin" not in gpui_text:
         issues.append("gpui-check must prepend Strawberry Perl for openssl-src on Windows")
     if "--target x86_64-pc-windows-msvc" not in gpui_text:
         issues.append("gpui-check must use --target x86_64-pc-windows-msvc")
