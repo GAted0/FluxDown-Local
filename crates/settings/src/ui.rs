@@ -272,18 +272,6 @@ pub(crate) const CONTENT_MAX_WIDTH: f32 = 760.;
 
 pub(crate) type Getter<T> = Rc<dyn Fn(&App) -> T>;
 pub(crate) type Setter<T> = Rc<dyn Fn(T, &mut App)>;
-/// 云同步标记的点击回调：参数是「当前是否同步中」。
-pub(crate) type SyncToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
-
-/// 行内云同步标记：`state` 返回 `None` = 不显示（未登录 / 未开启同步），`Some(true)` = 同步中。
-/// 点击时把「当前是否同步中」交给 `toggle`（由它决定直接切换，还是先问以哪一份为准）。
-#[derive(Clone)]
-pub(crate) struct SyncMark {
-    pub state: Getter<Option<bool>>,
-    pub toggle: SyncToggle,
-    pub on_hint: SharedString,
-    pub off_hint: SharedString,
-}
 
 /// 自定义渲染：`(disabled, key, window, cx)`。
 type Renderer = Rc<dyn Fn(bool, &SharedString, &mut Window, &mut App) -> AnyElement>;
@@ -324,11 +312,6 @@ pub(crate) enum Control {
     Field {
         tier: f32,
         render: FieldRenderer,
-    },
-    /// 带行内云同步标记的控件：渲染与排版全部委托给 `inner`。
-    Synced {
-        mark: SyncMark,
-        inner: Box<Control>,
     },
 }
 
@@ -378,10 +361,6 @@ impl Control {
                 set,
                 unit: Some(label.into()),
             },
-            Self::Synced { mark, inner } => Self::Synced {
-                mark,
-                inner: Box::new(inner.unit(label)),
-            },
             other => other,
         }
     }
@@ -390,7 +369,6 @@ impl Control {
     fn unit_label(&self) -> Option<&SharedString> {
         match self {
             Self::Number { unit, .. } => unit.as_ref(),
-            Self::Synced { inner, .. } => inner.unit_label(),
             _ => None,
         }
     }
@@ -460,24 +438,7 @@ impl Control {
             Self::Input { .. } => Some(INPUT_WIDTH),
             Self::Dropdown { .. } => Some(DROPDOWN_MIN_WIDTH),
             Self::Field { tier, .. } => Some(*tier),
-            Self::Synced { inner, .. } => inner.field_tier(),
             Self::Switch { .. } | Self::Custom(_) => None,
-        }
-    }
-
-    /// 给控件挂上行内云同步标记。
-    #[must_use]
-    pub(crate) fn synced(self, mark: SyncMark) -> Self {
-        Self::Synced {
-            mark,
-            inner: Box::new(self),
-        }
-    }
-
-    fn sync_mark(&self) -> Option<&SyncMark> {
-        match self {
-            Self::Synced { mark, .. } => Some(mark),
-            _ => None,
         }
     }
 }
@@ -853,11 +814,6 @@ impl SettingsRow {
                     .child("?"),
             );
         }
-        if let Some(mark) = self.control.as_ref().and_then(Control::sync_mark)
-            && let Some(synced) = (mark.state)(cx)
-        {
-            title_row = title_row.child(sync_mark_button(&key, mark, synced, cx));
-        }
         let description_size = tokens.typography.xs.size;
         let label = v_flex()
             .relative()
@@ -975,47 +931,6 @@ fn text_overflows(
     line.width > available
 }
 
-/// 标题旁的云同步标记：同步中 = 强调色云，本机专属 = 弱化的斜线云；点击切换。
-fn sync_mark_button(
-    key: &SharedString,
-    mark: &SyncMark,
-    synced: bool,
-    cx: &App,
-) -> gpui::Stateful<Div> {
-    let theme = active_theme(cx);
-    let extended = theme.extended();
-    let foreground = theme.tokens().colors.foreground;
-    let hint = if synced {
-        mark.on_hint.clone()
-    } else {
-        mark.off_hint.clone()
-    };
-    let toggle = mark.toggle.clone();
-    div()
-        .id(ElementId::from(SharedString::from(format!("{key}-sync"))))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .text_color(if synced {
-            extended.colors.accent_text
-        } else {
-            extended.colors.text_tertiary
-        })
-        .hover(move |style| style.text_color(foreground))
-        .tooltip(move |window, cx| tooltip_view(hint.clone(), window, cx))
-        .on_click(move |_, window, cx| toggle(synced, window, cx))
-        .child(
-            Icon::new(if synced {
-                FluxIcon::Cloud
-            } else {
-                FluxIcon::CloudOff
-            })
-            .size(extended.icon.sm),
-        )
-}
-
 /// `layout`：横排行为所在 Tab 的字段排版；`None` = 竖排行，字段占满行宽。
 fn render_control(
     control: &Control,
@@ -1030,7 +945,6 @@ fn render_control(
     match control {
         Control::Custom(render) => render(disabled, key, window, cx),
         Control::Field { render, .. } => render(disabled, key, width, window, cx),
-        Control::Synced { inner, .. } => render_control(inner, disabled, key, layout, window, cx),
         Control::Switch { get, set } => {
             let checked = get(cx);
             let set = set.clone();

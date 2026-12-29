@@ -8,16 +8,14 @@ use crate::{
         RSS_VIEW_PREFS_KEY, RssViewPrefs, SourceSortDir, SourceSortKey, SourceStatusFilter,
         can_reorder_sources, visible_source_indices,
     },
-    sync::{URL_FIELD, URL_NO_CREDENTIALS_ACTION, field_label},
 };
 use fluxdown_protocol::{
     AgentEvent, AgentSnapshot, ApplicationErrorCode, DaemonEvent, RssItemDto, RssSourceDto,
-    ServiceEvent, SyncPendingDto, WsServerMsg, method,
+    ServiceEvent, WsServerMsg, method,
 };
 use fluxdown_ui_components::{
-    BusyExt as _, BusyHold, ButtonVariant, CheckState, ControlExt as _, FillExtra, FillField,
-    FillSpec, FillSubmit, FluxIcon, SidebarPanel, SidebarState, button, caption_number, check_mark,
-    is_secret_field, nav_icon_color, open_fill_dialog, tabular_numbers, toast,
+    BusyExt as _, BusyHold, CheckState, ControlExt as _, FluxIcon, SidebarPanel,
+    SidebarState, button, caption_number, check_mark, nav_icon_color, tabular_numbers, toast,
     toolbar_action_button, tooltip_view,
 };
 use fluxdown_ui_i18n::Translator;
@@ -41,7 +39,6 @@ use gpui_component::{
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
-    rc::Rc,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -900,184 +897,6 @@ impl RssView {
         parts.join(" · ")
     }
 
-    /// 同步状态变过后重新拉取范围树与待处理项（已同步标记、待补填草稿）。
-    fn ensure_sync(&mut self, cx: &mut Context<Self>) {
-        if !self.controller.sync.needs_load(self.controller.stale) {
-            return;
-        }
-        let stamp = self.controller.sync.begin_load();
-        let scope = self
-            .controller
-            .port
-            .call(method::AGENT_SYNC_SCOPE, json!({}));
-        let pending = self
-            .controller
-            .port
-            .call(method::AGENT_SYNC_PENDING, json!({}));
-        cx.spawn(async move |this, cx| {
-            let scope = scope.await;
-            let pending = pending.await;
-            let Ok(()) = this.update(cx, |this, cx| {
-                this.controller.sync.absorb(stamp, scope, pending);
-                cx.notify();
-            }) else {
-                // 订阅视图已释放，结束回调，不再更新状态。
-                return;
-            };
-        })
-        .detach();
-    }
-
-    /// 已同步订阅的悬停提示：「已同步」+ 最近改动它的设备。
-    fn synced_tooltip(&self, source_id: &str, cx: &App) -> Option<SharedString> {
-        let member = self
-            .controller
-            .sync
-            .member(source_id)
-            .filter(|member| member.synced)?;
-        let label = self.t("syncBadgeSynced", cx);
-        Some(match member.last_device.as_deref() {
-            Some(device) => SharedString::from(format!(
-                "{label} · {}",
-                self.with("syncPendingFrom", &[("device", device)], cx)
-            )),
-            None => label,
-        })
-    }
-
-    /// 其他设备新增、本机缺凭据的订阅：侧栏占位行，点「补填」打开表单。
-    fn render_draft(
-        &self,
-        draft: SyncPendingDto,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let theme = active_theme(cx);
-        let tokens = theme.tokens().clone();
-        let extended = theme.extended().clone();
-        let colors = tokens.colors;
-        let hint = self.t("syncDraftRowHint", cx);
-        let hint = match draft.source_device.as_deref() {
-            Some(device) => SharedString::from(format!(
-                "{hint} · {}",
-                self.with("syncPendingFrom", &[("device", device)], cx)
-            )),
-            None => hint,
-        };
-        let tooltip = hint.clone();
-        let stale = self.controller.stale;
-        let fill_label = self.t("syncPendingFill", cx);
-        let id = draft.id.clone();
-        let label = SharedString::from(draft.label.clone());
-        h_flex()
-            .id(SharedString::from(format!("rss-draft-{id}")))
-            .w_full()
-            .items_center()
-            .gap(tokens.spacing.sm)
-            .px(tokens.spacing.sm)
-            .py(tokens.spacing.xs + tokens.spacing.xxs)
-            .child(
-                Icon::new(FluxIcon::Rss)
-                    .size(extended.icon.lg)
-                    .text_color(colors.muted_foreground),
-            )
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(tokens.typography.sm.size)
-                            .line_height(tokens.typography.sm.line_height)
-                            .text_color(colors.muted_foreground)
-                            .child(label),
-                    )
-                    .child(
-                        meta_text(cx)
-                            .id(SharedString::from(format!("rss-draft-hint-{id}")))
-                            .truncate()
-                            .tooltip(move |window, cx| tooltip_view(tooltip.clone(), window, cx))
-                            .child(hint),
-                    ),
-            )
-            .child(
-                button(
-                    SharedString::from(format!("rss-draft-fill-{id}")),
-                    fill_label,
-                    ButtonVariant::Secondary,
-                    cx,
-                )
-                .disabled(stale)
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.open_sync_fill(&draft, window, cx);
-                })),
-            )
-    }
-
-    /// 补填待处理订阅的凭据：提交即 `agent.sync.acceptPending`，成功后订阅由 agent 创建。
-    fn open_sync_fill(&self, draft: &SyncPendingDto, window: &mut Window, cx: &mut Context<Self>) {
-        if self.controller.stale {
-            return;
-        }
-        let translator = self.translator.read(cx).clone();
-        let text = |key: &str| SharedString::from(translator.text(key).to_owned());
-        let fields = draft
-            .missing_fields
-            .iter()
-            .map(|name| FillField {
-                name: name.clone(),
-                label: field_label(&translator, name),
-                secret: is_secret_field(name),
-                value: draft
-                    .fields
-                    .get(name)
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned(),
-            })
-            .collect();
-        // 缺的就是地址时可声明「地址不含凭据」：agent 以补填的地址创建订阅并随订阅同步它。
-        let extra = draft
-            .missing_fields
-            .iter()
-            .any(|name| name == URL_FIELD)
-            .then(|| FillExtra {
-                label: text("syncPendingUrlNoCredentials"),
-                action: URL_NO_CREDENTIALS_ACTION,
-                requires: URL_FIELD.to_owned(),
-            });
-        let port = self.controller.port.clone();
-        let id = draft.id.clone();
-        let submit_translator = translator.clone();
-        let submit: FillSubmit = Rc::new(move |values, action, _| {
-            let mut params = json!({ "id": id, "values": values });
-            if let Some(action) = action {
-                params["action"] = json!(action);
-            }
-            let future = port.call(method::AGENT_SYNC_ACCEPT_PENDING, params);
-            let translator = submit_translator.clone();
-            Box::pin(async move {
-                future
-                    .await
-                    .map(|_| ())
-                    .map_err(|error| SharedString::from(editor::rpc_error(&translator, &error)))
-            })
-        });
-        open_fill_dialog(
-            FillSpec {
-                title: text("syncPendingCredentials"),
-                hint: SharedString::from(draft.label.clone()),
-                fields,
-                cancel: text("cancel"),
-                confirm: text("confirm"),
-                extra,
-                submit,
-            },
-            window,
-            cx,
-        );
-    }
-
     fn source_drop_zone(
         id: SharedString,
         neighbor: Option<&RssSourceDto>,
@@ -1192,8 +1011,6 @@ impl RssView {
         let unread =
             SharedString::from(self.with("rssUnreadCount", &[("n", &count.to_string())], cx));
         let badge_id = SharedString::from(format!("rss-unread-{id}"));
-        let synced_id = SharedString::from(format!("rss-synced-{id}"));
-        let synced = self.synced_tooltip(&source.source_id, cx);
         let (background, hover) = if selected {
             (extended.colors.nav_selected, extended.colors.nav_selected)
         } else {
@@ -1291,21 +1108,6 @@ impl RssView {
                                 .child(caption_number(count.to_string(), cx)),
                         )
                     })
-                    .when_some(synced, |row, tooltip| {
-                        row.child(
-                            div()
-                                .id(synced_id)
-                                .flex_none()
-                                .tooltip(move |window, cx| {
-                                    tooltip_view(tooltip.clone(), window, cx)
-                                })
-                                .child(
-                                    Icon::new(FluxIcon::Cloud)
-                                        .size(extended.icon.sm)
-                                        .text_color(extended.colors.text_tertiary),
-                                ),
-                        )
-                    }),
             )
             .when(draggable, |row| {
                 let sources = &self.controller.sources;
@@ -1719,7 +1521,6 @@ impl RssView {
         let stale = self.controller.stale;
         let source_query = self.source_search.read(cx).value().to_string();
         let query_trimmed = source_query.trim();
-        let query_lower = query_trimmed.to_lowercase();
         let total_sources = self.controller.sources.len();
         let visible_indices = visible_source_indices(
             &self.controller.sources,
@@ -1728,19 +1529,6 @@ impl RssView {
             self.source_sort,
             self.source_sort_dir,
         );
-        let visible_drafts: Vec<_> = if self.source_filter == SourceStatusFilter::All {
-            self.controller
-                .sync
-                .drafts()
-                .iter()
-                .filter(|draft| {
-                    query_lower.is_empty() || draft.label.to_lowercase().contains(&query_lower)
-                })
-                .cloned()
-                .collect()
-        } else {
-            Vec::new()
-        };
         let filter_active =
             !query_trimmed.is_empty() || self.source_filter != SourceStatusFilter::All;
         let allow_reorder = can_reorder_sources(
@@ -1754,7 +1542,7 @@ impl RssView {
         } else {
             total_sources.to_string()
         };
-        let has_any_sources = total_sources > 0 || !self.controller.sync.drafts().is_empty();
+        let has_any_sources = total_sources > 0;
         let show_active_bar = self.source_filter != SourceStatusFilter::All
             || self.source_sort != SourceSortKey::Manual;
         v_flex()
@@ -1895,7 +1683,7 @@ impl RssView {
                         )
                     })
                     .when(
-                        has_any_sources && visible_indices.is_empty() && visible_drafts.is_empty(),
+                        has_any_sources && visible_indices.is_empty(),
                         |list| {
                             list.child(
                                 v_flex()
@@ -1915,12 +1703,6 @@ impl RssView {
                                     ),
                             )
                         },
-                    )
-                    .children(
-                        visible_drafts
-                            .into_iter()
-                            .map(|draft| self.render_draft(draft, cx))
-                            .collect::<Vec<_>>(),
                     )
                     .children(visible_indices.into_iter().map(|index| {
                         self.render_source(
@@ -1981,7 +1763,6 @@ fn transparent(color: Hsla) -> Hsla {
 
 impl Render for RssView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.ensure_sync(cx);
         let count = std::mem::take(&mut self.pending_new_items);
         if count > 0 {
             let message = self.with("rssItemsUpdated", &[("n", &count.to_string())], cx);

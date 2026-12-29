@@ -411,6 +411,18 @@
           ]
         }
       ]
+    },
+    {
+      "id": "gpui-local-settings-sync-removal",
+      "level": "unit",
+      "targets": [
+        {
+          "file": "crates/settings/src/store.rs",
+          "functions": [
+            "local_settings_writes_do_not_route_through_cloud_sync"
+          ]
+        }
+      ]
     }
   ]
 }

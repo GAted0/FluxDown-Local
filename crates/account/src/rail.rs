@@ -1,7 +1,7 @@
 //! 主窗口活动栏底部的账户入口，点击在头像右侧展开账户卡片。
 //!
 //! - 头像：未登录为人形图标；已登录为首字母，套餐带徽标（如创始会员）时叠加徽标色环与皇冠角标。
-//! - 卡片（已登录）：大头像 / 展示名 / 邮箱 / 完整套餐徽标、配置同步开关与状态、云端连接状态，
+//! - 卡片（已登录）：大头像 / 展示名 / 邮箱 / 完整套餐徽标、云端连接状态，
 //!   以及「添加设备 / 账户设置 / 退出登录」。
 //! - 卡片（未登录）：说明 + 登录 / 注册 + 账户设置。
 //!
@@ -25,17 +25,15 @@ use gpui::{
     prelude::FluentBuilder as _, white,
 };
 use gpui_component::{
-    Disableable as _, Icon, WindowExt as _, h_flex, popover::Popover, switch::Switch, v_flex,
+    Disableable as _, Icon, WindowExt as _, h_flex, popover::Popover, v_flex,
 };
 
 use crate::assets::CROWN_ICON_PATH;
 use crate::errors::{ErrorContext, error_text};
 use crate::host::AccountHost;
-use crate::pages::cloud_features::sync_subtitle;
 use crate::pages::profile::{
     avatar_initial, display_name, parse_hex_color, plan_badge, plan_badge_text,
 };
-use crate::sync_scope::sync_phase;
 use crate::ui::row_divider;
 use crate::{AccountCommand, dialogs, t};
 
@@ -423,56 +421,6 @@ fn render_card(
         plan_badge(tokens, extended, plan, session.user.membership_ordinal)
     });
 
-    let sync = controller.sync_status();
-    let sync_host = host.clone();
-    let sync_row = h_flex()
-        .w_full()
-        .items_center()
-        .gap(tokens.spacing.sm)
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .text_size(typography.sm.size)
-                        .line_height(typography.sm.line_height)
-                        .text_color(colors.foreground)
-                        .child(t(translator, "cloudSyncTitle")),
-                )
-                .child(
-                    div()
-                        .text_size(typography.xs.size)
-                        .line_height(typography.xs.line_height)
-                        .text_color(colors.muted_foreground)
-                        .child(sync_subtitle(translator, sync_phase(true, sync))),
-                ),
-        )
-        .child(
-            Switch::new("account-card-sync")
-                .checked(sync.enabled)
-                .disabled(stale)
-                .accessibility_label(t(translator, "cloudSyncTitle"))
-                .on_click(move |checked, window, cx| {
-                    let method = if *checked {
-                        method::AGENT_SYNC_ENABLE
-                    } else {
-                        method::AGENT_SYNC_DISABLE
-                    };
-                    run(
-                        &sync_host,
-                        AccountCommand::Sync {
-                            method,
-                            params: serde_json::json!({}),
-                        },
-                        ErrorContext::Sync,
-                        false,
-                        window,
-                        cx,
-                    );
-                }),
-        );
-
     let (connection_key, connection_color) = match controller.cloud_connection().state {
         CloudConnectionState::Connected => ("cloudConnectionConnected", extended.colors.success),
         CloudConnectionState::Connecting => ("cloudConnectionConnecting", extended.colors.warning),
@@ -544,7 +492,6 @@ fn render_card(
     card.child(header)
         .children(badge.map(|badge| h_flex().w_full().child(badge)))
         .child(row_divider(cx))
-        .child(sync_row)
         .child(connection_row)
         .child(row_divider(cx))
         .child(

@@ -1,4 +1,4 @@
-//! GPUI 账户、认证、设备、订单、配置同步与推介 capability。
+//! GPUI 账户、认证、设备、订单与推介 capability。
 //!
 //! 账号页面结构：
 //! 顶部居中的卡片列——未登录 hero / 已登录 profile、账号与安全、设备、云功能。
@@ -17,8 +17,6 @@ mod pages;
 mod profile_edit;
 mod rail;
 mod rpc;
-mod sync_scope;
-mod sync_view;
 mod ui;
 mod verification;
 mod view;
@@ -64,11 +62,6 @@ pub enum AccountCommand {
         params: serde_json::Value,
     },
     Referral {
-        method: &'static str,
-        params: serde_json::Value,
-    },
-    /// 配置同步开关与状态（`agent.sync.*`）。
-    Sync {
         method: &'static str,
         params: serde_json::Value,
     },

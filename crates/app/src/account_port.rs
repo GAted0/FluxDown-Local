@@ -25,7 +25,6 @@ impl AccountPort for AgentAccountPort {
             | AccountCommand::Plan { method, params }
             | AccountCommand::Order { method, params }
             | AccountCommand::Referral { method, params }
-            | AccountCommand::Sync { method, params }
             | AccountCommand::Link { method, params }
             | AccountCommand::CloudEndpoint { method, params } => (method, params),
         };

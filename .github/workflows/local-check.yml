@@ -247,6 +247,12 @@ jobs:
           printf '%s\n' "$one" | grep -F "running 1 test"
           two="$(cargo test --locked -p fluxdown_ui_app --bin fluxdown-desktop -- command_palette::tests::removed_assistant_commands_and_legacy_layout_entries_are_not_registered --exact)"
           printf '%s\n' "$two" | grep -F "running 1 test"
+      - name: GPUI local settings sync removal regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          one="$(cargo test --locked -p fluxdown_ui_settings local_settings_writes_do_not_route_through_cloud_sync -- --exact)"
+          printf '%s\n' "$one" | grep -F "running 1 test"
 
   web:
     name: Web SPA lint, test and build

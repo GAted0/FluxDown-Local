@@ -24,10 +24,7 @@ use crate::avatar_crop::{self, CropSource};
 use crate::controller::AccountController;
 use crate::errors::{ErrorContext, error_text};
 use crate::host::{AccountHost, AccountHostEvent};
-use crate::link::now_unix_ms;
 use crate::pages;
-use crate::sync_scope::{SyncPhase, relative_time_changes_in, sync_phase};
-use crate::sync_view::SyncScopeView;
 use crate::{AccountCommand, AccountPort, PortFuture};
 
 /// 顶部居中卡片列的最大宽度。
@@ -36,9 +33,6 @@ const CONTENT_MAX_WIDTH: f32 = 760.;
 /// 服务器地址设置只在调试构建出现；
 /// 正式包既不显示也不向 agent 查询。
 const SERVER_ADDRESS_VISIBLE: bool = cfg!(debug_assertions);
-
-/// 相对同步时间的最长复查间隔（未处于「已同步」或时间点可能被新同步改写时）。
-const SYNC_TIME_RECHECK: Duration = Duration::from_secs(60);
 
 pub struct AccountView {
     translator: Entity<Translator>,
@@ -61,11 +55,6 @@ pub struct AccountView {
     cloud_hold: BusyHold,
     devices_hold: BusyHold,
     linked_hold: BusyHold,
-    /// 「立即同步」在途。
-    sync_now_busy: bool,
-    sync_now_hold: BusyHold,
-    /// 同步页的范围树 / 待处理 / 变更记录视图。
-    sync_scope: Entity<SyncScopeView>,
     /// 「退出登录」在途：按钮置灰并拒绝重入。
     signing_out: bool,
     /// 头像上传 / 移除在途：入口置灰并拒绝重入。
@@ -109,7 +98,6 @@ impl AccountView {
                     this.commit_endpoint_input(value, window, cx);
                 }
             });
-        let sync_scope = cx.new(|cx| SyncScopeView::new(host.clone(), cx));
         let mut this = Self {
             translator,
             host,
@@ -125,9 +113,6 @@ impl AccountView {
             cloud_hold: BusyHold::default(),
             devices_hold: BusyHold::default(),
             linked_hold: BusyHold::default(),
-            sync_now_busy: false,
-            sync_now_hold: BusyHold::default(),
-            sync_scope,
             signing_out: false,
             avatar_busy: false,
             had_session,
@@ -135,36 +120,7 @@ impl AccountView {
             _host_subscription,
         };
         this.load_endpoint(cx);
-        Self::spawn_sync_time_ticker(cx);
         this
-    }
-
-    /// 「上次同步 N 分钟前」由时钟推进，不在任何被追踪的状态里：retained 渲染只在依赖变化时
-    /// 重建本视图，必须在相对时间跨档时主动 notify。视图释放后循环随 `update` 失败结束。
-    fn spawn_sync_time_ticker(cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            let mut delay = SYNC_TIME_RECHECK;
-            loop {
-                cx.background_executor().timer(delay).await;
-                let Ok(next) = this.update(cx, |this, cx| {
-                    let controller = this.controller(cx);
-                    let logged_in = controller.session().is_some();
-                    let SyncPhase::Synced(Some(at)) =
-                        sync_phase(logged_in, controller.sync_status())
-                    else {
-                        return SYNC_TIME_RECHECK;
-                    };
-                    cx.notify();
-                    // 新一次同步会改写时间点，跨档时刻随之变化：最多等一个复查周期。
-                    relative_time_changes_in(now_unix_ms(), at).min(SYNC_TIME_RECHECK)
-                }) else {
-                    // 账户页已释放，结束定时刷新。
-                    return;
-                };
-                delay = next;
-            }
-        })
-        .detach();
     }
 
     pub(crate) fn controller<'a>(&self, cx: &'a App) -> &'a AccountController {
@@ -427,39 +383,6 @@ impl AccountView {
             let Ok(()) = this.update(cx, |this, cx| {
                 if let Err(error) = result {
                     this.last_error = Some(error_text(this.translator.read(cx), &error, context));
-                }
-                cx.notify();
-            }) else {
-                // 账户视图或窗口已释放，结束回调，不再更新状态。
-                return;
-            };
-        })
-        .detach();
-    }
-
-    /// 「立即同步」：在途期间按钮转菊花并拒绝重入；最短可见时长由 [`BusyHold`] 保证。
-    pub(crate) fn sync_now(&mut self, cx: &mut Context<Self>) {
-        if self.sync_now_busy {
-            return;
-        }
-        let future = self.port(cx).execute(AccountCommand::Sync {
-            method: method::AGENT_SYNC_NOW,
-            params: serde_json::json!({}),
-        });
-        self.sync_now_busy = true;
-        self.sync_now_hold.start(cx);
-        self.last_error = None;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = future.await;
-            let Ok(()) = this.update(cx, |this, cx| {
-                this.sync_now_busy = false;
-                if let Err(error) = result {
-                    this.last_error = Some(error_text(
-                        this.translator.read(cx),
-                        &error,
-                        ErrorContext::Sync,
-                    ));
                 }
                 cx.notify();
             }) else {
@@ -792,14 +715,13 @@ impl Render for AccountView {
         self.sync_endpoint_input(window, cx);
         let translator = self.translator.read(cx).clone();
         let tokens = active_theme(cx).tokens().clone();
-        let (disabled, session, devices, linked, sync) = {
+        let (disabled, session, devices, linked) = {
             let controller = self.controller(cx);
             (
                 controller.is_stale(),
                 controller.session().cloned(),
                 controller.devices().to_vec(),
                 controller.linked_devices().to_vec(),
-                controller.sync_status().clone(),
             )
         };
         // 连接断开时只读并提示；恢复后由快照清除。
@@ -877,17 +799,11 @@ impl Render for AccountView {
         column = column.child(pages::cloud_features::render(
             &translator,
             &tokens,
-            pages::cloud_features::CloudFeaturesState {
-                logged_in,
-                disabled,
-                sync_now_busy: self.sync_now_busy || self.sync_now_hold.is_held(),
-            },
-            &sync,
+            logged_in,
             (!self.host.read(cx).controller.is_stale()
                 && self.host.read(cx).controller.cloud_connected())
             .then_some(devices.as_slice()),
             self.host.read(cx).controller.max_online_devices(),
-            &self.sync_scope,
             cx,
         ));
         if let Some(endpoint) = server_address {

@@ -28,6 +28,7 @@
 | 06-1 第③组 C1 | 已实施，待 CI 验证 | 删除 `device_meta` 服务、启动/退出任务、`CloudApi::patch_current_device` 与专属测试；保留设备身份/本机目录解析/LAN 设备 API；扩展 e2e 观察器区分测试/产品流量、方法/去查询串路径，验证无账号与旧账号、改目录、完成、重开与退出均不触发设备元数据上报和通知端点请求。 |
 | 06-1 第③组 C2 | 已实施，待 CI 验证 | 抽出 `local_settings::LocalSettings` 作为无 CloudApi 依赖的本地设置写入口：按 owner 路由 agent 偏好、daemon 配置、集合拒绝与主题成员；统一校验、并发锁、revision、事件、落盘失败回滚；迁移 gateway 偏好/日志/图标与 AppIconService/SyncService 的本地写入，补真实设置入口与重启/持久化/无同步待发负例测试。 |
 | 06-1 第③组 C3 | 已实施并由 `cbb71c2fe` CI 验证 | 移除 Web 的 `agent.sync.*` 客户端、方法表、快照同步状态/事件、同步范围/待处理/历史/覆盖还原入口、设置行云标记、插件/RSS/Webhook 同步徽标与草稿；设置写回改走本地 `daemon.config.patch` / `agent.preferences.patch({sync:false})`；保留后端 Rust 定义、其他客户端和共享 i18n，补旧快照含 `sync` / 新快照无该字段的浏览器检查与零 `agent.sync.*` 回归。 |
+| 06-1 第③组 C4 | GPUI 已实施，待 CI 验证；移动端仍留在 C4 | 清理 GPUI 设置同步标记/同步页/同步开关/弹窗、账户同步按钮与范围树、Webhook/RSS 同步徽标与凭据补填、插件同步开关与同步授权提示；SettingsStore 改为本地设置写回（`daemon.config.patch` + `agent.preferences.patch({sync:false})`），删除 GPUI `agent.sync.*` 调用和同步状态；保留本地设置、导入导出、主题/代理/图标、用户自建服务与任务创建。新增 GPUI 本地写回静态/单测入口；Kotlin/Swift/shared mobile 的真实 `agent.sync.*` 调用尚未清理，列入下一轮 C4。 |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
 
@@ -188,6 +189,17 @@
 - `scripts/local/contracts/verify_contracts.py` 增加仅 Web 的 `agent.sync.` 客户端方法表禁止项及 `--self-test` 反例，保留 Rust / Kotlin / Swift 的既有方法和 assistant/cloudNotify 约束。
 - 已执行结果：`490fd0e44` 的 Web 测试/类型检查先暴露 `syncV2.test.ts` 未使用 helper，随后 `cbb71c2fe` 移除未使用 `rustVariants` 与 `lowerFirst`；`cbb71c2fe` 的 Local Check 七项全部成功（含 `Web SPA lint, test and build` 的 `bun test`、`tsc -b && vite build`、clean/legacy 浏览器检查，以及 `P04 contract fixtures and static checks`）。
 - 未覆盖/仍待后续：共享 i18n 的 `sync*` 文案键仍被 GPUI/mobile 使用而保留；后端 Rust `agent.sync.*` 定义与移动端/GPUI 同步客户端保留（G12/G13 后续）；真实浏览器只在 GitHub 托管 Actions 执行；无本地编译/测试/格式化；G12/G13/G14 未关闭。
+
+## 06-1 第③组 C4 验证记录
+
+- `crates/settings/src/store.rs`：移除 `sync_members` / `sync` 字段、`sync_status()`、`mod sync` 与 `catalog_key`；`pending_prefs` / `inflight_prefs` 改为本地 `BTreeMap<String, Value>`；`set_daemon` 统一写 `daemon.config.patch`，`set_pref` 统一写 `agent.preferences.patch({ sync: false })`；删除 `preference_is_synced` / `daemon_string_to_json` 与同步路由分支。删除 `store/sync.rs`、`sections/sync_mark.rs`、`sections/webhook_sync.rs`；`sections/mod.rs`、`appearance.rs`、`proxy.rs` 移除行内云标记包装；`ui.rs` 删除 `SyncMark` / `Control::Synced` / 云标记按钮；`sections/webhook.rs` 移除同步徽标、草稿和范围拉取。
+- `crates/account/src`：删除 `sync_scope.rs`、`sync_view.rs`（含 `editor/history/pending`）与 `dialogs/sync.rs`；`AccountController` 移除 `sync` 状态/事件/`sync_status`；`AccountView` 移除范围视图、同步 ticker、`sync_now`；`rail.rs` 移除配置同步开关；`pages/cloud_features.rs` 仅保留多设备在线状态行；`errors.rs` 移除同步专用错误上下文与 `sync_reason_key`；`AccountCommand::Sync` 及 `crates/app/src/account_port.rs` 对应分支删除。
+- `crates/extensions/src`：删除 `components/plugin_sync.rs`、`pages/sync_consent.rs`；`components/plugin_detail.rs` 移除插件同步开关/状态字段/加载与请求；`pages/plugins.rs` 移除同步待授权置顶、提示点和 `ensure_sync_consent`；`controller.rs` 移除 `sync` 状态/事件/`sync_status`。
+- `crates/rss/src`：删除 `sync.rs` 与 `lib.rs` `mod sync`；`controller.rs` 移除 `SyncProjection`/`SyncChanged`；`view.rs` 移除同步范围拉取、同步徽标、草稿行与凭据补填提交；保留 RSS 订阅、条目与任务动作。
+- 新增/调整验证：`crates/settings/src/store.rs::local_settings_writes_do_not_route_through_cloud_sync` 断言本地 daemon/偏好写回分别调用 `daemon.config.patch` 与 `agent.preferences.patch({sync:false})` 且无 `agent.sync.*` 请求；`.github/workflows/local-check.yml` 的 `GPUI local settings sync removal regression` 精确运行该测试；`scripts/local/contracts/test_evidence.json` 登记该测试；`scripts/local/contracts/verify_contracts.py` 新增 `check_gpui_sync_removed`，要求 12 个已删同步 UI 文件不存在、GPUI/App 源码不再含旧同步入口标记，并保留服务器/其他客户端方法表约束。
+- 保留：本地设置编辑、导入导出、主题/代理/图标、下载列表、任务创建、用户自建服务；`crates/settings` 的本地配置校验/覆盖回滚/写回泵与 `sync_theme_library` 等与云同步无关逻辑未删。
+- 未覆盖/仍留 C4：移动端尚未清理，真实调用为 `native/mobile/src/sections.rs` 的 `AGENT_SYNC`/`Section::AgentSync`；Android `HostMethod.kt`/`HostSections.kt`/`Sync.kt`、`AccountApi.kt` 的 `syncScope/syncPending/syncAcceptPending/syncDismissPending/syncOverwriteCloud/syncRestoreFromCloud/syncHistory/syncRevert`，以及 `AccountPage.kt`、`SyncScopeModel.kt`、`SyncScopeSection.kt`、`SyncScopeSheets.kt`、`SyncRowMarks.kt`、`SyncCollectionMarks.kt`；iOS `Methods.swift`/`HostSections.swift`/`Sync.swift`/`SyncScope.swift`/`SyncMarks.swift`、`AgentAPI.swift` 同组同步方法，以及 `AccountCloudFeatures.swift`、`SyncScopeModel.swift`、`SyncScopeViews.swift`、`SyncMarks.swift`、`AccountPage.swift`、`ExtensionsPage.swift`、`WebhookPage.swift`、`RssScreen.swift`、`ConfigEditor.swift`、`SettingsComponents.swift`、`AppContainer.swift`。临时仍有协议 DTO/方法表/快照字段留给 C5/C6，未删公共类型以免其他 crate 失败。
+- 当前 GPUI 改动待同 SHA GitHub Actions 验证；本机未运行编译、测试、格式化。G12/G13/G14 未关闭。
 
 ## 缺口
 

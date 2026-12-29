@@ -6,7 +6,6 @@ mod editor;
 mod images;
 mod provider;
 mod source_view;
-mod sync;
 mod view;
 
 pub use assets::{RSS_ICON_PATH, RssAssets};

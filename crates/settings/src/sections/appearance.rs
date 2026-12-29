@@ -122,17 +122,14 @@ fn language_field(ctx: &SectionContext) -> Control {
     }));
     let store = ctx.store();
     let set_store = ctx.store();
-    ctx.synced(
-        LOCALE_KEY,
-        Control::dropdown(
-            options,
-            move |cx: &App| SharedString::from(store.read(cx).pref_str(LOCALE_KEY, "system")),
-            move |value: SharedString, cx: &mut App| {
-                set_store.update(cx, |store, cx| {
-                    store.set_pref_str(LOCALE_KEY, value.to_string(), cx)
-                });
-            },
-        ),
+    Control::dropdown(
+        options,
+        move |cx: &App| SharedString::from(store.read(cx).pref_str(LOCALE_KEY, "system")),
+        move |value: SharedString, cx: &mut App| {
+            set_store.update(cx, |store, cx| {
+                store.set_pref_str(LOCALE_KEY, value.to_string(), cx)
+            });
+        },
     )
 }
 
@@ -143,18 +140,15 @@ fn theme_mode_field(ctx: &SectionContext) -> Control {
         (SharedString::from("dark"), ctx.t("themeModeDark")),
     ];
     let store = ctx.store();
-    ctx.synced(
-        THEME_MODE_KEY,
-        Control::dropdown(
-            options,
-            move |cx: &App| SharedString::from(active_theme(cx).preference().wire_name()),
-            move |value: SharedString, cx: &mut App| {
-                let preference = theme_preference(&value);
-                store.update(cx, |store, cx| {
-                    store.set_pref_str(THEME_MODE_KEY, preference.wire_name(), cx)
-                });
-            },
-        ),
+    Control::dropdown(
+        options,
+        move |cx: &App| SharedString::from(active_theme(cx).preference().wire_name()),
+        move |value: SharedString, cx: &mut App| {
+            let preference = theme_preference(&value);
+            store.update(cx, |store, cx| {
+                store.set_pref_str(THEME_MODE_KEY, preference.wire_name(), cx)
+            });
+        },
     )
 }
 

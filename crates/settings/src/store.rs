@@ -15,8 +15,8 @@ use fluxdown_protocol::{
     ConnPolicySummaryDto, DaemonConfigPatch, DaemonConfigSnapshot, DaemonEvent,
     DiagnosticsReportDto, ErrorReason, GatewayPatchParams, GatewayStatusDto,
     PlatformIntegrationDto, PluginDto, QueueDto, RpcErrorData, ServiceEvent, SettingOwner,
-    ShellStatusDto, SiteAuthEntryDto, SyncStatusDto, SystemProxyDto, WebhookDeliveryDto, method,
-    setting_spec, setting_value_kind, value_to_daemon_config,
+    ShellStatusDto, SiteAuthEntryDto, SystemProxyDto, WebhookDeliveryDto, method,
+    setting_spec, value_to_daemon_config,
 };
 use fluxdown_ui_components::BusyHold;
 use gpui::{Context, SharedString};
@@ -25,9 +25,6 @@ use serde_json::{Value, json};
 use crate::port::{PortFuture, SettingsPort};
 
 mod mutation;
-mod sync;
-
-pub(crate) use sync::catalog_key;
 
 /// 本地编辑到写回 RPC 的合并窗口。
 const FLUSH_DEBOUNCE: Duration = Duration::from_millis(250);
@@ -117,9 +114,6 @@ pub struct SettingsStore {
     gateway: GatewayStatusDto,
     shell: ShellStatusDto,
     preferences: AgentPreferencesDto,
-    /// 云同步范围树里的集合成员与待处理项（Webhook 页的同步来源与待补填草稿）。
-    sync_members: sync::SyncMembers,
-    sync: SyncStatusDto,
     queues: Vec<QueueDto>,
     plugins: Vec<PluginDto>,
     components: Vec<ComponentStatusDto>,
@@ -136,9 +130,9 @@ pub struct SettingsStore {
     pending_daemon: BTreeMap<String, String>,
     /// 已发送、等待回执的 daemon 原始键。
     inflight_daemon: BTreeMap<String, String>,
-    /// 已编辑、尚未发送的偏好；`bool` = 是否进入云同步。
-    pending_prefs: BTreeMap<String, (Value, bool)>,
-    inflight_prefs: BTreeMap<String, (Value, bool)>,
+    /// 已编辑、尚未发送的偏好。
+    pending_prefs: BTreeMap<String, Value>,
+    inflight_prefs: BTreeMap<String, Value>,
     /// 编辑前最后一次服务端确认值，写回失败时用于回滚（`None` = 当时不存在）。
     baseline_daemon: BTreeMap<String, Option<String>>,
     baseline_prefs: BTreeMap<String, Option<Value>>,
@@ -189,8 +183,6 @@ impl SettingsStore {
             gateway: GatewayStatusDto::default(),
             shell: ShellStatusDto::default(),
             preferences: AgentPreferencesDto::default(),
-            sync: SyncStatusDto::default(),
-            sync_members: sync::SyncMembers::default(),
             queues: Vec::new(),
             plugins: Vec::new(),
             components: Vec::new(),
@@ -238,7 +230,6 @@ impl SettingsStore {
         self.reopen_load_gates();
         self.shell.clone_from(&snapshot.shell);
         self.preferences.clone_from(&snapshot.preferences);
-        self.sync.clone_from(&snapshot.sync);
         self.queues.clone_from(&snapshot.daemon.queues);
         self.plugins.clone_from(&snapshot.daemon.plugins);
         self.components.clone_from(&snapshot.daemon.components);
@@ -323,7 +314,6 @@ impl SettingsStore {
                 self.refresh_pref_baselines();
                 self.overlay_local_edits();
             }
-            AgentEvent::SyncChanged(sync) => self.sync.clone_from(sync),
             AgentEvent::SessionChanged(session) => {
                 self.session.clone_from(session.as_ref());
                 if session.is_none() {
@@ -480,7 +470,7 @@ impl SettingsStore {
         {
             self.daemon.values.insert(key.clone(), value.clone());
         }
-        for (key, (value, _)) in self.inflight_prefs.iter().chain(self.pending_prefs.iter()) {
+        for (key, value) in self.inflight_prefs.iter().chain(self.pending_prefs.iter()) {
             self.preferences.values.insert(key.clone(), value.clone());
             // daemon 拥有的键读侧是 daemon 快照，同样要盖回去。
             if let Some(spec) = setting_spec(key).filter(|s| s.owner == SettingOwner::Daemon)
@@ -511,11 +501,6 @@ impl SettingsStore {
     pub fn shell(&self) -> &ShellStatusDto {
         &self.shell
     }
-    #[must_use]
-    pub fn sync_status(&self) -> &SyncStatusDto {
-        &self.sync
-    }
-
     /// 是否存在「其他设备」（云账号的其他设备或已配对的局域网设备）。
     #[must_use]
     pub fn has_other_devices(&self) -> bool {
@@ -688,10 +673,7 @@ impl SettingsStore {
         })
     }
 
-    /// 写入一个 daemon 配置键（wire 字符串）。
-    ///
-    /// 键若在云同步目录内则经 `agent.preferences.patch` 走同步链路；
-    /// 否则直接进入防抖合并的 `daemon.config.patch`。
+    /// 写入一个 daemon 配置键（wire 字符串），进入防抖合并的 `daemon.config.patch`。
     pub fn set_daemon(&mut self, key: &str, value: impl Into<String>, cx: &mut Context<Self>) {
         if self.stale {
             self.set_error(SettingsErrorKind::Disconnected, "", cx);
@@ -708,23 +690,11 @@ impl SettingsStore {
         if self.daemon.values.get(key) == Some(&normalized) {
             return;
         }
-        let spec = fluxdown_protocol::SYNC_SETTING_SPECS
-            .iter()
-            .find(|spec| spec.owner == SettingOwner::Daemon && spec.storage_key == key);
-        if let Some(spec) = spec {
-            self.capture_baselines(spec.key, Some(key));
-        } else {
-            self.capture_baselines("", Some(key));
-        }
+        self.capture_baselines("", Some(key));
         self.daemon
             .values
             .insert(key.to_owned(), normalized.clone());
-        if let Some(spec) = spec {
-            let json = daemon_string_to_json(spec.key, &normalized);
-            self.pending_prefs.insert(spec.key.to_owned(), (json, true));
-        } else {
-            self.pending_daemon.insert(key.to_owned(), normalized);
-        }
+        self.pending_daemon.insert(key.to_owned(), normalized);
         self.schedule_flush(cx);
         cx.notify();
     }
@@ -776,17 +746,16 @@ impl SettingsStore {
         self.pending_prefs.contains_key(key) || self.inflight_prefs.contains_key(key)
     }
 
-    /// 写入偏好。云同步目录内的键自动进入同步；其余键为设备本地。
-    /// `Value::Null` 是墓碑：agent 移除该偏好（同步键把删除同步给云端），不做值校验。
+    /// 写入偏好（设备本地，`agent.preferences.patch` 带 `sync:false`）。
+    /// `Value::Null` 是墓碑：agent 移除该偏好，不做值校验。
     pub fn set_pref(&mut self, key: &str, value: Value, cx: &mut Context<Self>) {
         if self.stale {
             self.set_error(SettingsErrorKind::Disconnected, "", cx);
             return;
         }
-        let synced = preference_is_synced(key);
         if let Some(spec) = setting_spec(key) {
             if spec.owner == SettingOwner::Collection {
-                // 集合键由 agent 按成员同步（`agent.sync.*`），不得经偏好或 daemon 配置写入。
+                // 集合键由 agent 按成员维护，不得经偏好或 daemon 配置写入。
                 self.set_error(
                     SettingsErrorKind::InvalidArgument,
                     "collection keys are written by the agent",
@@ -801,7 +770,7 @@ impl SettingsStore {
                 return;
             }
             if spec.owner == SettingOwner::Daemon {
-                // daemon 键的读侧是 daemon 快照；写侧仍经同步链路。
+                // daemon 键的读侧是 daemon 快照；写侧由 LocalSettings 路由到 daemon 配置。
                 if let Ok(wire) = value_to_daemon_config(spec, &value) {
                     if self.preferences.values.get(key) != Some(&value) {
                         self.capture_baselines(key, Some(spec.storage_key));
@@ -817,7 +786,7 @@ impl SettingsStore {
         self.preferences
             .values
             .insert(key.to_owned(), value.clone());
-        self.pending_prefs.insert(key.to_owned(), (value, synced));
+        self.pending_prefs.insert(key.to_owned(), value);
         self.schedule_flush(cx);
         cx.notify();
     }
@@ -1457,7 +1426,7 @@ impl SettingsStore {
     fn build_flush_calls(
         &self,
         daemon_values: BTreeMap<String, String>,
-        prefs: BTreeMap<String, (Value, bool)>,
+        prefs: BTreeMap<String, Value>,
     ) -> Vec<PortFuture<Value>> {
         let mut calls: Vec<PortFuture<Value>> = Vec::new();
         if !daemon_values.is_empty() {
@@ -1468,24 +1437,8 @@ impl SettingsStore {
             let params = serde_json::to_value(patch).unwrap_or_else(|_| json!({}));
             calls.push(self.port.call(method::DAEMON_CONFIG_PATCH, params));
         }
-        let (synced, local): (BTreeMap<_, _>, BTreeMap<_, _>) = prefs
-            .into_iter()
-            .partition::<BTreeMap<String, (Value, bool)>, _>(|(_, (_, synced))| *synced);
-        if !synced.is_empty() {
-            let values: serde_json::Map<String, Value> = synced
-                .into_iter()
-                .map(|(key, (value, _))| (key, value))
-                .collect();
-            calls.push(
-                self.port
-                    .call(method::AGENT_PREFERENCES_PATCH, json!({ "values": values })),
-            );
-        }
-        if !local.is_empty() {
-            let values: serde_json::Map<String, Value> = local
-                .into_iter()
-                .map(|(key, (value, _))| (key, value))
-                .collect();
+        if !prefs.is_empty() {
+            let values: serde_json::Map<String, Value> = prefs.into_iter().collect();
             calls.push(self.port.call(
                 method::AGENT_PREFERENCES_PATCH,
                 json!({ "values": values, "sync": false }),
@@ -1508,44 +1461,21 @@ impl SettingsStore {
     }
 }
 
-/// 偏好写入是否进入云同步：只有同步目录内（且未被排除）的键才上云；
-/// 窗口边界、侧栏设备区显隐等设备本地键一律 `sync:false`。
-fn preference_is_synced(key: &str) -> bool {
-    setting_spec(key).is_some_and(|spec| match spec.owner {
-        SettingOwner::Daemon | SettingOwner::Agent | SettingOwner::Preferences => true,
-        // 集合键由 agent 按成员同步，不经偏好写入。
-        SettingOwner::Collection | SettingOwner::Excluded => false,
-    })
-}
-
 /// 解码 daemon 响应；形状不符返回 `None`（调用方据此显示错误，不得静默吞掉）。
 fn decode_wire<T: serde::de::DeserializeOwned>(value: Value) -> Option<T> {
     serde_json::from_value(value).ok()
 }
 
-/// daemon wire 字符串 → 云同步目录键的 JSON 值。
-fn daemon_string_to_json(spec_key: &str, wire: &str) -> Value {
-    match setting_value_kind(spec_key) {
-        fluxdown_protocol::SettingValueKind::Boolean => Value::Bool(matches!(wire, "true" | "1")),
-        fluxdown_protocol::SettingValueKind::Integer => {
-            wire.parse::<i64>().map_or(Value::Null, Value::from)
-        }
-        fluxdown_protocol::SettingValueKind::Float => wire
-            .parse::<f64>()
-            .ok()
-            .and_then(serde_json::Number::from_f64)
-            .map_or(Value::Null, Value::Number),
-        fluxdown_protocol::SettingValueKind::String => Value::String(wire.to_owned()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::sync::Arc;
+    use std::sync::Mutex;
 
+    use fluxdown_protocol::method;
     use serde_json::json;
 
-    use super::{SettingsErrorKind, SettingsStore, preference_is_synced};
+    use super::{SettingsErrorKind, SettingsStore};
     use crate::port::{PortFuture, SettingsPort};
 
     struct NullPort;
@@ -1558,6 +1488,42 @@ mod tests {
         ) -> PortFuture<serde_json::Value> {
             Box::pin(async { Ok(serde_json::Value::Null) })
         }
+    }
+
+    struct RecordingPort {
+        calls: Arc<Mutex<Vec<(&'static str, serde_json::Value)>>>,
+    }
+
+    impl SettingsPort for RecordingPort {
+        fn call(
+            &self,
+            method: &'static str,
+            params: serde_json::Value,
+        ) -> PortFuture<serde_json::Value> {
+            self.calls
+                .lock()
+                .expect("recording calls lock")
+                .push((method, params));
+            Box::pin(async { Ok(serde_json::Value::Null) })
+        }
+    }
+
+    #[test]
+    fn local_settings_writes_do_not_route_through_cloud_sync() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let store = SettingsStore::new(Arc::new(RecordingPort {
+            calls: Arc::clone(&calls),
+        }));
+        let _ = store.build_flush_calls(
+            BTreeMap::from([("proxy_mode".to_owned(), "manual".to_owned())]),
+            BTreeMap::from([("general.locale".to_owned(), json!("zh"))]),
+        );
+        let calls = calls.lock().expect("recorded calls lock");
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].0, method::DAEMON_CONFIG_PATCH);
+        assert_eq!(calls[1].0, method::AGENT_PREFERENCES_PATCH);
+        assert_eq!(calls[1].1["sync"], json!(false));
+        assert!(calls.iter().all(|(method, _)| !method.starts_with("agent.sync.")));
     }
 
     #[test]
@@ -1703,7 +1669,7 @@ mod tests {
         store.daemon.values.insert(WIRE.to_owned(), "8".to_owned());
         store
             .pending_prefs
-            .insert(PREF.to_owned(), (json!(8), true));
+            .insert(PREF.to_owned(), json!(8));
 
         // 服务端快照（仍是旧值）整体替换 daemon 后重放本地编辑。
         store.daemon.values.insert(WIRE.to_owned(), "3".to_owned());
@@ -1718,7 +1684,7 @@ mod tests {
         store.daemon.values.insert(WIRE.to_owned(), "8".to_owned());
         store
             .inflight_prefs
-            .insert(PREF.to_owned(), (json!(8), true));
+            .insert(PREF.to_owned(), json!(8));
 
         store.rollback_inflight();
         assert_eq!(wire(&store), Some("3"));
@@ -1732,46 +1698,13 @@ mod tests {
         store.daemon.values.insert(WIRE.to_owned(), "9".to_owned());
         store
             .inflight_prefs
-            .insert(PREF.to_owned(), (json!(8), true));
+            .insert(PREF.to_owned(), json!(8));
         store
             .pending_prefs
-            .insert(PREF.to_owned(), (json!(9), true));
+            .insert(PREF.to_owned(), json!(9));
 
         store.rollback_inflight();
         assert_eq!(wire(&store), Some("9"));
-    }
-
-    #[test]
-    fn catalog_keys_sync_and_device_local_keys_do_not() {
-        // 侧栏设备区显隐、窗口边界是设备本地偏好，不得随账号同步到其他设备。
-        assert!(!preference_is_synced("ui.show_sidebar_devices"));
-        assert!(!preference_is_synced("desktop.window.main"));
-        // 提示音偏好进同步目录（内置音效跨设备同步），但 `file:<绝对路径>` 值只对本设备有意义，
-        // 协议层的设备值判定负责不推送、不被云端值覆盖。
-        for key in fluxdown_protocol::sound::SOUND_PREF_KEYS {
-            assert!(preference_is_synced(key), "{key}");
-            let device_file = json!(format!(
-                "{}/tmp/ding.wav",
-                fluxdown_protocol::sound::SOUND_VALUE_FILE_PREFIX
-            ));
-            assert!(
-                fluxdown_protocol::is_device_value(key, &device_file),
-                "{key}"
-            );
-        }
-        assert!(!preference_is_synced(fluxdown_ui_theme::FONT_FAMILY_KEY));
-        assert!(!preference_is_synced(
-            fluxdown_ui_components::size_units::PREF_KEY
-        ));
-        assert!(!preference_is_synced("unknown.key"));
-        // 同步目录内的键（含自定义分类与带每机属性的 BT / ED2K 开关）走同步链路，
-        // 由「在此设备同步的范围」按需设为本机专属。
-        assert!(preference_is_synced("appearance.theme_mode"));
-        assert!(preference_is_synced("bt.enable_dht"));
-        assert!(preference_is_synced("custom_categories"));
-        for scope in fluxdown_protocol::sync_collections::COLLECTION_SCOPES {
-            assert!(!preference_is_synced(scope), "{scope}");
-        }
     }
 
     #[test]

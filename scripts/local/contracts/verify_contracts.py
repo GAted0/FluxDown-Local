@@ -336,6 +336,59 @@ def check_p06_outbound() -> int:
     return checked
 
 
+def check_gpui_sync_removed() -> int:
+    removed = [
+        "crates/settings/src/store/sync.rs",
+        "crates/settings/src/sections/sync_mark.rs",
+        "crates/settings/src/sections/webhook_sync.rs",
+        "crates/account/src/sync_scope.rs",
+        "crates/account/src/sync_view.rs",
+        "crates/account/src/sync_view/editor.rs",
+        "crates/account/src/sync_view/history.rs",
+        "crates/account/src/sync_view/pending.rs",
+        "crates/account/src/dialogs/sync.rs",
+        "crates/extensions/src/pages/sync_consent.rs",
+        "crates/extensions/src/components/plugin_sync.rs",
+        "crates/rss/src/sync.rs",
+    ]
+    for rel in removed:
+        if (ROOT / rel).exists():
+            fail(f"GPUI sync UI removal incomplete, file still exists: {rel}")
+    forbidden = [
+        "AGENT_SYNC_",
+        "SyncScopeView",
+        "SyncConsentUi",
+        "PluginSync",
+        "sync_consent",
+        "sync_key_state",
+        "set_sync_local_only",
+        "sync_members",
+        "sync_drafts",
+        "accept_sync_pending",
+        "sync_status",
+        "AccountCommand::Sync",
+    ]
+    checked = 0
+    for base in [
+        "crates/settings/src",
+        "crates/account/src",
+        "crates/extensions/src",
+        "crates/rss/src",
+        "crates/app/src",
+    ]:
+        for path in (ROOT / base).rglob("*.rs"):
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for token in forbidden:
+                if token in text:
+                    fail(f"GPUI sync UI marker returned: {path.relative_to(ROOT).as_posix()} :: {token}")
+                checked += 1
+    print(
+        f"OK  GPUI sync UI removed: files_absent={len(removed)} "
+        f"forbidden_tokens_checked={checked}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -464,6 +517,7 @@ def main() -> int:
     check_client_method_tables()
     check_mcp_removed()
     check_p06_outbound()
+    check_gpui_sync_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

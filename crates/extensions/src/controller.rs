@@ -4,7 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use fluxdown_protocol::{
     AgentEvent, AgentSnapshot, ApplicationErrorCode, ComponentKind, ComponentStatusDto,
-    DaemonConfigSnapshot, DaemonEvent, PluginDto, RpcErrorData, ServiceEvent, SyncStatusDto,
+    DaemonConfigSnapshot, DaemonEvent, PluginDto, RpcErrorData, ServiceEvent,
     WsServerMsg, method,
 };
 
@@ -114,8 +114,6 @@ pub struct ExtensionsController {
     config_revision: u64,
     manual_paths: [String; 2],
     component_mirror: String,
-    /// 云同步状态：同步来的插件等待授权的提示随它的变化重新拉取。
-    sync: SyncStatusDto,
     stale: bool,
 }
 
@@ -128,7 +126,6 @@ impl ExtensionsController {
             config_revision: 0,
             manual_paths: [String::new(), String::new()],
             component_mirror: String::new(),
-            sync: SyncStatusDto::default(),
             stale: true,
         }
     }
@@ -137,7 +134,6 @@ impl ExtensionsController {
         self.plugins.clone_from(&snapshot.daemon.plugins);
         self.components.clone_from(&snapshot.daemon.components);
         self.apply_config(&snapshot.daemon.config);
-        self.sync.clone_from(&snapshot.sync);
         self.stale = !snapshot.daemon_connected;
     }
 
@@ -150,7 +146,6 @@ impl ExtensionsController {
             ServiceEvent::Agent(
                 AgentEvent::DaemonSnapshotReplaced(_)
                     | AgentEvent::DaemonConnectionChanged(_)
-                    | AgentEvent::SyncChanged(_)
                     | AgentEvent::Daemon(
                         DaemonEvent::PluginsChanged(_)
                             | DaemonEvent::ComponentsChanged(_)
@@ -190,7 +185,6 @@ impl ExtensionsController {
                 self.stale = false;
             }
             AgentEvent::DaemonConnectionChanged(connected) => self.stale = !connected,
-            AgentEvent::SyncChanged(sync) => self.sync.clone_from(sync),
             AgentEvent::Daemon(DaemonEvent::PluginsChanged(plugins)) => {
                 self.plugins.clone_from(plugins);
             }
@@ -288,10 +282,6 @@ impl ExtensionsController {
 
     pub fn plugins(&self) -> &[PluginDto] {
         &self.plugins
-    }
-
-    pub(crate) fn sync_status(&self) -> &SyncStatusDto {
-        &self.sync
     }
 
     pub fn plugin(&self, identity: &str) -> Option<&PluginDto> {

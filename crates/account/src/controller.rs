@@ -7,7 +7,7 @@ use std::sync::Arc;
 use fluxdown_protocol::{
     AgentEvent, AgentSessionDto, AgentSnapshot, CloudConnectionDto, CloudConnectionState,
     CloudDevice, ErrorReason, LinkDeviceInfo, LinkDiscoveredPeer, LinkPairingRequestDto,
-    ServiceEvent, SyncStatusDto,
+    ServiceEvent,
 };
 
 use crate::AccountPort;
@@ -28,7 +28,6 @@ pub struct AccountController {
     session: Option<AgentSessionDto>,
     devices: Vec<CloudDevice>,
     cloud_connection: CloudConnectionDto,
-    sync: SyncStatusDto,
     linked: Vec<LinkDeviceInfo>,
     discovered: Vec<LinkDiscoveredPeer>,
     pairing_requests: Vec<LinkPairingRequestDto>,
@@ -47,7 +46,6 @@ impl AccountController {
             session: None,
             devices: Vec::new(),
             cloud_connection: CloudConnectionDto::default(),
-            sync: SyncStatusDto::default(),
             linked: Vec::new(),
             discovered: Vec::new(),
             pairing_requests: Vec::new(),
@@ -67,7 +65,6 @@ impl AccountController {
             self.devices.clear();
             CloudConnectionDto::default()
         };
-        self.sync = snapshot.sync.clone();
         self.linked.clone_from(&snapshot.linked_devices);
         self.discovered.clone_from(&snapshot.link_discovered);
         self.pairing_requests
@@ -111,10 +108,6 @@ impl AccountController {
             AgentEvent::CloudDevicesChanged(devices) => {
                 transition.changed = true;
                 self.devices.clone_from(devices);
-            }
-            AgentEvent::SyncChanged(status) => {
-                transition.changed = true;
-                self.sync = status.clone();
             }
             AgentEvent::LinkedDevicesChanged(devices) => {
                 transition.changed = true;
@@ -221,11 +214,6 @@ impl AccountController {
             Some(false) => "deviceOffline",
             None => "devicePresenceUnknown",
         }
-    }
-
-    #[must_use]
-    pub fn sync_status(&self) -> &SyncStatusDto {
-        &self.sync
     }
 
     #[must_use]
