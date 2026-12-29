@@ -9,7 +9,6 @@ const rust = (relative: string) => Bun.file(new URL(`../../../../../native/proto
 const ts = (relative: string) => Bun.file(new URL(relative, import.meta.url)).text()
 
 const camel = (name: string) => name.replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase())
-const lowerFirst = (name: string) => name.charAt(0).toLowerCase() + name.slice(1)
 
 function rustFields(source: string, name: string): string[] {
   const body = new RegExp(`pub struct ${name} \\{([\\s\\S]*?)\\n\\}`).exec(source)?.[1]
@@ -21,12 +20,6 @@ function tsFields(source: string, name: string): string[] {
   const body = new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`).exec(source)?.[1]
   expect(body === undefined).toBe(false)
   return [...(body as string).matchAll(/^ {2}(\w+)\??:/gm)].map((match) => match[1] as string)
-}
-
-function rustVariants(source: string, name: string): string[] {
-  const body = new RegExp(`pub enum ${name} \\{([\\s\\S]*?)\\n\\}`).exec(source)?.[1]
-  expect(body === undefined).toBe(false)
-  return [...(body as string).matchAll(/^ {4}([A-Z]\w*),/gm)].map((match) => lowerFirst(match[1] as string))
 }
 
 function tsUnion(source: string, name: string): string[] {
