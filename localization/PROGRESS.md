@@ -27,7 +27,7 @@
 | 06-1 第②组 B4 | 已实施，待 CI 验证 | 补旧 `agent.cloudNotify.*` 鉴权负向与零副作用测试、固定出口通知端点零请求与旧配置夹具 e2e、真实 `run_agent` 启动与网关/daemon 重连测试、桌面投影空闲/成功/失败/退出及 UI 隐私测试、合同反例与 PROGRESS 记录；G12/G13/G14 仍未关闭。 |
 | 06-1 第③组 C1 | 已实施，待 CI 验证 | 删除 `device_meta` 服务、启动/退出任务、`CloudApi::patch_current_device` 与专属测试；保留设备身份/本机目录解析/LAN 设备 API；扩展 e2e 观察器区分测试/产品流量、方法/去查询串路径，验证无账号与旧账号、改目录、完成、重开与退出均不触发设备元数据上报和通知端点请求。 |
 | 06-1 第③组 C2 | 已实施，待 CI 验证 | 抽出 `local_settings::LocalSettings` 作为无 CloudApi 依赖的本地设置写入口：按 owner 路由 agent 偏好、daemon 配置、集合拒绝与主题成员；统一校验、并发锁、revision、事件、落盘失败回滚；迁移 gateway 偏好/日志/图标与 AppIconService/SyncService 的本地写入，补真实设置入口与重启/持久化/无同步待发负例测试。 |
-| 06-1 第③组 C3 | 已实施，待 CI 验证 | 移除 Web 的 `agent.sync.*` 客户端、方法表、快照同步状态/事件、同步范围/待处理/历史/覆盖还原入口、设置行云标记、插件/RSS/Webhook 同步徽标与草稿；设置写回改走本地 `daemon.config.patch` / `agent.preferences.patch({sync:false})`；保留后端 Rust 定义、其他客户端和共享 i18n，补旧快照含 `sync` / 新快照无该字段的浏览器检查与零 `agent.sync.*` 回归。 |
+| 06-1 第③组 C3 | 已实施并由 `cbb71c2fe` CI 验证 | 移除 Web 的 `agent.sync.*` 客户端、方法表、快照同步状态/事件、同步范围/待处理/历史/覆盖还原入口、设置行云标记、插件/RSS/Webhook 同步徽标与草稿；设置写回改走本地 `daemon.config.patch` / `agent.preferences.patch({sync:false})`；保留后端 Rust 定义、其他客户端和共享 i18n，补旧快照含 `sync` / 新快照无该字段的浏览器检查与零 `agent.sync.*` 回归。 |
 | P10 | 未开始 | Windows 文件清单与打包在 CI 上核实（`WINDOWS-FILES.md` 的验证状态）；具体阶段范围以用户下发为准 |
 | P11 | 未开始 | 正式 ZIP 附带 `WINDOWS-FILES.md` 与产物在 CI 上核实；具体阶段范围以用户下发为准 |
 
@@ -186,7 +186,7 @@
 - 测试更新：`web/src/lib/rpc/normalize.test.ts` 增加旧快照含 `sync` 字段被忽略、新快照无字段也可归一化；`web/src/lib/rpc/client.test.ts` 改用 `preferencesChanged` 验证事件帧批处理；`web/src/lib/rpc/apply.test.ts`、`btGuard.test.ts` 去除同步字段/事件假设；`web/src/lib/rpc/protocol/syncV2.test.ts` 保留 Rust 方法/DTO 约束并新增 Web 方法表不得含 `agent.sync.*` 断言；`settings/kit/writeStore.test.ts` 仅保留本地覆盖逻辑。
 - `scripts/local/web/assistant_browser_check.mjs`：`clean` 新快照不再带 `sync`，`legacy` 旧快照带旧 `sync` 和旧布局；新增 `agent.sync.*` 观察计数与独立 control 2 条；保留 clean/legacy、Ctrl+K/Meta+K、真实新建（仅一次 `createMany`、旧行保留/新行增加、弹窗关闭）及助手/云通知零调用；新增设置页真实切换本地偏好、`preferences.values` 落盘、刷新后保留、返回任务列表并验证行仍在，且同步/云通知零 RPC。
 - `scripts/local/contracts/verify_contracts.py` 增加仅 Web 的 `agent.sync.` 客户端方法表禁止项及 `--self-test` 反例，保留 Rust / Kotlin / Swift 的既有方法和 assistant/cloudNotify 约束。
-- Actions 入口：`Web SPA lint, test and build`（`bun test`、clean/legacy 两个 `assistant_browser_check.mjs`）、`P04 contract fixtures and static checks`（`verify_contracts.py --self-test`/静态合同）。当前提交待同 SHA GitHub Actions 验证。
+- 已执行结果：`490fd0e44` 的 Web 测试/类型检查先暴露 `syncV2.test.ts` 未使用 helper，随后 `cbb71c2fe` 移除未使用 `rustVariants` 与 `lowerFirst`；`cbb71c2fe` 的 Local Check 七项全部成功（含 `Web SPA lint, test and build` 的 `bun test`、`tsc -b && vite build`、clean/legacy 浏览器检查，以及 `P04 contract fixtures and static checks`）。
 - 未覆盖/仍待后续：共享 i18n 的 `sync*` 文案键仍被 GPUI/mobile 使用而保留；后端 Rust `agent.sync.*` 定义与移动端/GPUI 同步客户端保留（G12/G13 后续）；真实浏览器只在 GitHub 托管 Actions 执行；无本地编译/测试/格式化；G12/G13/G14 未关闭。
 
 ## 缺口
