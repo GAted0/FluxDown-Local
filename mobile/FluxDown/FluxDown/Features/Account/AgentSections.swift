@@ -20,11 +20,10 @@ final class SectionReader<Value: Decodable> {
     }
 }
 
-/// 账户 / 设备 / 同步 / 局域网相关分区的缓存读取器集合；视图以 `@State private var sections = AgentSections()` 持有。
+/// 账户 / 设备 / 局域网相关分区的缓存读取器集合；视图以 `@State private var sections = AgentSections()` 持有。
 @MainActor
 final class AgentSections {
     private let session = SectionReader<AgentSessionDto>(HostSection.agentSession)
-    private let sync = SectionReader<SyncStatusDto>(HostSection.agentSync)
     private let connection = SectionReader<CloudConnectionDto>(HostSection.agentCloudConnection)
     private let remoteTasks = SectionReader<[RemoteTaskDto]>(HostSection.agentRemoteTasks)
     private let pairingRequests = SectionReader<[LinkPairingRequestDto]>(HostSection.agentLinkPairingRequests)
@@ -33,8 +32,6 @@ final class AgentSections {
 
     /// 当前云账户会话；未登录 / 分区缺失为 nil。
     func session(_ state: HostState) -> AgentSessionDto? { session.read(state) }
-
-    func sync(_ state: HostState) -> SyncStatusDto { sync.read(state) ?? SyncStatusDto() }
 
     func connection(_ state: HostState) -> CloudConnectionDto? { connection.read(state) }
 

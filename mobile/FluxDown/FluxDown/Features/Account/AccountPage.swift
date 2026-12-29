@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// S2 · 账户（设置 → 账户）。随登录态呈现：未登录 Hero → 登录 / 注册 sheet；已登录资料卡 → 账号与安全 → 云功能。
-/// 会话 / 同步 / 云连接状态全部来自 `agent.session` / `agent.sync` / `agent.cloudConnection` 分区（无本地副本）。
+/// 会话 / 云连接状态全部来自 `agent.session` / `agent.cloudConnection` 分区（无本地副本）。
 /// 断连只读：所有写操作置灰，顶部显示 `localServiceDisconnected`。**没有套餐购买 / 订单 / 推荐入口**（App Store 规则）；
 /// 套餐徽标只读显示。
 struct AccountPage: View {
@@ -45,7 +45,6 @@ struct AccountPage: View {
                 deleteAccountSection(session: session, readOnly: readOnly)
             }
         }
-        .syncPagePresentations()
         .overlay {
             // 主机不支持账户能力（`agent.auth`）：整页不可用（设置首页本就隐藏入口，这里兜住从通知等处直达的情况）。
             if state.info != nil, !state.has(HostCapability.agentAuth) {
@@ -140,7 +139,6 @@ struct AccountPage: View {
             .disabled(readOnly)
 
             Section {
-                featureRow(symbol: FluxSymbol.syncing, title: L("accountFeatureConfigSync"), detail: L("accountFeatureConfigSyncDesc"))
                 featureRow(symbol: "network", title: L("accountFeatureMultiDevice"), detail: L("accountFeatureMultiDeviceDesc"))
             }
         }

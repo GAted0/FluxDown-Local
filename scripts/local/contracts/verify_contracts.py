@@ -389,6 +389,57 @@ def check_gpui_sync_removed() -> int:
     return checked
 
 
+def check_mobile_sync_removed() -> int:
+    removed = [
+        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/SyncRowMarks.kt",
+        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncCollectionMarks.kt",
+        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncScopeModel.kt",
+        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncScopeSection.kt",
+        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncScopeSheets.kt",
+        "mobile/FluxDown/FluxDown/Features/Account/SyncMarks.swift",
+        "mobile/FluxDown/FluxDown/Features/Account/SyncScopeModel.swift",
+        "mobile/FluxDown/FluxDown/Features/Account/SyncScopeViews.swift",
+    ]
+    for rel in removed:
+        if (ROOT / rel).exists():
+            fail(f"mobile sync UI removal incomplete, file still exists: {rel}")
+    forbidden = [
+        "SyncScopeModel",
+        "syncScopeFeed",
+        "syncActivity",
+        "syncScope",
+        "SyncMemberBadge",
+        "SyncDraftRow",
+        "syncDraftFillSheet",
+        "SettingsRowSyncMark",
+        "syncPagePresentations",
+        "syncSetLocalOnly",
+        "syncAcceptPending",
+        "syncDismissPending",
+        "syncOverwriteCloud",
+        "syncRestoreFromCloud",
+        "syncHistory",
+        "syncRevert",
+        "agentSync",
+    ]
+    checked = 0
+    for base, suffix in [
+        ("mobile/Android/app/src/main", "*.kt"),
+        ("mobile/FluxDown/FluxDown", "*.swift"),
+    ]:
+        for path in (ROOT / base).rglob(suffix):
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for token in forbidden:
+                if token in text:
+                    fail(f"mobile sync UI marker returned: {path.relative_to(ROOT).as_posix()} :: {token}")
+                checked += 1
+    print(
+        f"OK  mobile sync UI removed: files_absent={len(removed)} "
+        f"forbidden_tokens_checked={checked}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -518,6 +569,7 @@ def main() -> int:
     check_mcp_removed()
     check_p06_outbound()
     check_gpui_sync_removed()
+    check_mobile_sync_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

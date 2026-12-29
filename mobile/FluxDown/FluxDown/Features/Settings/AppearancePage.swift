@@ -59,10 +59,7 @@ struct AppearancePage: View {
                 .pickerStyle(.segmented)
                 .settingsRow("appearance.mode")
             } header: {
-                HStack(spacing: 5) {
-                    Text(L("themeMode"))
-                    SettingsSyncMark()
-                }
+                Text(L("themeMode"))
             }
 
             Section {
@@ -101,10 +98,7 @@ struct AppearancePage: View {
                     }
                 }
             } header: {
-                HStack(spacing: 5) {
-                    Text(L("themeColor"))
-                    SettingsSyncMark()
-                }
+                Text(L("themeColor"))
             }
 
             Section {

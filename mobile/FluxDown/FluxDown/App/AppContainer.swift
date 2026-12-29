@@ -22,9 +22,6 @@ final class AppContainer {
     @ObservationIgnored private(set) lazy var devices = DevicesModel(container: self)
     /// 云账户 / 同步分区的缓存读取器（设置行云标记、订阅 / 插件页与同步页共用，避免各处重复解码）。
     @ObservationIgnored let accountSections = AgentSections()
-    /// 云同步范围树与待处理项（同步页、设置行云标记、订阅 / Webhook / 插件页共用一份）。
-    let syncScope = SyncScopeModel()
-
     /// 本机 + 已保存的远端主机（本机恒为首项）。
     private(set) var hosts: [HostRef]
     /// 当前主机（打开期间 / 打开失败时仍是目标主机；连接状态看 `store.state.connection`）。

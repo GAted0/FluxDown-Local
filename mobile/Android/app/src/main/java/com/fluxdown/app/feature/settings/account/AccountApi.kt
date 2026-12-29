@@ -28,17 +28,6 @@ import com.fluxdown.core.protocol.ResetPasswordParams
 import com.fluxdown.core.protocol.SendCodeParams
 import com.fluxdown.core.protocol.SendNewEmailCodeParams
 import com.fluxdown.core.protocol.SessionDeviceDto
-import com.fluxdown.core.protocol.SyncAcceptPendingParams
-import com.fluxdown.core.protocol.SyncBulkParams
-import com.fluxdown.core.protocol.SyncBulkPlan
-import com.fluxdown.core.protocol.SyncCollectionPolicyParams
-import com.fluxdown.core.protocol.SyncHistoryEntry
-import com.fluxdown.core.protocol.SyncHistoryRevertParams
-import com.fluxdown.core.protocol.SyncLocalOnlyParams
-import com.fluxdown.core.protocol.SyncPending
-import com.fluxdown.core.protocol.SyncPendingIdParams
-import com.fluxdown.core.protocol.SyncScope
-import com.fluxdown.core.protocol.SyncScopeRules
 import com.fluxdown.core.protocol.TtlResult
 import com.fluxdown.core.protocol.VerifyCodeParams
 import com.fluxdown.core.protocol.callJson
@@ -49,7 +38,7 @@ import kotlinx.coroutines.withContext
 import java.util.Base64
 
 /**
- * 账户 / 同步 / 云连接的类型化 agent 调用：对 `HostSession` 通用通道的薄封装（同 iOS `AgentAPI`）。
+ * 账户 / 云连接的类型化 agent 调用：对 `HostSession` 通用通道的薄封装（同 iOS `AgentAPI`）。
  * 每个实例绑定创建时刻的会话快照；调用方每次操作都经 [AccountEnv.api] 取新实例，因此切换主机后的新调用
  * 自然落到新主机，旧会话上发起的多步流程不会悄悄续用到新主机上。
  * 失败抛 [HostException]；文案用 [AccountText.error]。
@@ -131,45 +120,6 @@ internal class AccountApi(private val session: HostSession) {
     /** [baseUrl] 为空 = 恢复默认地址。 */
     suspend fun setCloudEndpoint(baseUrl: String) =
         session.callUnit(HostMethod.agentCloudEndpointSet, CloudEndpointSetParams(baseUrl).toJson())
-
-    // ── 配置同步 ──
-
-    suspend fun syncEnable() = session.callUnit(HostMethod.agentSyncEnable)
-
-    suspend fun syncDisable() = session.callUnit(HostMethod.agentSyncDisable)
-
-    suspend fun syncNow() = session.callUnit(HostMethod.agentSyncNow)
-
-    suspend fun syncSetLocalOnly(params: SyncLocalOnlyParams) =
-        session.callUnit(HostMethod.agentSyncSetLocalOnly, params.toJson())
-
-    // ── 配置同步 v2（旧主机没有这些方法：`HostErrorCode.Unsupported`，见 [SyncScopeRules.isScopeUnavailable]） ──
-
-    /** 同步范围树（不含设置值）。 */
-    suspend fun syncScope(): SyncScope = SyncScope.fromJson(session.callJson(HostMethod.agentSyncScope))
-
-    suspend fun syncSetCollectionPolicy(params: SyncCollectionPolicyParams) =
-        session.callUnit(HostMethod.agentSyncSetCollectionPolicy, params.toJson())
-
-    suspend fun syncPending(): List<SyncPending> = SyncPending.listFromJson(session.callJson(HostMethod.agentSyncPending))
-
-    suspend fun syncAcceptPending(params: SyncAcceptPendingParams) =
-        session.callUnit(HostMethod.agentSyncAcceptPending, params.toJson())
-
-    suspend fun syncDismissPending(id: String) =
-        session.callUnit(HostMethod.agentSyncDismissPending, SyncPendingIdParams(id).toJson())
-
-    /** 以本机覆盖云端：[dryRun] 只返回将改 / 将删清单，确认后再以 `false` 执行。 */
-    suspend fun syncOverwriteCloud(dryRun: Boolean): SyncBulkPlan =
-        SyncBulkPlan.fromJson(session.callJson(HostMethod.agentSyncOverwriteCloud, SyncBulkParams(dryRun).toJson()))
-
-    /** 以云端恢复本机：[dryRun] 只返回将改 / 将删清单，确认后再以 `false` 执行。 */
-    suspend fun syncRestoreFromCloud(dryRun: Boolean): SyncBulkPlan =
-        SyncBulkPlan.fromJson(session.callJson(HostMethod.agentSyncRestoreFromCloud, SyncBulkParams(dryRun).toJson()))
-
-    suspend fun syncHistory(): List<SyncHistoryEntry> = SyncHistoryEntry.listFromJson(session.callJson(HostMethod.agentSyncHistory))
-
-    suspend fun syncRevert(id: String) = session.callUnit(HostMethod.agentSyncRevert, SyncHistoryRevertParams(id).toJson())
 
     // ── 云端设备 / 连接 ──
 

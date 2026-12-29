@@ -41,15 +41,5 @@ enum AccountText {
         return plain.date(from: value)
     }
 
-    /// 同步「已同步 · {time}」的相对时间文案。
-    static func syncAgo(_ ago: SyncRules.Ago) -> String {
-        switch ago {
-        case .justNow: L("cloudSyncTimeJustNow")
-        case let .minutes(n): L("cloudSyncTimeMinutesAgo", ["n": n])
-        case let .hours(n): L("cloudSyncTimeHoursAgo", ["n": n])
-        case let .days(n): L("cloudSyncTimeDaysAgo", ["n": n])
-        }
-    }
-
     static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 }

@@ -7,14 +7,12 @@ import com.fluxdown.app.R
 import com.fluxdown.app.i18n.str
 import com.fluxdown.core.host.HostException
 import com.fluxdown.core.protocol.RemoteTaskRules
-import com.fluxdown.core.protocol.SyncStatusDto
 import com.fluxdown.core.protocol.AccountErrorContext
 import com.fluxdown.core.protocol.AccountRules
-import com.fluxdown.core.protocol.SyncRules
 import androidx.compose.ui.res.stringResource as composeString
 
 /**
- * 账户 / 云同步文案：规则在 `:core` 的 [AccountRules] / [SyncRules]（只产出 i18n 键名），
+ * 账户文案：规则在 `:core` 的 [AccountRules] / [RemoteTaskRules]（只产出 i18n 键名），
  * 这里把键名映射到编译期的 `R.string`（不做运行期反射，缺键在编译期暴露）。
  */
 internal object AccountText {
@@ -80,43 +78,6 @@ internal object AccountText {
         "cloudConnectionConnecting" to R.string.cloudConnectionConnecting,
         "cloudConnectionReconnecting" to R.string.cloudConnectionReconnecting,
         "cloudConnectionDisconnected" to R.string.cloudConnectionDisconnected,
-        // 同步范围 v2：分组标题 / 项状态 / 待处理 / 动作 / 补填字段（键由 [com.fluxdown.core.protocol.SyncScopeRules] 等产出）
-        "syncScopeAppearance" to R.string.syncScopeAppearance,
-        "syncScopeGeneral" to R.string.syncScopeGeneral,
-        "syncScopeUi" to R.string.syncScopeUi,
-        "syncScopeDownload" to R.string.syncScopeDownload,
-        "syncScopeNotify" to R.string.syncScopeNotify,
-        "syncScopeProxy" to R.string.syncScopeProxy,
-        "syncScopeBt" to R.string.syncScopeBt,
-        "syncScopeBtGuard" to R.string.syncScopeBtGuard,
-        "syncScopeEd2k" to R.string.syncScopeEd2k,
-        "syncScopeCategories" to R.string.syncScopeCategories,
-        "syncScopeRss" to R.string.syncScopeRss,
-        "syncScopeWebhooks" to R.string.syncScopeWebhooks,
-        "syncScopePlugins" to R.string.syncScopePlugins,
-        "syncScopeOther" to R.string.syncScopeOther,
-        "syncScopeMixed" to R.string.syncScopeMixed,
-        "syncStateDirty" to R.string.syncStateDirty,
-        "syncStateLocal" to R.string.syncStateLocal,
-        "syncStateUnsupported" to R.string.syncStateUnsupported,
-        "syncStateUnsyncable" to R.string.syncStateUnsyncable,
-        "syncStateTooLarge" to R.string.syncStateTooLarge,
-        "syncReasonLocalPackage" to R.string.syncReasonLocalPackage,
-        "syncReasonDevMode" to R.string.syncReasonDevMode,
-        "syncReasonNeedsAppUpdate" to R.string.syncReasonNeedsAppUpdate,
-        "syncPendingTitle" to R.string.syncPendingTitle,
-        "syncPendingCredentials" to R.string.syncPendingCredentials,
-        "syncPendingConsent" to R.string.syncPendingConsent,
-        "syncPendingNeedsPlugin" to R.string.syncPendingNeedsPlugin,
-        "syncPendingIncoming" to R.string.syncPendingIncoming,
-        "syncPendingBulkDelete" to R.string.syncPendingBulkDelete,
-        "syncPendingFill" to R.string.syncPendingFill,
-        "syncPendingAccept" to R.string.syncPendingAccept,
-        "syncPendingDismiss" to R.string.syncPendingDismiss,
-        "syncPendingUrlNoCredentials" to R.string.syncPendingUrlNoCredentials,
-        "syncBulkDeleteFollow" to R.string.syncBulkDeleteFollow,
-        "syncBulkDeleteKeep" to R.string.syncBulkDeleteKeep,
-        "syncBulkDeleteRestore" to R.string.syncBulkDeleteRestore,
         "webhookFieldUrl" to R.string.webhookFieldUrl,
         "rssUrlLabel" to R.string.rssUrlLabel,
         "rssCookiesLabel" to R.string.rssCookiesLabel,
@@ -136,16 +97,6 @@ internal object AccountText {
     /** 远程任务命令失败文案：`remoteTaskGone` 与旧主机的裸 `notFound` 同为「云端已无此任务」，其余按 reason / code。 */
     fun remoteError(context: Context, e: HostException): String = context.getString(res(RemoteTaskRules.errorKey(e)))
 
-    /** 云同步失败 / 暂停原因（按 reason 本地化，未映射回退通用文案，不显示服务端诊断原文）。 */
-    fun syncReason(context: Context, sync: SyncStatusDto): String = context.getString(res(SyncRules.reasonKey(sync)))
-
-    /** 「已同步 · {time}」的相对时间。 */
-    fun syncAgo(context: Context, ago: SyncRules.Ago): String = when (ago) {
-        SyncRules.Ago.JustNow -> context.str(R.string.cloudSyncTimeJustNow)
-        is SyncRules.Ago.Minutes -> context.str(R.string.cloudSyncTimeMinutesAgo, "n" to ago.n)
-        is SyncRules.Ago.Hours -> context.str(R.string.cloudSyncTimeHoursAgo, "n" to ago.n)
-        is SyncRules.Ago.Days -> context.str(R.string.cloudSyncTimeDaysAgo, "n" to ago.n)
-    }
 }
 
 /** 组合内按键名取文案（规则层产出的键）。 */

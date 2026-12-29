@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -57,8 +56,6 @@ import com.fluxdown.app.shell.hostState
 import com.fluxdown.app.ui.RemoteAvatar
 import com.fluxdown.core.host.HostErrorCode
 import com.fluxdown.core.host.HostException
-import com.fluxdown.core.model.HostRef
-import com.fluxdown.core.protocol.AccountErrorContext
 import com.fluxdown.core.protocol.AccountRules
 import com.fluxdown.core.protocol.AgentSessionDto
 import com.fluxdown.core.protocol.CloudConnectionDto
@@ -67,12 +64,6 @@ import com.fluxdown.core.protocol.CloudPresence
 import com.fluxdown.core.protocol.HostCapability
 import com.fluxdown.core.protocol.HostSection
 import com.fluxdown.core.protocol.Json
-import com.fluxdown.core.protocol.SyncGroup
-import com.fluxdown.core.protocol.SyncGroupId
-import com.fluxdown.core.protocol.SyncGroupState
-import com.fluxdown.core.protocol.SyncPhase
-import com.fluxdown.core.protocol.SyncRules
-import com.fluxdown.core.protocol.SyncStatusDto
 import com.fluxdown.core.protocol.has
 import com.fluxdown.core.protocol.section
 import com.fluxdown.fluxui.controls.ButtonSize
@@ -81,7 +72,6 @@ import com.fluxdown.fluxui.controls.FluxActionRow
 import com.fluxdown.fluxui.controls.FluxButton
 import com.fluxdown.fluxui.controls.FluxField
 import com.fluxdown.fluxui.controls.FluxListRow
-import com.fluxdown.fluxui.controls.FluxSwitchRow
 import com.fluxdown.fluxui.controls.GlassSection
 import com.fluxdown.fluxui.controls.Tone
 import com.fluxdown.fluxui.icons.FluxIcon
@@ -101,25 +91,10 @@ import kotlinx.coroutines.launch
 
 /*
  * S2 · 账户（设置 → 账户）。随登录态呈现：未登录 Hero → 登录 / 注册 Sheet；已登录资料卡 → 账号与安全 → 云功能。
- * 会话 / 同步 / 云连接状态全部来自 `agent.session` / `agent.sync` / `agent.cloudConnection` 分区（无本地副本）。
+ * 会话 / 云连接状态全部来自 `agent.session` / `agent.cloudConnection` 分区（无本地副本）。
  * 断连只读：所有写操作置灰，顶部显示 `localServiceDisconnected`。没有套餐购买 / 订单 / 推荐入口（与 iOS 一致）；
  * 套餐徽标只读显示。
  */
-
-private const val SYNC_KEY = "sync"
-
-private fun scopeKey(group: SyncGroup): String = "scope.${group.id.wire}"
-
-@StringRes
-private fun SyncGroupId.label(): Int = when (this) {
-    SyncGroupId.Appearance -> R.string.syncScopeAppearance
-    SyncGroupId.General -> R.string.syncScopeGeneral
-    SyncGroupId.Ui -> R.string.syncScopeUi
-    SyncGroupId.Download -> R.string.syncScopeDownload
-    SyncGroupId.Bt -> R.string.syncScopeBt
-    SyncGroupId.Ed2k -> R.string.syncScopeEd2k
-    SyncGroupId.Categories -> R.string.syncScopeCategories
-}
 
 // ───────────────────────────── Sheet 路由 ─────────────────────────────
 
@@ -155,15 +130,12 @@ internal fun AccountPage() {
     val hostRef by container.host.collectAsStateWithLifecycle()
 
     val sessionRaw by remember { derivedStateOf { hostState.value.sections[HostSection.agentSession] } }
-    val syncRaw by remember { derivedStateOf { hostState.value.sections[HostSection.agentSync] } }
     val connectionRaw by remember { derivedStateOf { hostState.value.sections[HostSection.agentCloudConnection] } }
     val session = remember(sessionRaw) { AgentSessionDto.fromJson(Json.parseOrNull(sessionRaw)) }
-    val sync = remember(syncRaw) { SyncStatusDto.fromJson(Json.parseOrNull(syncRaw)) }
     val connection = remember(connectionRaw) { CloudConnectionDto.fromJson(Json.parseOrNull(connectionRaw)) }
     val readOnly by remember { derivedStateOf { hostState.value.isReadOnly } }
     val infoLoaded by remember { derivedStateOf { hostState.value.info != null } }
     val hasAuth by remember { derivedStateOf { hostState.value.has(HostCapability.agentAuth) } }
-    val hasSync by remember { derivedStateOf { hostState.value.has(HostCapability.agentSync) } }
     val hasRemote by remember { derivedStateOf { hostState.value.has(HostCapability.agentRemoteTasks) } }
     val onlineCount by remember { derivedStateOf { hostState.value.cloudDevices.count { !it.isCurrent && it.isOnline } } }
 
@@ -173,11 +145,7 @@ internal fun AccountPage() {
     var loggingOut by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val optimistic = remember { OptimisticValues<String, Boolean>() }
-    var syncingNow by remember { mutableStateOf(false) }
     var reconnecting by remember { mutableStateOf(false) }
-    var syncError by remember { mutableStateOf<String?>(null) }
-    val syncModel = remember(env) { SyncScopeModel(env, scope, haptics, overlays) }
 
     var endpoint by remember { mutableStateOf<CloudEndpointDto?>(null) }
     var endpointDraft by remember { mutableStateOf("") }
@@ -194,24 +162,10 @@ internal fun AccountPage() {
 
     // 切换主机：所有表单 / 多步流程都属于旧主机，一律关闭，不续用旧编辑请求。
     LaunchedEffect(hostRef.id) { route = null }
-    // 切换主机：同步范围树 / 待处理 / 确认 Sheet 都属于旧主机，一并清空；随后由下方的读取效果按新主机重新探测。
-    LaunchedEffect(hostRef.id) { syncModel.reset() }
     // 会话没了（退出 / 被撤销）或换了账号：依赖会话的编辑 Sheet 随之关闭。
     LaunchedEffect(userId) {
         if (route?.requiresSession == true) route = null
         errorText = null
-    }
-    // 状态推送到达：乐观开关放手。
-    LaunchedEffect(sync.enabled) { optimistic.settle(SYNC_KEY) }
-    LaunchedEffect(sync.localOnlyKeys) { SyncRules.groups.forEach { optimistic.settle(scopeKey(it)) } }
-    // 同步范围树（`agent.sync.scope`）：已登录且同步开启时读取，状态 / 待处理计数 / 本机专属键变化后刷新；
-    // 旧主机（method-not-found）由 [SyncScopeModel.legacy] 回退内置分组表；同步关闭 / 登出清空。
-    LaunchedEffect(hostRef.id, loggedIn && sync.enabled, hasSync, readOnly, sync.revision, sync.pendingCount, sync.localOnlyKeys) {
-        if (loggedIn && sync.enabled && hasSync) {
-            if (!readOnly) syncModel.load()
-        } else {
-            syncModel.reset()
-        }
     }
     // FluxCloud 服务地址（仅调试构建可编辑）：主机切换 / 重连后重新读取；旧主机没有该方法 / 暂时不可用 → 保持隐藏。
     LaunchedEffect(readOnly, hostRef.id, hasAuth) {
@@ -298,49 +252,6 @@ internal fun AccountPage() {
         overlays.toast(copiedText, FluxToastKind.Success, FluxIcons.Copy)
     }
 
-    fun setSync(enabled: Boolean) {
-        syncError = null
-        scope.launch {
-            val failure = optimistic.commit(SYNC_KEY, enabled) {
-                val api = env.api()
-                if (enabled) api.syncEnable() else api.syncDisable()
-            }
-            if (failure != null) {
-                syncError = env.error(failure, AccountErrorContext.Sync)
-                haptics.reject()
-            }
-        }
-    }
-
-    fun syncNow() {
-        if (syncingNow) return
-        syncingNow = true
-        syncError = null
-        scope.launch {
-            try {
-                env.api().syncNow()
-                haptics.confirm()
-            } catch (e: HostException) {
-                syncError = env.error(e, AccountErrorContext.Sync)
-                haptics.reject()
-            } finally {
-                syncingNow = false
-            }
-        }
-    }
-
-    fun toggleScope(group: SyncGroup, from: SyncGroupState) {
-        val params = group.toggleParams(from)
-        syncError = null
-        scope.launch {
-            val failure = optimistic.commit(scopeKey(group), !params.localOnly) { env.api().syncSetLocalOnly(params) }
-            if (failure != null) {
-                syncError = env.error(failure, AccountErrorContext.Sync)
-                haptics.reject()
-            }
-        }
-    }
-
     /** 云连接未建立时重试：先请求立即重连，再刷新设备名册（同 Web `DevicesCard.refresh`）。 */
     fun reconnect() {
         if (reconnecting) return
@@ -386,8 +297,6 @@ internal fun AccountPage() {
     // ── 渲染 ──
 
     val editableEndpoint = endpoint?.takeIf { it.editable }
-    val phase = SyncRules.phase(sync)
-    val syncActive = loggedIn && sync.enabled
     val presenceKnown = CloudPresence.isKnown(connection, localReady = !readOnly)
     val unsupported = infoLoaded && !hasAuth
 
@@ -505,105 +414,12 @@ internal fun AccountPage() {
                 GlassSection {
                     row(hasIcon = true) {
                         FluxListRow(
-                            title = str(R.string.accountFeatureConfigSync),
-                            subtitle = str(R.string.accountFeatureConfigSyncDesc),
-                            icon = FluxIcons.CloudSync,
-                            iconTone = Tone.Accent,
-                        )
-                    }
-                    row(hasIcon = true) {
-                        FluxListRow(
                             title = str(R.string.accountFeatureMultiDevice),
                             subtitle = str(R.string.accountFeatureMultiDeviceDesc),
                             icon = FluxIcons.Network,
                             iconTone = Tone.Accent,
                         )
                     }
-                }
-            }
-        }
-
-        // ── 云功能：配置同步 ──
-        if (hasSync) {
-            flowItem(index++, gate, "cloud") {
-                GlassSection(title = str(R.string.accountGroupCloudFeatures), footer = str(R.string.accountCloudFeaturesDesc)) {
-                    row(hasIcon = true) {
-                        val status = syncStatusLine(sync, phase, loggedIn)
-                        Box(Modifier.settingsFocus("account.cloudSync")) {
-                            FluxSwitchRow(
-                                title = str(R.string.cloudSyncTitle),
-                                subtitle = status.text,
-                                icon = status.icon,
-                                iconTone = status.tone,
-                                checked = loggedIn && optimistic.value(SYNC_KEY, sync.enabled),
-                                onCheckedChange = ::setSync,
-                                enabled = !readOnly && loggedIn && !optimistic.isPending(SYNC_KEY),
-                            )
-                        }
-                    }
-                    // 控制的是远端主机时,同步状态 / 范围都属于那台主机:标明是哪台。
-                    if (hostRef is HostRef.Remote) {
-                        row {
-                            FluxListRow(title = str(R.string.syncHostLabel, "name" to hostRef.localizedName()))
-                        }
-                    }
-                    if (syncActive) {
-                        row(hasIcon = true) {
-                            FluxActionRow(
-                                title = str(R.string.cloudSyncNow),
-                                icon = FluxIcons.RefreshCw,
-                                loading = syncingNow,
-                                enabled = !readOnly && !sync.halted,
-                                onClick = ::syncNow,
-                            )
-                        }
-                    }
-                    syncError?.let { text -> custom(padded = true) { AccountErrorLabel(text) } }
-                }
-            }
-            if (syncActive) {
-                if (sync.newerAppVersion != null) {
-                    flowItem(index++, gate, "syncVersionNewer") {
-                        FluxBanner(
-                            text = str(R.string.syncVersionNewerDesc, "version" to sync.newerAppVersion),
-                            title = str(R.string.syncVersionNewerTitle),
-                        )
-                    }
-                }
-                if (sync.outdatedDevices.isNotEmpty()) {
-                    flowItem(index++, gate, "syncVersionOutdated") {
-                        val unknown = str(R.string.syncVersionUnknown)
-                        FluxBanner(
-                            text = str(
-                                R.string.syncVersionOutdatedDesc,
-                                "devices" to sync.outdatedDevices.joinToString(", ") { "${it.name} (${it.appVersion ?: unknown})" },
-                            ),
-                            title = str(R.string.syncVersionOutdatedTitle),
-                        )
-                    }
-                }
-                if (syncModel.legacy) {
-                    flowItem(index++, gate, "syncScope") {
-                        GlassSection(title = str(R.string.syncScopeTitle), footer = str(R.string.syncScopeDesc)) {
-                            SyncRules.groups.forEachIndexed { i, group ->
-                                val state = group.state(sync.localOnlyKeys)
-                                val key = scopeKey(group)
-                                row {
-                                    Box(if (i == 0) Modifier.settingsFocus("account.syncScope") else Modifier) {
-                                        FluxSwitchRow(
-                                            title = str(group.id.label()),
-                                            subtitle = if (state == SyncGroupState.Mixed) str(R.string.syncScopeMixed) else null,
-                                            checked = optimistic.value(key, state == SyncGroupState.Sync),
-                                            onCheckedChange = { toggleScope(group, state) },
-                                            enabled = !readOnly && !optimistic.isPending(key),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    index = syncScopeSections(syncModel, sync, readOnly, gate, index)
                 }
             }
         }
@@ -712,7 +528,6 @@ internal fun AccountPage() {
             }
         }
     }
-    SyncScopeSheetHost(syncModel, readOnly)
     }
 }
 
@@ -845,33 +660,6 @@ private fun ConnectionRow(
     }
 }
 
-private class SyncStatusLine(val icon: ImageVector, val tone: Tone, val text: String)
-
-/** 同步状态行（优先级：未登录 → 未启用 → 暂停 → 失败 → 连接中 → 同步中 → 已同步）。 */
-@Composable
-private fun syncStatusLine(sync: SyncStatusDto, phase: SyncPhase, loggedIn: Boolean): SyncStatusLine {
-    if (!loggedIn) return SyncStatusLine(FluxIcons.CloudOff, Tone.Neutral, str(R.string.cloudSyncLoginRequired))
-    val context = LocalContext.current
-    val reason = str(AccountText.res(SyncRules.reasonKey(sync)))
-    return when (phase) {
-        SyncPhase.Off -> SyncStatusLine(FluxIcons.CloudOff, Tone.Neutral, str(R.string.cloudSyncDesc))
-        SyncPhase.Halted -> SyncStatusLine(FluxIcons.CirclePause, Tone.Amber, str(R.string.cloudSyncStatusHalted, "reason" to reason))
-        SyncPhase.Error -> SyncStatusLine(FluxIcons.CloudAlert, Tone.Coral, str(R.string.cloudSyncStatusError, "reason" to reason))
-        SyncPhase.Connecting -> SyncStatusLine(FluxIcons.Cloud, Tone.Neutral, str(R.string.cloudSyncStatusConnecting))
-        SyncPhase.Syncing -> SyncStatusLine(FluxIcons.CloudSync, Tone.Accent, str(R.string.cloudSyncStatusSyncing))
-        SyncPhase.Synced -> {
-            val at = sync.lastSyncedAtUnixMs
-            val text = if (at == null) {
-                str(R.string.cloudSyncStatusSynced)
-            } else {
-                val ago = AccountText.syncAgo(context, SyncRules.ago(at, System.currentTimeMillis()))
-                str(R.string.cloudSyncStatusSyncedAt, "time" to ago)
-            }
-            SyncStatusLine(FluxIcons.CloudCheck, Tone.Mint, text)
-        }
-    }
-}
-
 // ───────────────────────────── 搜索 ─────────────────────────────
 
 /**
@@ -880,8 +668,6 @@ private fun syncStatusLine(sync: SyncStatusDto, phase: SyncPhase, loggedIn: Bool
  */
 internal fun accountSearchEntries(ctx: SettingsSearchContext): List<SettingsEntry> {
     val session = AgentSessionDto.fromJson(ctx.state.section(HostSection.agentSession))
-    val sync = SyncStatusDto.fromJson(ctx.state.section(HostSection.agentSync))
-    val cloudCrumb = ctx.crumb(R.string.settingsCatAccount, R.string.accountGroupCloudFeatures)
     return buildList {
         if (session != null) {
             add(
@@ -891,22 +677,6 @@ internal fun accountSearchEntries(ctx: SettingsSearchContext): List<SettingsEntr
                     ctx.crumb(R.string.settingsCatAccount), FluxIcons.ShieldCheck,
                 ),
             )
-        }
-        if (ctx.has(HostCapability.agentSync)) {
-            add(
-                ctx.entry(
-                    "account.cloudSync", SettingsPage.Account, "cloud",
-                    R.string.cloudSyncTitle, R.string.cloudSyncDesc, cloudCrumb, FluxIcons.CloudSync,
-                ),
-            )
-            if (session != null && sync.enabled) {
-                add(
-                    ctx.entry(
-                        "account.syncScope", SettingsPage.Account, "syncScope",
-                        R.string.syncScopeTitle, R.string.syncScopeDesc, cloudCrumb, FluxIcons.CloudSync,
-                    ),
-                )
-            }
         }
         if (ctx.has(HostCapability.agentRemoteTasks)) {
             add(

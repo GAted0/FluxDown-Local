@@ -373,11 +373,7 @@ internal fun LogsSection(ctx: SettingsCtx, model: LogExportModel, scope: Corouti
         }
     }
     val sizeUnitHint = str(R.string.mobileLogSizeUnitLabel, "unit" to units.byteLabel(2))
-    val footer = if (ctx.form.has("log_max_size_mb") && ctx.cloud("log_max_size_mb") != null) {
-        exportDesc + "\n" + str(R.string.settingsSyncLegend)
-    } else {
-        exportDesc
-    }
+    val footer = exportDesc
     GlassSection(title = str(R.string.mobileLogsTitle), footer = footer) {
         if (supportsLogLevel(ctx.form)) {
             settingChoice(ctx, LOG_LEVEL_KEY, R.string.diagnosticsLogLevel, R.string.diagnosticsLogLevelDesc, id = LOG_LEVEL_ID) {

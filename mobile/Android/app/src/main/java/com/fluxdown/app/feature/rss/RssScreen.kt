@@ -61,11 +61,6 @@ import com.fluxdown.app.actions.LocalTaskActions
 import com.fluxdown.app.actions.TaskActions
 import com.fluxdown.app.feature.devices.GlyphTile
 import com.fluxdown.app.feature.devices.localizedName
-import com.fluxdown.app.feature.settings.account.SyncDraftsSection
-import com.fluxdown.app.feature.settings.account.SyncMemberBadge
-import com.fluxdown.app.feature.settings.account.SyncMemberTag
-import com.fluxdown.app.feature.settings.account.rememberSyncCollectionMarks
-import com.fluxdown.app.feature.settings.account.syncBadgeDescription
 import com.fluxdown.app.i18n.str
 import com.fluxdown.app.nav.LocalNavigator
 import com.fluxdown.app.nav.Route
@@ -75,7 +70,6 @@ import com.fluxdown.app.shell.hostState
 import com.fluxdown.core.host.HostException
 import com.fluxdown.core.host.HostSession
 import com.fluxdown.core.model.RssSource
-import com.fluxdown.core.protocol.SyncMemberKey
 import com.fluxdown.core.store.Connection
 import com.fluxdown.core.store.HostStore
 import com.fluxdown.fluxui.chrome.FluxGlassIconButton
@@ -147,8 +141,6 @@ fun RssScreen() {
     val failing by remember { derivedStateOf { sources.count { it.failCount > 0 } } }
 
     val controller = rememberRssController()
-    val syncMarks = rememberSyncCollectionMarks(SyncMemberKey.RSS_SOURCES_SCOPE)
-    val hasDrafts = syncMarks.drafts.isNotEmpty()
     val nowSec by rememberNowSeconds()
     val nowMin = nowSec / 60
 
@@ -205,18 +197,8 @@ fun RssScreen() {
             }
         }
 
-        if (hasDrafts) {
-            item(key = "sync-drafts") {
-                SyncDraftsSection(
-                    marks = syncMarks,
-                    icon = FluxIcons.Rss,
-                    modifier = Modifier.padding(horizontal = margin, vertical = 6.dp).fluxFlowIn(1, gate, "sync-drafts"),
-                )
-            }
-        }
-
         if (sources.isEmpty()) {
-            if (!hasDrafts) item(key = "empty") {
+            item(key = "empty") {
                 Box(Modifier.fillMaxWidth().padding(top = 56.dp), contentAlignment = Alignment.Center) {
                     FluxEmpty(
                         glyph = FluxGlyph.Rss,
@@ -253,13 +235,11 @@ fun RssScreen() {
                     onOpen = { nav.push(Route.RssItems(source.sourceId)) },
                     onMarkRead = { controller.markAllRead(listOf(source)) },
                     onCopy = { controller.copyLink(source) },
-                    syncBadge = syncMarks.badge(source.sourceId),
                     modifier = Modifier.fluxFlowIn(index + 3, gate, source.sourceId),
                 )
             }
         }
     }
-    syncMarks.Sheets()
 }
 
 // ── 汇总 ────────────────────────────────────────────────────────────────
@@ -307,7 +287,6 @@ private fun FeedRow(
     onOpen: () -> Unit,
     onMarkRead: () -> Unit,
     onCopy: () -> Unit,
-    syncBadge: SyncMemberBadge?,
     modifier: Modifier = Modifier,
 ) {
     val c = FluxTheme.colors
@@ -341,7 +320,6 @@ private fun FeedRow(
         meta.text,
         source.lastError.takeIf { failed && it.isNotBlank() },
         unreadText,
-        syncBadge?.let { syncBadgeDescription(it) },
     ).joinToString(", ")
 
     val menuItems = listOf(
@@ -428,7 +406,6 @@ private fun FeedRow(
                             overflow = TextOverflow.MiddleEllipsis,
                         )
                         if (!source.enabled) FluxTag(str(R.string.mobileRssDisabled))
-                        if (syncBadge != null) SyncMemberTag(syncBadge)
                     }
                     FluxText(host, style = t.sm, color = c.inkMuted, maxLines = 1)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -524,4 +501,3 @@ internal fun rememberNowSeconds(): State<Long> {
     }
     return now
 }
-

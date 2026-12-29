@@ -45,7 +45,6 @@ import com.fluxdown.core.format.FileSizeUnits
 import com.fluxdown.core.protocol.SettingsForm
 import com.fluxdown.core.protocol.preferences
 import com.fluxdown.fluxui.chrome.FluxPill
-import com.fluxdown.fluxui.controls.CloudMark
 import com.fluxdown.fluxui.controls.FluxField
 import com.fluxdown.fluxui.controls.FluxFieldRow
 import com.fluxdown.fluxui.controls.FluxListRow
@@ -64,7 +63,7 @@ import kotlin.math.roundToLong
 /*
  * 设置页通用行构件（所有设置分类页共用，禁止各页另造一套）。
  * - 读：[SettingsCtx.form]（乐观值 ?: 主机值 ?: 目录默认）；写：[SettingsCtx.editor]（唯一写入口）。
- * - 每行：☁︎ 云同步标记（[SettingsCtx.cloud]：登录且同步开启时显示，点按切换本机专属）、失败说明（[ConfigEditor.failures]）、
+ * - 每行：失败说明（[ConfigEditor.failures]）、
  *   搜索定位高亮（[settingsFocus]，`id` = [SettingsEntry.id]）。
  * - 只读（断线）时控件置灰；daemon 键在配置未加载时整行不渲染（[SettingsForm.has]）。
  */
@@ -77,11 +76,8 @@ internal class SettingsCtx(
     val readOnly: Boolean,
     /** 当前主机是本机（进程内引擎）：本机路径 / 系统集成类的行据此分支。 */
     val isLocalHost: Boolean,
-    private val marks: SyncRowMarks,
     val openPicker: (PickerSpec) -> Unit,
 ) {
-    /** 行标题后的云标：登录且同步开启时，同步目录里的键显示「已同步 / 仅本机」，点按切换；其余为 null。 */
-    fun cloud(key: String): CloudMark? = marks.mark(key)
 }
 
 /** 绑定当前主机状态与全局 [ConfigEditor]；[openPicker] 由页面的 [PickerSheetHost] 承接。 */
@@ -92,13 +88,12 @@ internal fun rememberSettingsCtx(openPicker: (PickerSpec) -> Unit): SettingsCtx 
     val container = LocalAppContainer.current
     val hostRef by container.host.collectAsStateWithLifecycle()
     val config by remember { derivedStateOf { host.value.config } }
-    val marks = rememberSyncRowMarks()
     val prefs by remember { derivedStateOf { host.value.preferences.values } }
     val readOnly by remember { derivedStateOf { host.value.isReadOnly } }
     val form = remember(editor, config, prefs) { SettingsForm(config, editor.optimistic, prefs, editor.optimisticPrefs) }
     val latestPicker by rememberUpdatedState(openPicker)
-    return remember(editor, form, readOnly, hostRef, marks) {
-        SettingsCtx(editor, form, readOnly, hostRef is HostRef.Local, marks) { latestPicker(it) }
+    return remember(editor, form, readOnly, hostRef) {
+        SettingsCtx(editor, form, readOnly, hostRef is HostRef.Local) { latestPicker(it) }
     }
 }
 
@@ -178,7 +173,6 @@ internal fun GlassSectionScope.settingSwitch(
                 title = str(title),
                 subtitle = desc?.let { str(it) },
                 checked = ctx.form.bool(key),
-                cloud = ctx.cloud(key),
                 enabled = enabled && !ctx.readOnly,
                 onCheckedChange = { on -> onChange?.invoke(on) ?: ctx.editor.set(key, SettingsForm.wire(on)) },
             )
@@ -219,7 +213,6 @@ internal fun GlassSectionScope.settingStepper(
                 },
                 editable = true,
                 enabled = !ctx.readOnly,
-                cloud = ctx.cloud(key),
             )
         }
     }
@@ -245,7 +238,6 @@ internal fun GlassSectionScope.settingChoice(
                 subtitle = desc?.let { str(it) },
                 value = items.firstOrNull { it.value == current }?.label ?: current,
                 chevron = true,
-                cloud = ctx.cloud(key),
                 enabled = !ctx.readOnly,
                 onClick = { ctx.openPicker(PickerSpec(name, items, current) { ctx.editor.set(key, it) }) },
             )
@@ -269,7 +261,7 @@ internal fun GlassSectionScope.settingNumber(
     row {
         SettingRowBox(ctx, id, key) {
             val template = stringResource(R.string.mobileAdjustedTo)
-            FluxFieldRow(title = str(title), subtitle = desc?.let { str(it) }, cloud = ctx.cloud(key)) {
+            FluxFieldRow(title = str(title), subtitle = desc?.let { str(it) }) {
                 FluxNumberField(
                     value = ctx.form.long(key, default),
                     onValueChange = { ctx.editor.set(key, it.toString()) },
@@ -295,7 +287,7 @@ internal fun GlassSectionScope.settingSpeed(
     row {
         SettingRowBox(ctx, id, key) {
             val name = str(title)
-            FluxFieldRow(title = name, subtitle = desc?.let { str(it) }, cloud = ctx.cloud(key)) {
+            FluxFieldRow(title = name, subtitle = desc?.let { str(it) }) {
                 SpeedLimitControl(
                     bytes = ctx.form.long(key, 0L),
                     onChange = { ctx.editor.set(key, it.toString()) },
@@ -326,7 +318,7 @@ internal fun GlassSectionScope.settingText(
         SettingRowBox(ctx, id, key) {
             val hint = desc?.let { str(it) }
             val subtitle = if (hint != null && detail != null) "$hint · $detail" else hint ?: detail
-            FluxFieldRow(title = str(title), subtitle = subtitle, cloud = ctx.cloud(key)) {
+            FluxFieldRow(title = str(title), subtitle = subtitle) {
                 CommitTextField(
                     value = ctx.form.string(key),
                     onCommit = { ctx.editor.set(key, it) },

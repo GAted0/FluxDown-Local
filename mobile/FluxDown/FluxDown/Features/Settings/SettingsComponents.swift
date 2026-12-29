@@ -166,9 +166,6 @@ struct SettingsPage<Content: View>: View {
                     }
                 }
                 content
-                if showsSyncLegend {
-                    Section {} footer: { SettingsSyncLegend() }
-                }
             }
             .readableContentWidth()
             .navigationTitle(title)
@@ -181,44 +178,13 @@ struct SettingsPage<Content: View>: View {
                 }
             }
             .task(id: focus.revision) { await focus.reveal(using: proxy, reduceMotion: reduceMotion) }
-            // 设置行云标记按范围树判定（旧主机 / 树未到达时按同步状态里的 `localOnlyKeys`）：任何页面都可能有同步行，
-            // 所以不依赖页脚图例；读取只在同步状态推送时发生。
-            .syncScopeFeed()
         }
-    }
-}
-
-// MARK: - ☁︎ 同步标记
-
-/// ☁︎ 标记（标题后 12pt `cloud`，tertiary；VoiceOver 读「已同步」）。FluxCloud 是第三方服务，不得用受限的 `icloud*`。
-struct SettingsSyncMark: View {
-    var body: some View {
-        Image(systemName: FluxSymbol.cloud)
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            .accessibilityLabel(L("settingsSyncedA11y"))
-    }
-}
-
-/// 页脚图例。
-struct SettingsSyncLegend: View {
-    var body: some View {
-        Label {
-            Text(L("settingsSyncLegend"))
-        } icon: {
-            Image(systemName: FluxSymbol.cloud).accessibilityHidden(true)
-        }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .labelStyle(.titleAndIcon)
     }
 }
 
 // MARK: - 行：文字块
 
-/// 标题（+ ☁︎）+ 说明（≤2 行 `.footnote` `.secondary`）。
-/// `syncKeys` 给出（行绑定的同步目录键）时，云标记随云同步状态实时显示并可点击切换；
-/// 未登录 / 同步未启用时回退静态 ☁︎（`synced` = 默认参与同步）。
+/// 标题 + 说明（≤2 行 `.footnote` `.secondary`）。
 struct SettingsText: View {
     let title: String
     var detail: String?
@@ -227,14 +193,7 @@ struct SettingsText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(title)
-                if !syncKeys.isEmpty {
-                    SettingsRowSyncMark(syncKeys: syncKeys, defaultSynced: synced)
-                } else if synced {
-                    SettingsSyncMark()
-                }
-            }
+            Text(title)
             if let detail, !detail.isEmpty {
                 Text(detail)
                     .font(.footnote)

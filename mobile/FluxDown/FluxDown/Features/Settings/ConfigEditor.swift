@@ -447,7 +447,7 @@ final class ContainerConfigTransport: ConfigTransport {
     }
 
     func usesLegacySyncCatalog() async -> Bool {
-        await container.syncScope.isLegacyCatalog(host: container.host, api: container.agent)
+        true
     }
 
     func report(_ message: String) {

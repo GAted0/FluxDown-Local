@@ -38,7 +38,6 @@ final class ContainerDaemonConfigPort: DaemonConfigPort {
     }
 
     func usesLegacySyncCatalog() async -> Bool {
-        guard let container else { return false }
-        return await container.syncScope.isLegacyCatalog(host: container.host, api: container.agent)
+        true
     }
 }

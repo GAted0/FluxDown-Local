@@ -70,7 +70,6 @@ private struct ExtensionsContent: View {
             }
         }
         .environment(model)
-        .syncScopeFeed()
         .fluxAnimation(.smooth, value: tab)
         .pluginAutoDisabledToasts()
         .task(id: readOnly) { await model.ensureMarketLoaded() }
@@ -137,41 +136,20 @@ private struct ExtensionsContent: View {
 
     @ViewBuilder
     private func pluginSections(_ installed: [PluginDto], readOnly: Bool) -> some View {
-        // 云同步：同步来的插件等待本机授权时置顶,并在列表上方给出提示。
-        let sync = container.syncScope
-        let active = container.syncActivity().active
-        let pinned = active
-            ? SyncScopeRules.pinConsentPending(installed, pending: sync.pending)
-            : (plugins: installed, pinned: 0)
-        let list = pinned.plugins
-        let waiting = Set(list.prefix(pinned.pinned).map(\.identity))
-        let consentCount = active ? sync.consentPending.count : 0
-        if consentCount > 0 {
-            Section {
-                Banner(
-                    text: L("syncConsentPendingHint", ["count": consentCount]),
-                    tone: .warning,
-                    systemImage: FluxSymbol.warning
-                )
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
-        }
-        ResolverUrlConflictSection(plugins: list)
+        ResolverUrlConflictSection(plugins: installed)
         Section {
-            if list.isEmpty {
+            if installed.isEmpty {
                 Label(L("pluginsEmpty"), systemImage: "puzzlepiece.extension")
                     .foregroundStyle(.secondary)
             }
-            ForEach(list) { plugin in
+            ForEach(installed) { plugin in
                 NavigationLink {
                     PluginDetailPage(identity: plugin.identity)
                 } label: {
                     PluginRow(
                         plugin: plugin,
                         update: model.update(for: plugin),
-                        yanked: PluginMarket.installedVersionYanked(model.marketEntries, plugin: plugin),
-                        consentWaiting: waiting.contains(plugin.identity)
+                        yanked: PluginMarket.installedVersionYanked(model.marketEntries, plugin: plugin)
                     )
                 }
                 // 卸载只弹确认框：不用 `role: .destructive`（会让 List 先行移除该行而数据未变，导致行数不一致崩溃）。
@@ -367,8 +345,6 @@ struct PluginRow: View {
     let plugin: PluginDto
     let update: MarketEntry?
     let yanked: String?
-    /// 云同步来的插件在本机等待授权（置顶显示）。
-    var consentWaiting = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -393,9 +369,6 @@ struct PluginRow: View {
                         .lineLimit(2)
                 }
                 badges
-                if consentWaiting {
-                    StatusBadge(text: L("syncPendingConsent"), tone: .warning, systemImage: FluxSymbol.warning)
-                }
                 if plugin.loadFailed {
                     Text(ExtensionErrorText.pluginLoadFailure(plugin))
                         .font(.footnote)

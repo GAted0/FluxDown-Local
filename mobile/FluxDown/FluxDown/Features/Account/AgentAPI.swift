@@ -1,7 +1,7 @@
 import FluxDomain
 import Foundation
 
-/// 账户 / 同步 / 云端设备 / 远程任务 / 局域网直连的类型化 agent 调用：对 `HostSession.call` 的薄封装
+/// 账户 / 云端设备 / 远程任务 / 局域网直连的类型化 agent 调用：对 `HostSession.call` 的薄封装
 /// （方法名见 `HostMethod`，DTO 见 `FluxDomain/Protocol/{Account,Sync,Devices,Link,RemoteTasks}.swift`）。
 ///
 /// 每次调用都取当前会话快照（`AppContainer.agent`），因此切换主机后的新调用自然落到新主机。
@@ -120,65 +120,6 @@ struct AgentAPI: Sendable {
     /// `baseUrl` 为空 = 恢复默认地址。
     func setCloudEndpoint(baseUrl: String) async throws(HostError) {
         try await session.callVoid(HostMethod.agentCloudEndpointSet, params: CloudEndpointSetParams(baseUrl: baseUrl))
-    }
-
-    // MARK: 配置同步
-
-    func syncEnable() async throws(HostError) {
-        try await session.callVoid(HostMethod.agentSyncEnable)
-    }
-
-    func syncDisable() async throws(HostError) {
-        try await session.callVoid(HostMethod.agentSyncDisable)
-    }
-
-    func syncNow() async throws(HostError) {
-        try await session.callVoid(HostMethod.agentSyncNow)
-    }
-
-    func syncSetLocalOnly(_ params: SyncLocalOnlyParams) async throws(HostError) {
-        try await session.callVoid(HostMethod.agentSyncSetLocalOnly, params: params)
-    }
-
-    /// 同步范围树；旧主机没有该方法（`SyncScopeRules.isScopeUnavailable`）。
-    func syncScope() async throws(HostError) -> SyncScopeDto {
-        try await session.call(HostMethod.agentSyncScope)
-    }
-
-    func syncSetCollectionPolicy(_ params: SyncCollectionPolicyParams) async throws(HostError) {
-        let _: SyncStatusDto = try await session.call(HostMethod.agentSyncSetCollectionPolicy, params: params)
-    }
-
-    /// 单项解码失败只丢弃该项（`LossyArray`），不让整份待处理列表读取失败。
-    func syncPending() async throws(HostError) -> [SyncPendingDto] {
-        let list: LossyArray<SyncPendingDto> = try await session.call(HostMethod.agentSyncPending)
-        return list.elements
-    }
-
-    func syncAcceptPending(_ params: SyncAcceptPendingParams) async throws(HostError) {
-        let _: SyncStatusDto = try await session.call(HostMethod.agentSyncAcceptPending, params: params)
-    }
-
-    func syncDismissPending(id: String) async throws(HostError) {
-        let _: SyncStatusDto = try await session.call(HostMethod.agentSyncDismissPending, params: SyncPendingIdParams(id: id))
-    }
-
-    /// `dryRun == true` 只返回清单，不改任何数据。
-    func syncOverwriteCloud(dryRun: Bool) async throws(HostError) -> SyncBulkPlanDto {
-        try await session.call(HostMethod.agentSyncOverwriteCloud, params: SyncBulkParams(dryRun: dryRun))
-    }
-
-    func syncRestoreFromCloud(dryRun: Bool) async throws(HostError) -> SyncBulkPlanDto {
-        try await session.call(HostMethod.agentSyncRestoreFromCloud, params: SyncBulkParams(dryRun: dryRun))
-    }
-
-    func syncHistory() async throws(HostError) -> [SyncHistoryEntryDto] {
-        let list: LossyArray<SyncHistoryEntryDto> = try await session.call(HostMethod.agentSyncHistory)
-        return list.elements
-    }
-
-    func syncRevert(id: String) async throws(HostError) {
-        let _: SyncStatusDto = try await session.call(HostMethod.agentSyncRevert, params: SyncHistoryRevertParams(id: id))
     }
 
     // MARK: 云端设备
