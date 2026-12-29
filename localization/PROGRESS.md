@@ -6,15 +6,24 @@
 - **S1 最新可核验 Actions 证据**：提交 `c4f5abaa57f95041499b43da138d611fb43d7792` 的 `Local Check`（run `52534403142`）全部 7 个 job 成功，包括 `Agent legacy cloud notify stack regression`、`Cloud notify removal regressions`、`P04 contract fixtures and static checks`、Rust/GPUI/Web 共用检查。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
-## S1 三目标范围与共享测试迁移（本轮；S2–S4 尚未实施）
+## S1 三目标范围与共享测试迁移（历史；S2 已实施，S3/S4 尚未实施）
 
 - **当前产品范围**：只支持 Windows x64 原生便携 ZIP、Debian 13 Docker `linux/amd64` / `linux/arm64`；Docker 内嵌 Web 保留。其余源码保留、不作产品或必测平台；详见 `POLICY.md` §0。旧的移动端/扩展/其他平台记录保留为历史。
 - **测试迁移**：`native/mobile/tests/mobile/cloud_notify_e2e.rs` 的旧 `cloudNotify` 兼容行为迁移到平台中立的 `native/agent/tests/local_stack_recovery.rs::legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart`：真实 agent + 真实 daemon、服务端临时观察器（无固定端口）、无账号旧状态、修改默认保存目录、回环下载、重启保留、重连/退出，且通知端点与 `/api/v1/devices/current` PATCH 零请求。移动端专用 `embedded_host`、`local_e2e` 与库测试不再作为 CI 门禁，源码与历史保留。
 - **已有等效测试复用**：`native/agent/src/gateway.rs::removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged` 继续覆盖有效凭据/未授权/局域网会话拒绝旧通知 RPC、状态不变与无外联；`native/agent/src/runtime.rs::run_agent_startup_serves_legacy_state_without_cloud_notify_requests` 已改为临时端口观察器并区分对照/产品计数；`daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy` 保留。
 - **CI**：`.github/workflows/local-check.yml` 移除 Mobile core compile、Mobile library tests、Mobile embedded host integration tests 及全部 `fluxdown_mobile` 调用；保留 C2/C3/C4、Web/GPUI/Rust 共用验证，并新增 `Agent legacy cloud notify stack regression` 精确运行迁移后的集成测试。
 - **静态合同**：`verify_contracts.py` 停止 Kotlin/Swift 移动端方法表校验与 `check_mobile_sync_removed`；`check_mcp_removed` 仅精确跳过 `mobile/`、`native/mobile/`，仍扫描其余 `native/`、Web、Rust、GPUI 与通配检查；保留 `check_gpui_sync_removed`，并补休眠 Path 排除与旧 GPUI 标记回归自检。`test_evidence.json` 移除 mobile 目标并登记迁移后的 agent 集成测试。
-- **验证状态**：`c4f5abaa57f95041499b43da138d611fb43d7792` 的 Local Check 全部 job `success`，其中迁移后的 `Agent legacy cloud notify stack regression` 已执行成功；S1 实施完成并通过 CI 验证。S2、S3、S4 尚未实施。
+- **验证状态**：`c4f5abaa57f95041499b43da138d611fb43d7792` 的 Local Check 全部 job `success`，其中迁移后的 `Agent legacy cloud notify stack regression` 已执行成功；S1 实施完成并通过 CI 验证。S2 本轮已实施待 CI，S3、S4 尚未实施。
 - **CI 修复**：`24181f553` 的 Actions 暴露 `native/agent/tests/local_stack_recovery.rs` 新集成测试引用未定义的 `STEP`（改为既有 `TOKEN_WAIT`），以及 `cargo fmt --all --check` 对 `runtime.rs` 调用换行和 `CloudObserver` listener 链式调用的两处差异；`c4f5abaa` 修正后 Local Check 成功。
+
+## S2 Local Check 与 Local Maintenance 收窄（本轮；S3/S4 尚未实施）
+
+- **GPUI Windows 检查**：`.github/workflows/local-check.yml` 的 `gpui-check` 改为 `windows-latest`，显式安装/使用 `x86_64-pc-windows-msvc`，所有 run 保持 `shell: bash`；删除 Linux apt 安装；编译 `fluxdown_ui_app`、`fluxdown_agent`、`fluxdown_daemon` 的 `--features fluxdown_agent/desktop --bins` 组合；保留 assistant 移除回归，并以完整路径 `store::tests::local_settings_writes_do_not_route_through_cloud_sync` 的 `--lib --exact` 校验恰好 1 个测试且通过。
+- **Local Check 收窄**：删除独立 `extension` 作业、`Native Messaging relay tests`、`fluxdown_nmh`/`fluxdown_cli` 的编译与测试目标、`mobile` 遗留门禁；保留 Rust 共享库/协议/合同、下载媒体、鉴权/设置/外联、Web SPA 与 clean/legacy 浏览器检查。Ubuntu 仅保留服务、容器及共享组件任务。
+- **Local Maintenance**：`maint.py` 移除 `fluxDown` npm lock 操作与 `fluxDown/package-lock.json` 允许路径，删除 workflow 的 `actions/setup-node@v4`；保留 Cargo、`web/`、`scripts/` 的真实锁文件，以及手动 `format`/`generated`。
+- **静态检查与合同**：`check_locks.py`/`check_build_scripts.py`/`check_local_rules.py` 移除 `fluxDown` 锁/package、`native/nmh/build.rs`、`build_extension.py` 等本版外专项检查；`check_workflows.py` 增加禁用平台/旧 job 与显式 `-p` 目标校验，并加入合法 Web 与非法 extension 对照自检；`test_evidence.json` 移除 `native-messaging` 目标，保留 `verify_contracts.py` 的共享合同检查与 `check_gpui_sync_removed`。
+- **验证状态**：本机未运行构建、测试或格式化；S2 修改的 Actions 结果**待 CI 验证**。S3、S4 尚未实施。
+- **未覆盖（须单列）**：Windows 托管 runner 无交互桌面会话，不能验证真实托盘图标、声音播放/设备切换或人工窗口交互；本卡只验证 Windows 编译、测试与非交互启动断言，不宣称 GUI 交互已验证。
 
 ## 阶段表（P00–P11）
 

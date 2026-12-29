@@ -28,7 +28,6 @@ REQUIRED_BUILD_FILES = [
     "scripts/local/platform/_common.py",
     "scripts/local/platform/build_windows_portable.py",
     "scripts/local/platform/build_docker.py",
-    "scripts/local/platform/build_extension.py",
     "scripts/local/platform/make_source_bundle.py",
     "scripts/local/verify_acceptance.py",
     "scripts/local/platform_build.py",
@@ -103,10 +102,6 @@ def main() -> int:
     ]:
         if token not in engine_build:
             fail(f"native/engine/build.rs must keep {token!r}")
-    nmh_main = read("native/nmh/src/main.rs")
-    if 'option_env!("FLUXDOWN_APP_VERSION")' not in nmh_main:
-        fail("fluxdown_nmh APP_VERSION must read FLUXDOWN_APP_VERSION")
-
     dockerfile = read("docker/server.Dockerfile")
     for token in ["ARG FLUXDOWN_APP_VERSION", "ENV FLUXDOWN_APP_VERSION=$FLUXDOWN_APP_VERSION"]:
         if token not in dockerfile:

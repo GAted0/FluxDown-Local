@@ -18,7 +18,7 @@ P05 之后确认原有下载协议、RPC、本地管理面没有倒退。所有�
 
 运行入口：`Local Check` 的 `static` job 执行 `verify_contracts.py`、其 `--self-test` 与 `outbound_guard.py --self-test`；
 `Local Build` 的 `check` job 复用整个 `Local Check`，因此同样执行。真实契约测试由 `rust-tests`（API/protocol/
-engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目标、NMH relay）执行。
+engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目标）执行。
 
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
@@ -62,7 +62,7 @@ engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目�
 | `/rpc`（Agent UI Gateway） | `native/agent/src/gateway.rs`（`.route("/rpc", get(rpc_upgrade))`），首帧 `system.hello`；`system.snapshot`/`system.taskPage`/`service.event` | `service_bearer_is_exact_stable_and_private`、`snapshot_is_a_header_and_tables_page_over_the_socket`、`hello_advertises_the_device_link_capability_only_with_a_link_service`、`server_mode_hello_advertises_task_file_actions_by_request_host`；`gateway.rs` 内联断线/重连/鉴权用例 | 集成（进程内真实路由/WS）+ 单元 |
 | `/rpc`（Daemon 控制面） | `native/daemon/src/http.rs::.route("/rpc", get(rpc_upgrade))`、`native/daemon/src/rpc.rs`（`DaemonAuth`、`AuthGate`）；认证前只放行 `system.auth.challenge`/`system.auth.prove` | `anonymous_connection_is_refused_everything_but_the_challenge`、`mutual_handshake_authenticates_and_issues_a_session_http_credential`；`native/protocol/src/handshake.rs` 证明域分离/空 token 用例 | 集成 + 单元 |
 | REST `/api/v1/*` 与 OpenAPI | `native/api/src/routes.rs`、`server.rs`、`openapi.rs`；`website-v2/public/openapi.json` | `management_api_*`、`openapi_spec_*`、`jsonrpc_*`（`tests.rs`）；`verify_contracts.py` 校验 11 个保留路径同时出现在 OpenAPI 文件与 `routes.rs`、OpenAPI route 常量存在 | 集成 + 静态合同 |
-| Native Messaging（NMH） | `native/nmh/src/main.rs`、`native/nmh/tests/relay/main.rs`、`native/agent/src/nmh.rs`（`EXTENSION_PROTOCOL_VERSION=2`） | 新 `contract-tests` job 运行 `cargo nextest ... -p fluxdown_nmh`；4 个 relay 集成测试（idle/stays/extension closes/quiet minute） | 集成（Unix socket/真实中继） |
+| Native Messaging（NMH，S2 停用） | `native/nmh/src/main.rs`、`native/nmh/tests/relay/main.rs`、`native/agent/src/nmh.rs`（`EXTENSION_PROTOCOL_VERSION=2`） | 源码与历史保留，不再作为本版产品或 CI 目标；`contract-tests` 只运行 `fluxdown_engine` | 保留源码，不执行 |
 | `/rpc` 与 `/jsonrpc` 不互换 | `routes.rs::JSONRPC="/jsonrpc"`、Agent `gateway.rs` `/rpc`、Daemon `http.rs` `/rpc` | `rpc_surface_contract.json` 断言三处注册 needle；API 测试与 gateway 测试分别使用各自路径 | 静态合同 + 集成 |
 | MCP 已删除（P05） | `native/api/src/mcp.rs` 已删除；`routes.rs` 无 `MCP` 常量；`server.rs` 无 `/mcp` 路由/`RouteGroup::Mcp`/`mcp_enabled`；设置/UI/移动端/OpenAPI 同步移除；旧 `local_server_mcp_enabled` 不再被读取 | `verify_contracts.py::check_mcp_removed` 扫描产品源码与 OpenAPI；`native/api/src/tests.rs` 的 `removed_mcp_routes_are_404_with_valid_credentials_and_other_rpcs_still_work` 与 `legacy_mcp_config_key_cannot_enable_any_mcp_route` 用有效凭据断言 `/mcp` 及别名 POST/GET 为 404（非 401/405/200） | 静态合同 + 集成负向测试 |
 
@@ -118,6 +118,6 @@ engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目�
    ffmpeg remux **未覆盖**；依赖 `FLUXDOWN_TEST_FFMPEG` 的用例在未设置 env 时跳过（已标记跳过）。
 4. `outbound_guard.py` 目前只在 `static` 中运行 `--self-test`；尚未把全部 Rust/引擎测试逐个包裹在
    `strace`/network namespace 中（会显著增加时间），也尚未在 Windows/macOS 做运行时观测；这些是缺口。
-5. `rust-tests` 仍为 `--lib`；新增 `contract-tests` job 只跑 `fluxdown_engine`（全部测试目标）和
-   `fluxdown_nmh`。`fluxdown_daemon`/`fluxdown_agent` 的集成测试目标仍需后续补跑（其 lib 单测已运行）。
+5. `rust-tests` 仍为 `--lib`；`contract-tests` job 只跑 `fluxdown_engine`（全部测试目标，S2 起不再运行
+   `fluxdown_nmh`）。`fluxdown_daemon`/`fluxdown_agent` 的集成测试目标仍需后续补跑（其 lib 单测已运行）。
 6. P04 所有新测试/静态检查均**待 CI 验证**；在取得对应 SHA 的 Actions 成功证据前不宣称通过。

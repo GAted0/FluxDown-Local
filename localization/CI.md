@@ -6,10 +6,10 @@
 原文可在官方标签的 Git 历史中查看；`.github/actions/` 与 `.github/scripts/` 下的旧文件保留未改但不再被引用，
 新工作流只引用 `scripts/local/` 下的脚本。
 
-> **S1 范围说明**：当前产品只保留 Windows x64 原生便携 ZIP 与 Debian 13 Docker
+> **S1/S2 范围说明**：当前产品只保留 Windows x64 原生便携 ZIP 与 Debian 13 Docker
 > `linux/amd64` / `linux/arm64`（内嵌 Web）。本文下方关于扩展、移动端及其他平台的旧记录保留为历史；
-> S2–S4 尚未实施，相关构建/分发迁移尚未执行。S1 已从 `local-check.yml` 移除全部
-> `fluxdown_mobile` 编译与测试入口，并保留共享的 Rust / Web / GPUI 检查。
+> S3/S4 尚未实施，相关打包/分发迁移尚未执行。S1 已从 `local-check.yml` 移除移动端编译与测试入口；
+> S2 已将 `gpui-check` 迁至 Windows x86_64 MSVC、移除 extension/NMH/独立 CLI 检查，并收窄 Local Maintenance。
 
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、
@@ -18,8 +18,8 @@
 ### 从原版工作流提取并保留的准备步骤（摘要）
 
 - 原版 `ci.yml::rust-lint`：Ubuntu 22.04 安装 GPUI 系统依赖（clang/cmake/pkg-config、X11/Wayland/GTK/ALSA 等）
-  → `local-check` 的 `gpui-check` 复用同一 apt 列表与 `-p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon
-  -p fluxdown_nmh --features fluxdown_agent/desktop --bins` 组合。
+  → `local-check` 的 `gpui-check` 在 Windows x86_64-pc-windows-msvc 上验证
+  `-p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon --features fluxdown_agent/desktop --bins`。
 - 原版 `rust-test` 矩阵：拆成 `rust-core`（多 crate 编译 + engine 特征）与 `rust-tests`
   （api/protocol/logfile/link/engine/daemon/agent 单测）。Windows 专属 clippy/TLS 测试未迁移，Windows 构建由
   `local-build` 的 Windows 打包 job 覆盖。
@@ -51,13 +51,12 @@
 
 | Job | Runner | 超时 | 内容 |
 |---|---|---|---|
-| `static` | ubuntu-latest | 20m | `check_workflows.py`、`check_build_scripts.py`、`check_locks.py`、`check_local_rules.py`、**P04 `contracts/verify_contracts.py`（含 `--self-test`）与 `contracts/outbound_guard.py --self-test`**、`version.py --mode full`、`cargo fmt --all --check` |
-| `rust-core` | ubuntu-latest | 45m | `cargo metadata --locked --no-deps`；核心 crates 编译检查；engine feature 组合 |
+| `static` | ubuntu-latest | 20m | `check_workflows.py`（含 Web/禁用扩展对照自检）、`check_build_scripts.py`、`check_locks.py`、`check_local_rules.py`、**P04 `contracts/verify_contracts.py`（含 `--self-test`）与 `contracts/outbound_guard.py --self-test`**、`version.py --mode full`、`cargo fmt --all --check` |
+| `rust-core` | ubuntu-latest | 45m | `cargo metadata --locked --no-deps`；保留的 engine/daemon/agent/api/protocol/engine_protocol/link/logfile 编译检查；engine feature 组合 |
 | `rust-tests` | ubuntu-latest | 90m | `cargo nextest run --locked --no-tests=pass --lib`（`taiki-e/install-action@nextest`，与上游 `rust-test` 同款；每个测试独立进程）：api、protocol、logfile、link、engine、daemon、agent；构建 `fluxdownd` 并精确运行迁移后的 `Agent legacy cloud notify stack regression`（S1） |
-| `contract-tests` | ubuntu-22.04 | 120m | 安装上游 `rust-test` 的 Linux 系统依赖；`cargo nextest run --locked --no-tests=pass -p fluxdown_engine`（全部测试目标，含本地 loopback 协议/下载夹具）与 `-p fluxdown_nmh`（Native Messaging relay） |
-| `gpui-check` | ubuntu-22.04 | 60m | 安装 GPUI Linux 依赖后：`cargo check --locked -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh --features fluxdown_agent/desktop --bins` |
+| `contract-tests` | ubuntu-22.04 | 120m | 安装上游 `rust-test` 的 Linux 系统依赖；`cargo nextest run --locked --no-tests=pass -p fluxdown_engine`（全部测试目标，含本地 loopback 协议/下载夹具） |
+| `gpui-check` | windows-latest | 60m | 使用 `x86_64-pc-windows-msvc` 编译 `fluxdown_ui_app/agent/daemon` 与 `fluxdown_agent/desktop` feature；执行 assistant 移除回归及完整路径 `store::tests::local_settings_writes_do_not_route_through_cloud_sync` 的 `--lib --exact` 回归 |
 | `web` | ubuntu-latest | 25m | `web/`：`bun install --frozen-lockfile && bun run lint && bun run test && bun run build`；lockfile 未改动 |
-| `extension` | ubuntu-latest | 30m | `fluxDown/`：`npm ci`、`bun test`、`npm run typecheck`、`npm run build`、`npm run build:firefox`；`bun test scripts/sniff-rules`；lockfile 未改动 |
 
 ### Local Build（`local-build.yml`，P03 已补齐平台脚本）
 
@@ -67,7 +66,7 @@
 |---|---|---|---|
 | `resolve` | ubuntu-latest | 20m | 同仓 PR 守卫；checkout 合并候选/提交/所选分支；`record_refs.py` 写入 `github.sha`、PR head SHA、checkout HEAD；`version.py` 计算版本并核实官方提交；上传 `local-build-meta` |
 | `preflight` | ubuntu-latest | 10m | `platform_build.py --preflight`：检查 P03 平台脚本、`make_source_bundle.py`、`verify_acceptance.py` 存在 |
-| `check` | 复用 `local-check.yml` | 同 Local Check | 强制复用全部检查（静态审计、Rust 编译/测试、GPUI、Web、扩展） |
+| `check` | 复用 `local-check.yml` | 同 Local Check | 强制复用全部 Local Check 检查（静态审计、Rust 编译/测试、GPUI Windows、Web） |
 | `source` | ubuntu-latest | 20m | `make_source_bundle.py`：`git archive HEAD` 生成 `FluxDown-<program_version>-source.zip`；检查子模块/LFS/生成输入；只含已跟踪文件；上传 `local-build-<mode>-source` |
 | `windows-portable` | windows-latest | 150m | `build_windows_portable.py`：release+`--locked` 构建 4 个 crate（`fluxdown_agent/desktop`）；只产 x64 便携 ZIP；解压副本验证；上传 `local-build-<mode>-windows-x64-portable` |
 | `docker`（matrix） | amd64 → `ubuntu-24.04`；arm64 → `ubuntu-24.04-arm` | 180m | `build_docker.py --arch <amd64\|arm64>`：原生架构 `docker build`（`docker/server.Dockerfile`，本仓上下文）→ inspect → 容器内检查 `/app/fluxdown-agent`、`/app/fluxdownd`、`/data` → `docker save` → 每架构 `image.tar` + `compose.yaml` + `README.md` + 报告；上传 `local-build-<mode>-docker-<arch>` |
@@ -84,7 +83,7 @@
 
 | mode | 工具（都在 Actions 内） | 允许变化的路径 |
 |---|---|---|
-| `lock` | `cargo metadata --format-version 1 --no-deps`；`web/`、`scripts/`、`packages/plugin-sdk/` 的 `bun install --lockfile-only`；`fluxDown/` 的 `npm install --package-lock-only --ignore-scripts --no-audit --no-fund` | `Cargo.lock`、`web/bun.lock`、`scripts/bun.lock`、`packages/plugin-sdk/bun.lock`、`fluxDown/package-lock.json` |
+| `lock` | `cargo metadata --format-version 1 --no-deps`；`web/`、`scripts/` 的 `bun install --lockfile-only` | `Cargo.lock`、`web/bun.lock`、`scripts/bun.lock` |
 | `format` | `cargo fmt --all` | 仅 `*.rs` |
 | `generated` | `cargo run --quiet --locked -p fluxdown_api --example gen_openapi` → `website-v2/public/openapi.json` | 仅 `website-v2/public/openapi.json` |
 
@@ -95,12 +94,13 @@
 
 ## 3. 工具链、缓存、超时与并发策略
 
-- Runner：`ubuntu-latest`、`ubuntu-22.04`（`gpui-check`）、`ubuntu-24.04`（Docker amd64）、
-  `ubuntu-24.04-arm`（Docker arm64，原生 aarch64）、`windows-latest`（Windows 便携 ZIP）。全部 GitHub 托管；
+- Runner：`ubuntu-latest`、`ubuntu-22.04`（`contract-tests`）、`ubuntu-24.04`（Docker amd64）、
+  `ubuntu-24.04-arm`（Docker arm64，原生 aarch64）、`windows-latest`（GPUI Windows 检查与 Windows 便携 ZIP）。全部 GitHub 托管；
   Windows job 的 `run` 一律 `shell: bash`，文件/压缩由 Python 脚本处理；Windows 构建脚本在子进程 PATH
   前追加 Strawberry Perl 目录（`C:\Strawberry\perl\bin`、`C:\Strawberry\c\bin`），以满足 openssl-src 构建。
 - 工具链：Python 3.12（`actions/setup-python@v5`）、Rust stable + rustfmt（`dtolnay/rust-toolchain@stable`）、
-  Node 22（`actions/setup-node@v4`）、Bun（`oven-sh/setup-bun@v2` 默认最新版）、PyYAML 6.0.2（pip 固定版本）。
+  Bun（`oven-sh/setup-bun@v2` 默认最新版）、PyYAML 6.0.2（pip 固定版本）；Node 22/`setup-node` 仅作为
+  S4 前旧 `local-build` 扩展 job 的历史过渡依赖，不再用于 Local Check/Local Maintenance。
 - Actions 版本：官方可核实 release tag（`actions/checkout@v4`、`setup-python@v5`、`setup-node@v4`、
   `upload-artifact@v4`、`download-artifact@v4`、`dtolnay/rust-toolchain@stable`、`Swatinem/rust-cache@v2`、
   `oven-sh/setup-bun@v2`、`taiki-e/install-action@nextest`（上游同款，仅安装 cargo-nextest）；未伪造 SHA；

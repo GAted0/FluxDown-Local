@@ -33,23 +33,10 @@ THIRD_PARTY_DENY = re.compile(
     re.IGNORECASE,
 )
 ALLOWED_THIRD_PARTY_COMMAND_BUILD = {"third_party/gpui-fast-windows/build.rs"}
+DORMANT_BUILD_SCRIPTS = {"native/nmh/build.rs"}
 
 PKG_SCRIPTS = {
     "web/package.json": ({"dev", "build", "lint", "test", "preview"}, {}),
-    "fluxDown/package.json": (
-        {
-            "dev",
-            "dev:firefox",
-            "build",
-            "build:firefox",
-            "zip",
-            "zip:firefox",
-            "postinstall",
-            "test",
-            "typecheck",
-        },
-        {"postinstall": "wxt prepare"},
-    ),
     "scripts/package.json": (set(), {}),
 }
 LIFECYCLE = {
@@ -101,6 +88,8 @@ def check_build_rs() -> list[str]:
         if any(part in {"target", "node_modules", ".git"} for part in path.parts):
             continue
         name = rel(path)
+        if name in DORMANT_BUILD_SCRIPTS:
+            continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if name.startswith("third_party/"):
             if THIRD_PARTY_DENY.search(text):
@@ -116,7 +105,6 @@ def check_build_rs() -> list[str]:
         "native/agent/build.rs",
         "native/engine/build.rs",
         "native/daemon/build.rs",
-        "native/nmh/build.rs",
         "crates/app/build.rs",
         "crates/i18n/build.rs",
     ]:
@@ -164,7 +152,6 @@ def check_package_scripts() -> None:
                 fail(f"{rel_path}: script {key} contains a download/shell risk")
     for lock in [
         "web/bun.lock",
-        "fluxDown/package-lock.json",
         "scripts/bun.lock",
     ]:
         if not (ROOT / lock).is_file():

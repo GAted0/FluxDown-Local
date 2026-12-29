@@ -245,21 +245,6 @@
       ]
     },
     {
-      "id": "native-messaging",
-      "level": "integration",
-      "targets": [
-        {
-          "file": "native/nmh/tests/relay/main.rs",
-          "functions": [
-            "an_idle_relay_exits_as_soon_as_the_app_does",
-            "a_relay_stays_while_the_app_is_still_reachable",
-            "a_relay_exits_when_the_extension_closes_the_port",
-            "a_relay_without_an_app_exits_after_a_quiet_minute"
-          ]
-        }
-      ]
-    },
-    {
       "id": "http-range-pause-resume-checksum",
       "level": "e2e_local",
       "targets": [

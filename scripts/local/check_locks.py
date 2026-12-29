@@ -4,8 +4,8 @@
 - Cargo.lock package sources are crates.io or the exact pinned git sources
   declared in the root Cargo.toml [patch] section;
 - every workspace member manifest is represented in Cargo.lock;
-- all known JS lockfiles are present.
-Actual `--locked`/frozen installs are verified by cargo/npm/bun steps.
+- the retained Web and scripts JS lockfiles are present.
+Actual `--locked`/frozen installs are verified by cargo/bun steps.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[2]
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 JS_LOCKFILES = [
     "web/bun.lock",
-    "fluxDown/package-lock.json",
     "scripts/bun.lock",
 ]
 

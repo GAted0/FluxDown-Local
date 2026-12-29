@@ -10,6 +10,7 @@ untrusted ${{ }} interpolation inside `run:` scripts.
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -64,6 +65,30 @@ FORBIDDEN_RUN = [
     "wget ",
 ]
 SCRIPT_RE = re.compile(r"scripts/local/[A-Za-z0-9_./-]+\.py")
+LOCAL_CHECK_JOBS = {
+    "static",
+    "rust-core",
+    "rust-tests",
+    "contract-tests",
+    "gpui-check",
+    "web",
+}
+DISABLED_PLATFORM_RUN_TOKENS = (
+    "fluxdown_nmh",
+    "fluxdown_cli",
+    "fluxdown_mobile",
+    "--workspace",
+    "--all-targets",
+    "--all-features",
+    "fluxdown/package",
+    "fluxdown/package-lock",
+    "npm ",
+    "npm ci",
+    "npm run",
+    "wxt ",
+    "build_extension.py",
+)
+DISABLED_PLATFORM_USES = {"actions/setup-node@v4"}
 
 
 def fail(message: str) -> None:
@@ -80,6 +105,179 @@ def load_yaml(path: Path):
         return yaml.safe_load(path.read_text(encoding="utf-8"))
     except Exception as error:  # noqa: BLE001
         fail(f"invalid YAML in {path.relative_to(ROOT)}: {error}")
+
+
+def job_run_texts(job: dict) -> list[str]:
+    texts: list[str] = []
+    for step in job.get("steps") or []:
+        if isinstance(step, dict) and isinstance(step.get("run"), str):
+            texts.append(step["run"])
+    return texts
+
+
+def disabled_platform_issues(doc: dict, *, check_setup_node: bool = False) -> list[str]:
+    issues: list[str] = []
+    jobs = doc.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return ["jobs must be a mapping"]
+    if "extension" in jobs:
+        issues.append("disabled extension job is present")
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            if check_setup_node and step.get("uses") in DISABLED_PLATFORM_USES:
+                issues.append(f"{job_id}: disabled setup-node action is present")
+            run_text = step.get("run")
+            if not isinstance(run_text, str):
+                continue
+            lowered = run_text.lower()
+            for token in DISABLED_PLATFORM_RUN_TOKENS:
+                if token in lowered:
+                    issues.append(f"{job_id}: disabled platform command token {token!r}")
+            for match in re.finditer(
+                r"\bcargo\s+(?:check|nextest|build|test)\b([^\n]*)", run_text
+            ):
+                if " -p " not in f" {match.group(1)} ":
+                    issues.append(
+                        f"{job_id}: cargo command lacks an explicit -p target: {match.group(0).strip()}"
+                    )
+    return issues
+
+
+def local_check_scope_issues(doc: dict) -> list[str]:
+    issues = disabled_platform_issues(doc, check_setup_node=True)
+    jobs = doc.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return [*issues, "jobs must be a mapping"]
+    if set(jobs) != LOCAL_CHECK_JOBS:
+        issues.append(
+            f"local-check jobs must be exactly {sorted(LOCAL_CHECK_JOBS)}, got {sorted(jobs)}"
+        )
+    gpui = jobs.get("gpui-check")
+    if not isinstance(gpui, dict):
+        return [*issues, "gpui-check job is missing"]
+    if gpui.get("runs-on") != "windows-latest":
+        issues.append("gpui-check must run on windows-latest")
+    gpui_text = "\n".join(job_run_texts(gpui))
+    if "apt-get" in gpui_text.lower():
+        issues.append("gpui-check must not install Linux desktop packages")
+    if "--target x86_64-pc-windows-msvc" not in gpui_text:
+        issues.append("gpui-check must use --target x86_64-pc-windows-msvc")
+    for token in (
+        "-p fluxdown_ui_app",
+        "-p fluxdown_agent",
+        "-p fluxdown_daemon",
+        "--features fluxdown_agent/desktop",
+        "--bins",
+    ):
+        if token not in gpui_text:
+            issues.append(f"gpui-check lost required compile argument {token!r}")
+    if "store::tests::local_settings_writes_do_not_route_through_cloud_sync" not in gpui_text:
+        issues.append("gpui-check must run the full C4 local settings test path")
+    if "--lib" not in gpui_text or "running 1 test" not in gpui_text:
+        issues.append("gpui-check C4 regression must assert one executed library test")
+    toolchain_target = False
+    for step in gpui.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        if step.get("uses") == "dtolnay/rust-toolchain@stable":
+            targets = (step.get("with") or {}).get("targets", "")
+            toolchain_target = "x86_64-pc-windows-msvc" in str(targets)
+    if not toolchain_target:
+        issues.append("gpui-check must install the x86_64-pc-windows-msvc target")
+    cache_key = False
+    for step in gpui.get("steps") or []:
+        if not isinstance(step, dict) or step.get("uses") != "Swatinem/rust-cache@v2":
+            continue
+        key = (step.get("with") or {}).get("key")
+        if isinstance(key, str) and key.startswith("local-check-gpui"):
+            cache_key = True
+    if not cache_key:
+        issues.append("gpui-check lost its isolated Windows cache key")
+    web = jobs.get("web")
+    if not isinstance(web, dict):
+        issues.append("web job is missing")
+    else:
+        web_text = "\n".join(job_run_texts(web))
+        for token in (
+            "bun install --frozen-lockfile",
+            "bun run test",
+            "bun run build",
+            "SCENARIO=clean",
+            "SCENARIO=legacy",
+        ):
+            if token not in web_text:
+                issues.append(f"web job lost required command {token!r}")
+    static = jobs.get("static")
+    if not isinstance(static, dict):
+        issues.append("static job is missing")
+    else:
+        static_text = "\n".join(job_run_texts(static))
+        if "cargo fmt --all --check" not in static_text:
+            issues.append("static job lost cargo fmt --all --check")
+        if "scripts/local/version.py" not in static_text:
+            issues.append("static job lost version.py check")
+    all_text = "\n".join(
+        "\n".join(job_run_texts(job))
+        for job in jobs.values()
+        if isinstance(job, dict)
+    )
+    if "--features web-ui" not in all_text:
+        issues.append("local-check lost the Docker web-ui compile combination")
+    return issues
+
+
+def self_test() -> None:
+    valid_web = {
+        "jobs": {
+            "web": {
+                "steps": [
+                    {
+                        "shell": "bash",
+                        "working-directory": "web",
+                        "run": "bun install --frozen-lockfile\nbun run lint\nbun run test\nbun run build",
+                    },
+                    {
+                        "shell": "bash",
+                        "run": "SCENARIO=clean bun scripts/local/web/assistant_browser_check.mjs\nSCENARIO=legacy bun scripts/local/web/assistant_browser_check.mjs",
+                    },
+                ]
+            }
+        }
+    }
+    assert not disabled_platform_issues(valid_web, check_setup_node=True)
+    invalid_extension = {
+        "jobs": {
+            "extension": {
+                "steps": [
+                    {
+                        "shell": "bash",
+                        "working-directory": "fluxDown",
+                        "run": "npm ci\nbun test\nnpm run build",
+                    }
+                ]
+            }
+        }
+    }
+    assert disabled_platform_issues(invalid_extension, check_setup_node=True)
+    invalid_npm = {
+        "jobs": {
+            "web": {
+                "steps": [
+                    {
+                        "shell": "bash",
+                        "working-directory": "web",
+                        "run": "bun install --frozen-lockfile\nnpm ci",
+                    }
+                ]
+            }
+        }
+    }
+    assert disabled_platform_issues(invalid_npm, check_setup_node=True)
+    print("OK  check_workflows self-test: valid Web accepted; extension regression rejected")
 
 
 def get_trigger(doc: dict) -> dict:
@@ -210,12 +408,27 @@ def check_workflow(path: Path, doc: dict) -> None:
                     if token in lowered_run:
                         fail(f"{name}: job {job_id} step #{index} run contains forbidden {token!r}")
 
+    if name == "local-check.yml":
+        scope_issues = local_check_scope_issues(doc)
+    elif name == "local-maint.yml":
+        scope_issues = disabled_platform_issues(doc, check_setup_node=True)
+    else:
+        scope_issues = []
+    if scope_issues:
+        fail(f"{name}: {scope_issues[0]}")
+
     for match in SCRIPT_RE.findall(raw):
         if not (ROOT / match).is_file():
             fail(f"{name}: referenced local script does not exist: {match}")
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
     if not WORKFLOW_DIR.is_dir():
         fail(".github/workflows is missing")
     actual = {p.name for p in WORKFLOW_DIR.iterdir() if p.is_file()}
@@ -237,6 +450,7 @@ def main() -> int:
             fail(f"{name}: name must be {expected_name!r}, got {doc.get('name')!r}")
         check_workflow(path, doc)
         print(f"OK  {name}: name/triggers/jobs policy verified")
+    self_test()
     print("workflow whitelist check passed: only local-check/local-build/local-maint")
     return 0
 

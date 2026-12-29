@@ -3,7 +3,7 @@
 
 Modes:
   lock      - minimally sync the real lockfiles (Cargo metadata resolve,
-              bun lockfile-only, npm package-lock-only); no dependency upgrades.
+              bun lockfile-only for web/scripts); no dependency upgrades.
   format    - cargo fmt --all; only .rs files may change.
   generated - regenerate OpenAPI into website-v2/public/openapi.json.
 
@@ -35,7 +35,6 @@ LOCK_ALLOWED = {
     "Cargo.lock",
     "web/bun.lock",
     "scripts/bun.lock",
-    "fluxDown/package-lock.json",
 }
 GENERATED_ALLOWED = {"website-v2/public/openapi.json"}
 
@@ -117,20 +116,6 @@ def run_tools(mode: str) -> bool:
                 if result.returncode != 0:
                     fail(f"bun lockfile-only failed in {directory}: " + result.stderr.decode("utf-8", "replace"))
                     return False
-        result = run(
-            [
-                "npm",
-                "install",
-                "--package-lock-only",
-                "--ignore-scripts",
-                "--no-audit",
-                "--no-fund",
-            ],
-            cwd=ROOT / "fluxDown",
-        )
-        if result.returncode != 0:
-            fail("npm package-lock-only failed: " + result.stderr.decode("utf-8", "replace"))
-            return False
         return True
     if mode == "format":
         result = run(["cargo", "fmt", "--all"])

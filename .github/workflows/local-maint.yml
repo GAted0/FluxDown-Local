@@ -41,9 +41,6 @@ jobs:
         with:
           key: local-maint-${{ inputs.mode }}
       - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - name: Record base SHA
         shell: bash
         run: git rev-parse HEAD
