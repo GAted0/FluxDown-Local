@@ -166,7 +166,7 @@
 
 - 新增 `native/agent/src/local_settings.rs`：`LocalSettings::new` / `set_preference` / `project_preference`，内部 `write_preference_value` 先持共享写锁修改并持久化 `AgentState.preferences`，落盘失败恢复原偏好且不发布事件；不修改 `sync_entries` / `sync.dirty_keys`，不发布 `SyncChanged`。按 `SettingOwner` 分流：`Daemon` 走 `daemon.config.patch`（带 revision 冲突重试），`Agent`/`Preferences` 校验后写偏好，`Collection`/集合范围键拒绝，主题成员写本机偏好，目录外/Excluded 作为设备本地偏好。
 - `native/agent/src/gateway.rs`：`GatewayService` 注入共享 `Arc<LocalSettings>`；`preferences_patch` 对 `sync=false`、目录外或 `Excluded` 键直接调用本地路径，日志级别写入后通过该路径持久化投影，`platform_set_app_icon` 改用该路径；保留 `platform_set_app_icon` 的 `preference_lock` 与 `gateway_patch_lock`，并新增 `local_settings_error_data` 映射。
-- `native/agent/src/sync/mod.rs`：`SyncService` 持有共享 `LocalSettings`；`mark_local` 的目录外/本机专属分支不再先取 CloudApi epoch，`set_local_preference` 与 `project_local_preference` 委托本地实现；同步键仍保留真实云同步路径，未宣称同步服务已删除。同步测试构造同步注入 `LocalSettings`。
+- `native/agent/src/sync/mod.rs`：`SyncService` 持有共享 `LocalSettings`；`mark_local` 的目录外/本机专属分支直接调用 `LocalSettings` 且不再先取 CloudApi epoch，移除了 `SyncService::set_local_preference` / `project_local_preference` 本地包装；同步键仍保留真实云同步路径，未宣称同步服务已删除。同步测试构造同步注入 `LocalSettings`。
 - `native/agent/src/app_icon/mod.rs`：`AppIconService::new` 参数由 `Arc<SyncService>` 改为 `Arc<LocalSettings>`，`write_preference` 用共享本地写入持久化并保留 `preference_lock`。
 - `native/agent/src/runtime.rs`、`native/agent/src/embedded.rs`：装配并传递共享 `LocalSettings` 到 `start_cloud_services`、Gateway 与桌面 `AppIconService`。
 - 新增测试：
@@ -174,7 +174,8 @@
   - `native/agent/src/gateway.rs::local_preferences_patch_persists_without_sync_pending_and_restores_default`、`local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure`：经 `agent.preferences.patch` 真实入口覆盖无账号、目录外与目录内键、普通写入、null 恢复默认、非法值、落盘失败回滚、事件 revision 与持久化；`log_level_preference_patch_persists_and_projects` 增加状态文件重读断言。
 - Local Check 新增 `Local settings write path regressions` 精确 `--no-tests=fail` 过滤，覆盖两条 gateway 本地偏好测试、`owner_routing_persists_local_values_without_sync_entries`、`concurrent_local_writes_serialize_and_keep_both_values`、`persist_failure_rolls_back_state_and_emits_no_event`、`local_writes_preserve_old_preferences_and_existing_sync_state` 与既有日志级别测试；`test_evidence.json` 登记这些函数；保留现有 `Cloud notify removal regressions` 与 mobile 精确过滤。
 - 同时修复托管 CI 的 nextest 并发 flake：`native/engine/src/auto_probe.rs::closed_port` 不再绑定后释放临时端口（并发进程可复用导致直连意外成功），改用保留端口；仅测试夹具变化，不改自动探测产品逻辑。
-- 未覆盖/仍待后续：真实 Windows/macOS 桌面图标应用、托盘可见可听效果和真实 `fluxdownd` 双进程未在本次本地执行；同步服务仍承担真实云端同步调用（本轮只抽本地写入，不删除同步目录/协议）；本机未执行编译、测试、格式化，当前提交待 GitHub Actions 验证；G12/G13/G14 未关闭。
+- 已执行结果：`64e25289f` 的 Local Check 七项全部成功（Static、Rust compile、Rust tests、P04 contract、GPUI、Web SPA、Browser extension）；本轮后续清理提交（移除 SyncService 本地包装并让日志/调用方直接使用 `LocalSettings`）待 GitHub Actions 验证。
+- 未覆盖/仍待后续：真实 Windows/macOS 桌面图标应用、托盘可见可听效果和真实 `fluxdownd` 双进程未在本次本地执行；同步服务仍承担真实云端同步调用（`mark_local` 同步键、`run`/`sync_once` 等，本轮只抽本地写入，不删除同步目录/协议）；本机未执行编译、测试、格式化；G12/G13/G14 未关闭。
 
 ## 缺口
 

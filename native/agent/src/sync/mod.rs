@@ -1055,7 +1055,11 @@ impl SyncService {
             )));
         }
         let Some(spec) = setting_spec(&key).filter(|spec| spec.owner != SyncOwner::Excluded) else {
-            return self.set_local_preference(key, value, deleted).await;
+            return self
+                .local_settings
+                .set_preference(key, value, deleted)
+                .await
+                .map_err(SyncError::from);
         };
         if spec.owner == SyncOwner::Collection {
             // 集合成员由集合引擎对账写入:这里写墓碑会绕过「插件卸载记录」与批量删除闸门。
@@ -1113,31 +1117,6 @@ impl SyncService {
         self.persist().await?;
         self.wake.notify_one();
         Ok(revision)
-    }
-
-    /// 只写本机偏好，不进入同步（设备本地偏好、目录外键）；返回写入后的偏好 revision。
-    pub async fn set_local_preference(
-        &self,
-        key: String,
-        value: Value,
-        deleted: bool,
-    ) -> Result<u64, SyncError> {
-        self.local_settings
-            .set_preference(key, value, deleted)
-            .await
-            .map_err(SyncError::from)
-    }
-
-    /// Project a preference whose durable source is managed outside the sync store.
-    pub(crate) async fn project_local_preference(
-        &self,
-        key: String,
-        value: Value,
-    ) -> Result<u64, SyncError> {
-        self.local_settings
-            .project_preference(key, value)
-            .await
-            .map_err(SyncError::from)
     }
 }
 

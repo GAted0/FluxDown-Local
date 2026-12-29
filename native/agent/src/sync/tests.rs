@@ -1870,7 +1870,8 @@ async fn preference_writes_return_the_revision_of_the_event_that_carries_them() 
 
     let local = harness
         .service
-        .set_local_preference("desktop.window.main".to_owned(), json!({ "w": 1 }), false)
+        .local_settings
+        .set_preference("desktop.window.main".to_owned(), json!({ "w": 1 }), false)
         .await
         .expect("local write");
     assert!(local > synced);

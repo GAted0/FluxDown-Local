@@ -1300,10 +1300,10 @@ impl GatewayService {
                 })?;
                 let level = fluxdown_logfile::startup::setting_name(configured);
                 let revision_now = self
-                    .sync
-                    .project_local_preference(key.clone(), level.into())
+                    .local_settings
+                    .project_preference(key.clone(), level.into())
                     .await
-                    .map_err(sync_error_data)?;
+                    .map_err(local_settings_error_data)?;
                 revision = revision.max(revision_now);
                 continue;
             }
