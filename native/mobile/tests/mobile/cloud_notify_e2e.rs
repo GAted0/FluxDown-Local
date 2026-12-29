@@ -201,12 +201,20 @@ impl NotificationObserver {
     }
 
     fn requests(&self) -> Vec<String> {
-        self.observed.requests.lock().expect("observer requests").clone()
+        self.observed
+            .requests
+            .lock()
+            .expect("observer requests")
+            .clone()
     }
 
     fn reset(&self) {
         self.observed.hits.store(0, Ordering::SeqCst);
-        self.observed.requests.lock().expect("observer requests").clear();
+        self.observed
+            .requests
+            .lock()
+            .expect("observer requests")
+            .clear();
     }
 }
 
@@ -226,7 +234,11 @@ async fn serve_observer(
     let path = parts.next().unwrap_or_default().to_owned();
     if path.starts_with("/api/v1/notifications/") {
         observed.hits.fetch_add(1, Ordering::SeqCst);
-        observed.requests.lock().expect("observer requests").push(format!("{method} {path}"));
+        observed
+            .requests
+            .lock()
+            .expect("observer requests")
+            .push(format!("{method} {path}"));
     }
     let (status, payload) = if path == "/api/v1/notifications/events" {
         (
@@ -396,7 +408,12 @@ async fn wait_completed(session: &HostSession, task_id: &str) {
                     event: HostEventDto::TaskChanged { task },
                 } if task.task_id.as_str() == task_id => Some(task.status),
                 HostSignalDto::Event {
-                    event: HostEventDto::TaskProgress { task_id: id, status, .. },
+                    event:
+                        HostEventDto::TaskProgress {
+                            task_id: id,
+                            status,
+                            ..
+                        },
                 } if id.as_str() == task_id => Some(status),
                 HostSignalDto::Fatal { error } => panic!("session fatal: {error:?}"),
                 _ => None,
@@ -418,9 +435,21 @@ async fn legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc() {
         "observer must cover the production FluxCloud egress literal"
     );
     let observer = NotificationObserver::start().await;
-    post_to_observer(observer.addr, "/api/v1/notifications/events", r#"{"events":[]}"#).await;
-    assert_eq!(observer.notification_hits(), 1, "positive control must hit notification observer");
-    assert_eq!(observer.requests(), vec!["POST /api/v1/notifications/events".to_owned()]);
+    post_to_observer(
+        observer.addr,
+        "/api/v1/notifications/events",
+        r#"{"events":[]}"#,
+    )
+    .await;
+    assert_eq!(
+        observer.notification_hits(),
+        1,
+        "positive control must hit notification observer"
+    );
+    assert_eq!(
+        observer.requests(),
+        vec!["POST /api/v1/notifications/events".to_owned()]
+    );
     observer.reset();
     assert_eq!(observer.notification_hits(), 0);
 

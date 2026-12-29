@@ -1157,7 +1157,11 @@ mod tests {
         let projection = projection(1, Vec::new());
         let snapshot = projection.snapshot_dto();
         assert!(!snapshot.sections.contains_key("agent.cloudNotify"));
-        assert!(Section::ALL.iter().all(|section| section.key() != "agent.cloudNotify"));
+        assert!(
+            Section::ALL
+                .iter()
+                .all(|section| section.key() != "agent.cloudNotify")
+        );
     }
 
     #[test]
