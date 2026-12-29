@@ -4925,7 +4925,10 @@ mod tests {
             .expect("set outbound fixture endpoint");
 
         let local_ping = host
-            .call(fluxdown_protocol::method::SYSTEM_PING, serde_json::json!({}))
+            .call(
+                fluxdown_protocol::method::SYSTEM_PING,
+                serde_json::json!({}),
+            )
             .await;
         assert!(matches!(local_ping, RpcResponse::Success(_)));
         let before_wire = host.wire_snapshot().await;
@@ -4961,8 +4964,14 @@ mod tests {
                 "agent.cloudNotify.updateChannel",
                 serde_json::json!({ "id": "c1", "name": "x" }),
             ),
-            ("agent.cloudNotify.deleteChannel", serde_json::json!({ "id": "c1" })),
-            ("agent.cloudNotify.testChannel", serde_json::json!({ "id": "c1" })),
+            (
+                "agent.cloudNotify.deleteChannel",
+                serde_json::json!({ "id": "c1" }),
+            ),
+            (
+                "agent.cloudNotify.testChannel",
+                serde_json::json!({ "id": "c1" }),
+            ),
             ("agent.cloudNotify.telegramBindStart", serde_json::json!({})),
             (
                 "agent.cloudNotify.telegramBindStatus",
