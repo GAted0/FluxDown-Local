@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use fluxdown_protocol::{
     AgentEvent, ApplicationErrorCode, CUSTOM_THEMES_KEY, DaemonConfigPatch, RpcErrorData,
-    SettingOwner, daemon_config_default, method, setting_spec, sync_collections::collection_scope_of,
-    validate_value, value_to_daemon_config,
+    SettingOwner, daemon_config_default, method, setting_spec,
+    sync_collections::collection_scope_of, validate_value, value_to_daemon_config,
 };
 use serde_json::Value;
 use tokio::sync::Mutex;
@@ -96,8 +96,7 @@ impl LocalSettings {
         match spec.owner {
             SettingOwner::Daemon => {
                 if !deleted {
-                    validate_value(spec.key, &value)
-                        .map_err(LocalSettingsError::InvalidValue)?;
+                    validate_value(spec.key, &value).map_err(LocalSettingsError::InvalidValue)?;
                 }
                 let daemon_value = if deleted {
                     daemon_config_default(spec.storage_key).to_owned()
@@ -114,8 +113,7 @@ impl LocalSettings {
             }
             SettingOwner::Agent | SettingOwner::Preferences => {
                 if !deleted {
-                    validate_value(spec.key, &value)
-                        .map_err(LocalSettingsError::InvalidValue)?;
+                    validate_value(spec.key, &value).map_err(LocalSettingsError::InvalidValue)?;
                 }
                 self.write_preference_value(key, value, deleted).await
             }
@@ -151,8 +149,13 @@ impl LocalSettings {
         Ok(next.revision)
     }
 
-    async fn patch_daemon(&self, values: BTreeMap<String, String>) -> Result<(), LocalSettingsError> {
-        let mut expected_revision = self.events.inspect(|snapshot| snapshot.daemon.config.revision);
+    async fn patch_daemon(
+        &self,
+        values: BTreeMap<String, String>,
+    ) -> Result<(), LocalSettingsError> {
+        let mut expected_revision = self
+            .events
+            .inspect(|snapshot| snapshot.daemon.config.revision);
         for attempt in 0..2 {
             let result = self
                 .daemon
@@ -166,9 +169,7 @@ impl LocalSettings {
                 .await;
             match result {
                 Ok(_) => return Ok(()),
-                Err(error)
-                    if attempt == 0 && error.code == ApplicationErrorCode::Conflict =>
-                {
+                Err(error) if attempt == 0 && error.code == ApplicationErrorCode::Conflict => {
                     expected_revision = error.revision.unwrap_or_else(|| {
                         self.events
                             .inspect(|snapshot| snapshot.daemon.config.revision)
@@ -289,16 +290,18 @@ mod tests {
                 "a@b",
             ),
         ] {
-            let rejected = settings
-                .set_preference(key, json!({}), false)
-                .await;
+            let rejected = settings.set_preference(key, json!({}), false).await;
             assert!(matches!(rejected, Err(LocalSettingsError::InvalidValue(_))));
         }
         assert_eq!(state.lock().await.preferences.revision, revision);
         assert!(state.lock().await.sync_entries.is_empty());
 
         let revision = settings
-            .set_preference("appearance.theme_mode".to_owned(), serde_json::Value::Null, true)
+            .set_preference(
+                "appearance.theme_mode".to_owned(),
+                serde_json::Value::Null,
+                true,
+            )
             .await
             .expect("restore default");
         assert_eq!(revision, 4);
@@ -312,11 +315,7 @@ mod tests {
         );
 
         let revision = settings
-            .set_preference(
-                "download.speed_limit_bytes".to_owned(),
-                json!(1024),
-                false,
-            )
+            .set_preference("download.speed_limit_bytes".to_owned(), json!(1024), false)
             .await
             .expect("daemon-owned local setting");
         assert_eq!(revision, 4);
@@ -383,7 +382,14 @@ mod tests {
         assert!(left.is_ok());
         assert!(right.is_ok());
         let revisions = [left.expect("left write"), right.expect("right write")];
-        assert_eq!(revisions.iter().copied().collect::<std::collections::BTreeSet<_>>().len(), 2);
+        assert_eq!(
+            revisions
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            2
+        );
         let snapshot = state.lock().await.preferences.clone();
         assert_eq!(snapshot.values["ui.show_sidebar_devices"], json!(true));
         assert_eq!(snapshot.values["desktop.app_icon"], json!("builtin:bolt"));
@@ -395,7 +401,10 @@ mod tests {
             .await
             .expect("reopen concurrent store");
         let loaded = reopened.load().await.expect("load concurrent state");
-        assert_eq!(loaded.preferences.values["ui.show_sidebar_devices"], json!(true));
+        assert_eq!(
+            loaded.preferences.values["ui.show_sidebar_devices"],
+            json!(true)
+        );
         assert_eq!(
             loaded.preferences.values["desktop.app_icon"],
             json!("builtin:bolt")

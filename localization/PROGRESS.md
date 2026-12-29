@@ -173,6 +173,7 @@
   - `native/agent/src/local_settings.rs::owner_routing_persists_local_values_without_sync_entries`、`concurrent_local_writes_serialize_and_keep_both_values`、`persist_failure_rolls_back_state_and_emits_no_event`、`local_writes_preserve_old_preferences_and_existing_sync_state`：覆盖 owner 路由、主题/集合/daemon 配置、日志与图标偏好持久化、重启重读、并发 revision、失败回滚、旧配置保留与无同步条目。
   - `native/agent/src/gateway.rs::local_preferences_patch_persists_without_sync_pending_and_restores_default`、`local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure`：经 `agent.preferences.patch` 真实入口覆盖无账号、目录外与目录内键、普通写入、null 恢复默认、非法值、落盘失败回滚、事件 revision 与持久化；`log_level_preference_patch_persists_and_projects` 增加状态文件重读断言。
 - Local Check 新增 `Local settings write path regressions` 精确 `--no-tests=fail` 过滤，覆盖两条 gateway 本地偏好测试、`owner_routing_persists_local_values_without_sync_entries`、`concurrent_local_writes_serialize_and_keep_both_values`、`persist_failure_rolls_back_state_and_emits_no_event`、`local_writes_preserve_old_preferences_and_existing_sync_state` 与既有日志级别测试；`test_evidence.json` 登记这些函数；保留现有 `Cloud notify removal regressions` 与 mobile 精确过滤。
+- 同时修复托管 CI 的 nextest 并发 flake：`native/engine/src/auto_probe.rs::closed_port` 不再绑定后释放临时端口（并发进程可复用导致直连意外成功），改用保留端口；仅测试夹具变化，不改自动探测产品逻辑。
 - 未覆盖/仍待后续：真实 Windows/macOS 桌面图标应用、托盘可见可听效果和真实 `fluxdownd` 双进程未在本次本地执行；同步服务仍承担真实云端同步调用（本轮只抽本地写入，不删除同步目录/协议）；本机未执行编译、测试、格式化，当前提交待 GitHub Actions 验证；G12/G13/G14 未关闭。
 
 ## 缺口

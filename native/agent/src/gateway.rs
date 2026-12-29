@@ -3597,7 +3597,9 @@ mod tests {
         );
         assert_eq!(
             persisted.preferences.revision,
-            success.result["revision"].as_u64().expect("log level revision")
+            success.result["revision"]
+                .as_u64()
+                .expect("log level revision")
         );
         assert!(persisted.sync_entries.is_empty());
         assert!(persisted.sync.dirty_keys.is_empty());
@@ -3669,9 +3671,7 @@ mod tests {
         let RpcResponse::Success(success) = response else {
             panic!("local preference patch failed: {response:?}");
         };
-        let mut revision = success.result["revision"]
-            .as_u64()
-            .expect("patch revision");
+        let mut revision = success.result["revision"].as_u64().expect("patch revision");
         assert!(revision >= 3);
         let snapshot = harness.wire_snapshot().await;
         let preferences = &snapshot["body"]["snapshot"]["preferences"];
@@ -3713,8 +3713,7 @@ mod tests {
         assert!(default_sync_revision > revision);
         revision = default_sync_revision;
         assert_eq!(
-            harness.wire_snapshot().await["body"]["snapshot"]["preferences"]["values"]
-                ["ui.show_sidebar_devices"],
+            harness.wire_snapshot().await["body"]["snapshot"]["preferences"]["values"]["ui.show_sidebar_devices"],
             true
         );
         assert!(harness.state.lock().await.sync_entries.is_empty());
@@ -3822,7 +3821,13 @@ mod tests {
             before["body"]["snapshot"]["preferences"]
         );
         assert_eq!(
-            harness.state.lock().await.preferences.values.get("ui.show_sidebar_devices"),
+            harness
+                .state
+                .lock()
+                .await
+                .preferences
+                .values
+                .get("ui.show_sidebar_devices"),
             None
         );
         harness.finish().await;

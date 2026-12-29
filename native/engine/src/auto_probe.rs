@@ -573,10 +573,12 @@ mod tests {
         Ok((port, hits))
     }
 
-    /// 绑定后立即释放的回环端口：连接必被拒绝。
-    fn closed_port() -> std::io::Result<u16> {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-        Ok(listener.local_addr()?.port())
+    /// 连接必被拒绝的保留回环端口。
+    ///
+    /// 不临时绑定再释放临时端口：nextest 并发进程可能在释放与连接之间复用该端口，
+    /// 让直连意外成功而绕过代理。1 是保留端口，托管 CI 非 root 无法绑定，测试都只绑 0。
+    fn closed_port() -> u16 {
+        1
     }
 
     fn system_proxy_path(port: u16) -> PathCandidate {
@@ -630,7 +632,7 @@ mod tests {
     )]
     async fn refused_direct_is_taken_over_by_proxy_without_waiting() -> TestResult {
         let (proxy_port, proxy_hits) = fake_server(Some(OK_RESPONSE)).await?;
-        let url = format!("http://127.0.0.1:{}/f.bin", closed_port()?);
+        let url = format!("http://127.0.0.1:{}/f.bin", closed_port());
         let host = format!("race-refused-{proxy_port}.test");
         let mut params = race_params(&url, &host, vec![system_proxy_path(proxy_port)]).await?;
 
