@@ -99,9 +99,7 @@ fn render_cloud(
     .then(|| {
         connection
             .last_error_reason
-            .and_then(|reason| {
-                crate::errors::reason_key(reason)
-            })
+            .and_then(|reason| crate::errors::reason_key(reason))
             .unwrap_or("accountErrorNetwork")
     });
     let empty_label = t(translator, "accountDevicesEmpty");
