@@ -96,9 +96,6 @@ jobs:
           cargo check --locked -p fluxdown_engine --no-default-features
           cargo check --locked -p fluxdown_engine --features pac-js
           cargo check --locked -p fluxdown_engine --features components,bt-window
-      - name: Mobile core compile
-        shell: bash
-        run: cargo check --locked -p fluxdown_mobile --lib
 
   rust-tests:
     name: Rust tests (api, protocol, engine, daemon, agent)
@@ -148,14 +145,13 @@ jobs:
       - name: Agent tests
         shell: bash
         run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_agent
-      - name: Mobile library tests
+      - name: Agent legacy cloud notify stack regression
         shell: bash
-        run: cargo nextest run --locked --no-tests=fail --lib -p fluxdown_mobile
-      - name: Mobile embedded host integration tests
-        shell: bash
-        run: >-
-          cargo nextest run --locked --no-tests=fail -p fluxdown_mobile --test mobile
-          -E 'test(cloud_notify_e2e::legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc) | test(embedded_host::) | test(local_e2e::)'
+        run: |
+          set -euo pipefail
+          cargo build --locked -p fluxdown_daemon --bin fluxdownd
+          one="$(FLUXDOWN_TEST_DAEMON_BIN="$PWD/target/debug/fluxdownd" cargo test --locked -p fluxdown_agent --test local_stack_recovery legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart -- --exact --ignored)"
+          printf '%s\n' "$one" | grep -F "running 1 test"
       - name: Authenticated assistant rejection regression
         shell: bash
         run: |

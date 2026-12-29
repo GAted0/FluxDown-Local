@@ -6,6 +6,11 @@
 原文可在官方标签的 Git 历史中查看；`.github/actions/` 与 `.github/scripts/` 下的旧文件保留未改但不再被引用，
 新工作流只引用 `scripts/local/` 下的脚本。
 
+> **S1 范围说明**：当前产品只保留 Windows x64 原生便携 ZIP 与 Debian 13 Docker
+> `linux/amd64` / `linux/arm64`（内嵌 Web）。本文下方关于扩展、移动端及其他平台的旧记录保留为历史；
+> S2–S4 尚未实施，相关构建/分发迁移尚未执行。S1 已从 `local-check.yml` 移除全部
+> `fluxdown_mobile` 编译与测试入口，并保留共享的 Rust / Web / GPUI 检查。
+
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、
 `workflow_run`、`schedule`、自托管 runner、签名密钥或上游 Secrets；不推送、不发布、不回写仓库。
@@ -15,7 +20,7 @@
 - 原版 `ci.yml::rust-lint`：Ubuntu 22.04 安装 GPUI 系统依赖（clang/cmake/pkg-config、X11/Wayland/GTK/ALSA 等）
   → `local-check` 的 `gpui-check` 复用同一 apt 列表与 `-p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon
   -p fluxdown_nmh --features fluxdown_agent/desktop --bins` 组合。
-- 原版 `rust-test` 矩阵：拆成 `rust-core`（多 crate 编译 + engine 特征 + mobile core）与 `rust-tests`
+- 原版 `rust-test` 矩阵：拆成 `rust-core`（多 crate 编译 + engine 特征）与 `rust-tests`
   （api/protocol/logfile/link/engine/daemon/agent 单测）。Windows 专属 clippy/TLS 测试未迁移，Windows 构建由
   `local-build` 的 Windows 打包 job 覆盖。
 - 原版 `web`：Bun `install --frozen-lockfile`、lint、test、build；原版 `extension`：Node 22 + `npm ci`、
@@ -47,8 +52,8 @@
 | Job | Runner | 超时 | 内容 |
 |---|---|---|---|
 | `static` | ubuntu-latest | 20m | `check_workflows.py`、`check_build_scripts.py`、`check_locks.py`、`check_local_rules.py`、**P04 `contracts/verify_contracts.py`（含 `--self-test`）与 `contracts/outbound_guard.py --self-test`**、`version.py --mode full`、`cargo fmt --all --check` |
-| `rust-core` | ubuntu-latest | 45m | `cargo metadata --locked --no-deps`；核心 crates 编译检查；engine feature 组合；`fluxdown_mobile --lib` |
-| `rust-tests` | ubuntu-latest | 90m | `cargo nextest run --locked --no-tests=pass --lib`（`taiki-e/install-action@nextest`，与上游 `rust-test` 同款；每个测试独立进程）：api、protocol、logfile、link、engine、daemon、agent |
+| `rust-core` | ubuntu-latest | 45m | `cargo metadata --locked --no-deps`；核心 crates 编译检查；engine feature 组合 |
+| `rust-tests` | ubuntu-latest | 90m | `cargo nextest run --locked --no-tests=pass --lib`（`taiki-e/install-action@nextest`，与上游 `rust-test` 同款；每个测试独立进程）：api、protocol、logfile、link、engine、daemon、agent；构建 `fluxdownd` 并精确运行迁移后的 `Agent legacy cloud notify stack regression`（S1） |
 | `contract-tests` | ubuntu-22.04 | 120m | 安装上游 `rust-test` 的 Linux 系统依赖；`cargo nextest run --locked --no-tests=pass -p fluxdown_engine`（全部测试目标，含本地 loopback 协议/下载夹具）与 `-p fluxdown_nmh`（Native Messaging relay） |
 | `gpui-check` | ubuntu-22.04 | 60m | 安装 GPUI Linux 依赖后：`cargo check --locked -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon -p fluxdown_nmh --features fluxdown_agent/desktop --bins` |
 | `web` | ubuntu-latest | 25m | `web/`：`bun install --frozen-lockfile && bun run lint && bun run test && bun run build`；lockfile 未改动 |

@@ -194,15 +194,14 @@ def protocol_method_issues(all_methods: list[str], method_policy: dict) -> list[
 CLIENT_METHOD_TABLES = {
     "rust": ("native/protocol/src/method.rs", r'pub const [A-Z0-9_]+: &str = "([^"]+)";'),
     "web": ("web/src/lib/rpc/protocol/method.ts", "^\\s*[A-Z0-9_]+:\\s*['\"]([^'\"]+)['\"],"),
-    "kotlin": (
-        "mobile/Android/core/src/main/java/com/fluxdown/core/protocol/HostMethod.kt",
-        r'const val [A-Za-z0-9_]+ = "([^"]+)"',
-    ),
-    "swift": (
-        "mobile/FluxDown/FluxKit/Sources/FluxDomain/Protocol/Methods.swift",
-        r'public static let [A-Za-z0-9_]+ = "([^"]+)"',
-    ),
 }
+
+EXCLUDED_PRODUCT_ROOTS = ("mobile/", "native/mobile/")
+
+
+def is_excluded_product_path(rel: str) -> bool:
+    """Dormant mobile/FFI trees are excluded from current-product checks only."""
+    return rel.startswith(EXCLUDED_PRODUCT_ROOTS)
 
 
 def client_method_table_issues(kind: str, source: str) -> list[str]:
@@ -240,11 +239,13 @@ def check_mcp_removed() -> int:
     allowed = fixture["allowed_negative_test_file"]
     suffixes = tuple(fixture["forbidden_source_suffixes"])
     scanned = 0
-    for base in ["native", "crates/settings/src", "web/src", "mobile"]:
+    for base in ["native", "crates/settings/src", "web/src"]:
         for path in (ROOT / base).rglob("*"):
             if not path.is_file() or path.suffix not in suffixes:
                 continue
             rel = path.relative_to(ROOT).as_posix()
+            if is_excluded_product_path(rel):
+                continue
             if rel == allowed:
                 continue
             if "mcp" in path.read_text(encoding="utf-8", errors="ignore").lower():
@@ -336,6 +337,26 @@ def check_p06_outbound() -> int:
     return checked
 
 
+GPUI_SYNC_FORBIDDEN = (
+    "AGENT_SYNC_",
+    "SyncScopeView",
+    "SyncConsentUi",
+    "PluginSync",
+    "sync_consent",
+    "sync_key_state",
+    "set_sync_local_only",
+    "sync_members",
+    "sync_drafts",
+    "accept_sync_pending",
+    "sync_status",
+    "AccountCommand::Sync",
+)
+
+
+def gpui_sync_markers(source: str) -> list[str]:
+    return [token for token in GPUI_SYNC_FORBIDDEN if token in source]
+
+
 def check_gpui_sync_removed() -> int:
     removed = [
         "crates/settings/src/store/sync.rs",
@@ -354,20 +375,6 @@ def check_gpui_sync_removed() -> int:
     for rel in removed:
         if (ROOT / rel).exists():
             fail(f"GPUI sync UI removal incomplete, file still exists: {rel}")
-    forbidden = [
-        "AGENT_SYNC_",
-        "SyncScopeView",
-        "SyncConsentUi",
-        "PluginSync",
-        "sync_consent",
-        "sync_key_state",
-        "set_sync_local_only",
-        "sync_members",
-        "sync_drafts",
-        "accept_sync_pending",
-        "sync_status",
-        "AccountCommand::Sync",
-    ]
     checked = 0
     for base in [
         "crates/settings/src",
@@ -378,63 +385,15 @@ def check_gpui_sync_removed() -> int:
     ]:
         for path in (ROOT / base).rglob("*.rs"):
             text = path.read_text(encoding="utf-8", errors="ignore")
-            for token in forbidden:
-                if token in text:
-                    fail(f"GPUI sync UI marker returned: {path.relative_to(ROOT).as_posix()} :: {token}")
-                checked += 1
+            markers = gpui_sync_markers(text)
+            if markers:
+                fail(
+                    "GPUI sync UI marker returned: "
+                    f"{path.relative_to(ROOT).as_posix()} :: {markers[0]}"
+                )
+            checked += len(GPUI_SYNC_FORBIDDEN)
     print(
         f"OK  GPUI sync UI removed: files_absent={len(removed)} "
-        f"forbidden_tokens_checked={checked}"
-    )
-    return checked
-
-
-def check_mobile_sync_removed() -> int:
-    removed = [
-        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/SyncRowMarks.kt",
-        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncCollectionMarks.kt",
-        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncScopeModel.kt",
-        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncScopeSection.kt",
-        "mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/account/SyncScopeSheets.kt",
-        "mobile/FluxDown/FluxDown/Features/Account/SyncMarks.swift",
-        "mobile/FluxDown/FluxDown/Features/Account/SyncScopeModel.swift",
-        "mobile/FluxDown/FluxDown/Features/Account/SyncScopeViews.swift",
-    ]
-    for rel in removed:
-        if (ROOT / rel).exists():
-            fail(f"mobile sync UI removal incomplete, file still exists: {rel}")
-    forbidden = [
-        "SyncScopeModel",
-        "syncScopeFeed",
-        "syncActivity",
-        "syncScope",
-        "SyncMemberBadge",
-        "SyncDraftRow",
-        "syncDraftFillSheet",
-        "SettingsRowSyncMark",
-        "syncPagePresentations",
-        "syncSetLocalOnly",
-        "syncAcceptPending",
-        "syncDismissPending",
-        "syncOverwriteCloud",
-        "syncRestoreFromCloud",
-        "syncHistory",
-        "syncRevert",
-        "agentSync",
-    ]
-    checked = 0
-    for base, suffix in [
-        ("mobile/Android/app/src/main", "*.kt"),
-        ("mobile/FluxDown/FluxDown", "*.swift"),
-    ]:
-        for path in (ROOT / base).rglob(suffix):
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            for token in forbidden:
-                if token in text:
-                    fail(f"mobile sync UI marker returned: {path.relative_to(ROOT).as_posix()} :: {token}")
-                checked += 1
-    print(
-        f"OK  mobile sync UI removed: files_absent={len(removed)} "
         f"forbidden_tokens_checked={checked}"
     )
     return checked
@@ -547,6 +506,20 @@ def self_test() -> None:
             )
             assert not client_method_table_issues(kind, sync_source)
         assert client_method_table_issues(kind, "")
+    assert set(CLIENT_METHOD_TABLES) == {"rust", "web"}
+    assert not any(
+        is_excluded_product_path(path)
+        for path, _ in CLIENT_METHOD_TABLES.values()
+    )
+    assert is_excluded_product_path("native/mobile/src/sections.rs")
+    assert is_excluded_product_path("mobile/Android/app/src/main/Main.kt")
+    assert not is_excluded_product_path("native/agent/src/runtime.rs")
+    assert not is_excluded_product_path("crates/settings/src/store.rs")
+    assert not is_excluded_product_path("web/src/lib/rpc/protocol/method.ts")
+    assert gpui_sync_markers("panic!(\"SyncScopeView must be removed\")") == [
+        "SyncScopeView"
+    ]
+    assert gpui_sync_markers("fn local_settings_write() {}") == []
     try:
         json.loads("{broken")
     except json.JSONDecodeError:
@@ -569,7 +542,6 @@ def main() -> int:
     check_mcp_removed()
     check_p06_outbound()
     check_gpui_sync_removed()
-    check_mobile_sync_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

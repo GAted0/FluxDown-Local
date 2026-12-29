@@ -4,10 +4,14 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -423,6 +427,176 @@ async fn assert_full_quit(scheduled: bool) {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires FLUXDOWN_TEST_DAEMON_BIN=<absolute fluxdownd path>"]
+async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() {
+    let daemon_binary = PathBuf::from(
+        std::env::var_os("FLUXDOWN_TEST_DAEMON_BIN").expect("FLUXDOWN_TEST_DAEMON_BIN is required"),
+    );
+    assert!(
+        daemon_binary.is_absolute() && daemon_binary.is_file(),
+        "daemon test binary must be an absolute existing file"
+    );
+
+    let observer = CloudObserver::start().await;
+    observer
+        .control("POST", "/api/v1/notifications/events?probe=1")
+        .await;
+    observer
+        .control("PATCH", "/api/v1/devices/current?probe=1")
+        .await;
+    assert_eq!(observer.control_hits(), 2);
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.notification_hits(), 0);
+    assert_eq!(observer.device_patch_hits(), 0);
+
+    let root = std::env::temp_dir().join(format!(
+        "fluxdown-legacy-cloud-notify-stack-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::create_dir_all(&root).expect("create legacy stack root");
+    let daemon_pid_file = root.join("daemon.pid");
+    let wrapper = create_daemon_wrapper(&root, &daemon_binary, &daemon_pid_file);
+    let daemon_address = reserve_address();
+    let agent_address = reserve_address();
+    let agent_token_file = root.join("agent").join("agent.token");
+    let observer_url = observer.base_url();
+    seed_legacy_cloud_notify_state(&root, &observer_url);
+    let mut stack = StackGuard::new(daemon_pid_file.clone());
+
+    stack.agent = Some(spawn_agent(
+        &root,
+        &wrapper,
+        daemon_address,
+        agent_address,
+        &agent_token_file,
+    ));
+    let token = wait_for_token(&agent_token_file, TOKEN_WAIT).await;
+    let mut client = connect_agent(agent_address, &token).await;
+    hello(&mut client, 1).await;
+    let initial = wait_snapshot(&mut client, 2, RECOVERY_WAIT, |snapshot| {
+        daemon_connected(snapshot)
+    })
+    .await;
+    let daemon_pid = wait_for_daemon_pid(&daemon_pid_file, None, RECOVERY_WAIT).await;
+    assert!(
+        !has_corrupt_state_backup(&root),
+        "legacy cloudNotify state must load without corrupt-state quarantine"
+    );
+
+    let changed_dir = root.join("changed-save-dir");
+    std::fs::create_dir_all(&changed_dir).expect("create changed save dir");
+    let changed_text = changed_dir.display().to_string();
+    let revision = daemon_revision(&initial);
+    let patched = rpc_call(
+        &mut client,
+        100,
+        fluxdown_protocol::method::DAEMON_CONFIG_PATCH,
+        Some(json!({
+            "expectedRevision": revision,
+            "values": { "default_save_dir": changed_text.clone() }
+        })),
+    )
+    .await;
+    assert_eq!(
+        patched["result"]["revision"],
+        json!(revision + 1),
+        "{patched}"
+    );
+    wait_snapshot(&mut client, 101, RECOVERY_WAIT, |snapshot| {
+        daemon_config_value(snapshot, "default_save_dir") == Some(changed_text.as_str())
+    })
+    .await;
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.notification_hits(), 0);
+    assert_eq!(observer.device_patch_hits(), 0);
+
+    let files = LoopbackFileServer::start().await;
+    let created = rpc_call(
+        &mut client,
+        102,
+        fluxdown_protocol::method::DAEMON_TASK_CREATE,
+        Some(json!({
+            "request": { "url": files.url("local.bin"), "fileName": "local.bin" }
+        })),
+    )
+    .await;
+    let task_id = created["result"]["taskId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("local task create failed: {created}"))
+        .to_owned();
+    assert!(!task_id.is_empty());
+    let downloaded = wait_for_local_file(&changed_dir.join("local.bin"), STEP).await;
+    assert_local_file(&downloaded);
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.notification_hits(), 0);
+    assert_eq!(observer.device_patch_hits(), 0);
+
+    drop(client);
+    terminate_child(
+        stack.agent.as_mut().expect("agent child"),
+        Duration::from_secs(10),
+    )
+    .await;
+    stack.agent = None;
+    assert!(
+        process_exists(daemon_pid),
+        "daemon must outlive the gateway during restart"
+    );
+
+    stack.agent = Some(spawn_agent(
+        &root,
+        &wrapper,
+        daemon_address,
+        agent_address,
+        &agent_token_file,
+    ));
+    let mut restarted = connect_agent(agent_address, &token).await;
+    hello(&mut restarted, 200).await;
+    let restored = wait_snapshot(&mut restarted, 201, RECOVERY_WAIT, |snapshot| {
+        daemon_connected(snapshot)
+            && daemon_config_value(snapshot, "default_save_dir") == Some(changed_text.as_str())
+    })
+    .await;
+    assert_eq!(
+        daemon_config_value(&restored, "default_save_dir"),
+        Some(changed_text.as_str())
+    );
+    assert_eq!(
+        std::fs::read(changed_dir.join("local.bin")).expect("restarted save file"),
+        downloaded
+    );
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.notification_hits(), 0);
+    assert_eq!(observer.device_patch_hits(), 0);
+
+    drop(restarted);
+    terminate_child(
+        stack.agent.as_mut().expect("restarted agent"),
+        Duration::from_secs(10),
+    )
+    .await;
+    stack.agent = None;
+    assert!(process_exists(daemon_pid));
+    assert_eq!(observer.control_hits(), 2);
+    assert_eq!(observer.product_hits(), 0);
+    assert_eq!(observer.notification_hits(), 0);
+    assert_eq!(observer.device_patch_hits(), 0);
+
+    send_signal(daemon_pid, "TERM");
+    wait_for_process_exit(daemon_pid, Duration::from_secs(10)).await;
+    stack.daemon_cleaned = true;
+    if let Err(error) = std::fs::remove_dir_all(&root) {
+        tracing::warn!(path = %root.display(), %error, "legacy stack cleanup failed");
+    }
+    let home = short_home(&root);
+    if let Err(error) = std::fs::remove_dir_all(&home) {
+        tracing::warn!(path = %home.display(), %error, "legacy stack HOME cleanup failed");
+    }
+}
+
 struct StackGuard {
     agent: Option<Child>,
     daemon_pid_file: PathBuf,
@@ -743,4 +917,292 @@ async fn wait_for_process_exit(pid: u32, timeout: Duration) {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+}
+
+const FILE_LEN: u64 = 256 * 1024;
+
+fn byte_at(offset: u64) -> u8 {
+    offset.wrapping_mul(31).wrapping_add(7).to_le_bytes()[0]
+}
+
+fn seed_legacy_cloud_notify_state(root: &Path, observer_url: &str) {
+    let agent_dir = root.join("agent");
+    std::fs::create_dir_all(&agent_dir).expect("create legacy agent state dir");
+    let fixture = json!({
+        "deviceId": "legacy-cloud-notify-device",
+        "deviceName": "Legacy Notify Device",
+        "platform": "linux",
+        "cloudNotify": {
+            "reporting": true,
+            "includeUrl": true,
+            "includeSaveDir": true
+        },
+        "cloudBaseUrlOverride": observer_url
+    });
+    std::fs::write(
+        agent_dir.join("agent-state.json"),
+        serde_json::to_vec_pretty(&fixture).expect("encode legacy agent state"),
+    )
+    .expect("write legacy agent state");
+}
+
+fn has_corrupt_state_backup(root: &Path) -> bool {
+    std::fs::read_dir(root.join("agent"))
+        .map(|entries| {
+            entries.flatten().any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("agent-state.corrupt-")
+            })
+        })
+        .unwrap_or(false)
+}
+
+async fn wait_for_local_file(path: &Path, timeout: Duration) -> Vec<u8> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Ok(bytes) = tokio::fs::read(path).await
+            && bytes.len() == usize::try_from(FILE_LEN).expect("file length")
+        {
+            return bytes;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "local download did not complete at {}",
+            path.display()
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn assert_local_file(bytes: &[u8]) {
+    assert_eq!(bytes.len(), usize::try_from(FILE_LEN).expect("file length"));
+    assert!(
+        bytes
+            .iter()
+            .enumerate()
+            .all(|(offset, byte)| *byte == byte_at(offset as u64)),
+        "downloaded bytes differ from loopback source"
+    );
+}
+
+async fn read_http_head(stream: &mut TcpStream) -> std::io::Result<String> {
+    let mut buffer = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+            buffer.truncate(position + 4);
+            return Ok(String::from_utf8_lossy(&buffer).into_owned());
+        }
+        let read = stream.read(&mut chunk).await?;
+        if read == 0 || buffer.len() > 64 * 1024 {
+            return Ok(String::from_utf8_lossy(&buffer).into_owned());
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+    }
+}
+
+fn http_header(head: &str, wanted: &str) -> Option<String> {
+    head.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.trim()
+            .eq_ignore_ascii_case(wanted)
+            .then(|| value.trim().to_owned())
+    })
+}
+
+struct LoopbackFileServer {
+    addr: std::net::SocketAddr,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl LoopbackFileServer {
+    async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind files");
+        let addr = listener.local_addr().expect("files addr");
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    return;
+                };
+                tokio::spawn(async move {
+                    if let Err(error) = serve_loopback_file(stream).await {
+                        eprintln!("test file connection ended: {error}");
+                    }
+                });
+            }
+        });
+        Self { addr, task }
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("http://{}/{path}", self.addr)
+    }
+}
+
+impl Drop for LoopbackFileServer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn serve_loopback_file(mut stream: TcpStream) -> std::io::Result<()> {
+    let head = read_http_head(&mut stream).await?;
+    let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
+    let method = parts.next().unwrap_or_default().to_owned();
+    let path = parts.next().unwrap_or_default().to_owned();
+    if path != "/local.bin" {
+        return stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .await;
+    }
+    let range = http_header(&head, "range").and_then(|value| {
+        let spec = value.strip_prefix("bytes=")?.to_owned();
+        let (start, end) = spec.split_once('-')?;
+        let start: u64 = start.parse().ok()?;
+        let end = match end {
+            "" => FILE_LEN - 1,
+            end => end.parse::<u64>().ok()?.min(FILE_LEN - 1),
+        };
+        (start <= end).then_some((start, end))
+    });
+    let (status, start, end) = match range {
+        Some((start, end)) => ("206 Partial Content", start, end),
+        None => ("200 OK", 0, FILE_LEN - 1),
+    };
+    let mut response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\nConnection: close\r\n",
+        end - start + 1
+    );
+    if range.is_some() {
+        response.push_str(&format!(
+            "Content-Range: bytes {start}-{end}/{FILE_LEN}\r\n"
+        ));
+    }
+    response.push_str("\r\n");
+    stream.write_all(response.as_bytes()).await?;
+    if method.eq_ignore_ascii_case("HEAD") {
+        return Ok(());
+    }
+    let body: Vec<u8> = (start..=end).map(byte_at).collect();
+    stream.write_all(&body).await?;
+    stream.shutdown().await
+}
+
+#[derive(Default)]
+struct ObserverCounts {
+    control: AtomicUsize,
+    product: AtomicUsize,
+    notification: AtomicUsize,
+    device_patch: AtomicUsize,
+}
+
+struct CloudObserver {
+    addr: std::net::SocketAddr,
+    counts: Arc<ObserverCounts>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl CloudObserver {
+    async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind cloud observer");
+        let addr = listener.local_addr().expect("cloud observer addr");
+        let counts = Arc::new(ObserverCounts::default());
+        let shared = counts.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    return;
+                };
+                let counts = shared.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = serve_cloud_observer(stream, &counts).await {
+                        eprintln!("cloud observer connection ended: {error}");
+                    }
+                });
+            }
+        });
+        Self { addr, counts, task }
+    }
+
+    fn base_url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    async fn control(&self, method: &str, path: &str) {
+        let mut stream = TcpStream::connect(self.addr)
+            .await
+            .expect("connect cloud observer control");
+        let request = format!(
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\nX-Fluxdown-Test-Control: 1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            self.addr
+        );
+        stream
+            .write_all(request.as_bytes())
+            .await
+            .expect("write cloud observer control");
+        let mut response = Vec::new();
+        stream
+            .read_to_end(&mut response)
+            .await
+            .expect("read cloud observer control");
+        assert!(
+            String::from_utf8_lossy(&response).starts_with("HTTP/1.1 200 OK"),
+            "cloud observer control failed: {}",
+            String::from_utf8_lossy(&response)
+        );
+    }
+
+    fn control_hits(&self) -> usize {
+        self.counts.control.load(Ordering::SeqCst)
+    }
+
+    fn product_hits(&self) -> usize {
+        self.counts.product.load(Ordering::SeqCst)
+    }
+
+    fn notification_hits(&self) -> usize {
+        self.counts.notification.load(Ordering::SeqCst)
+    }
+
+    fn device_patch_hits(&self) -> usize {
+        self.counts.device_patch.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for CloudObserver {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn serve_cloud_observer(
+    mut stream: TcpStream,
+    counts: &ObserverCounts,
+) -> std::io::Result<()> {
+    let head = read_http_head(&mut stream).await?;
+    let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
+    let method = parts.next().unwrap_or_default();
+    let raw_path = parts.next().unwrap_or_default();
+    let path = raw_path.split('?').next().unwrap_or(raw_path);
+    let response = if http_header(&head, "x-fluxdown-test-control").is_some() {
+        counts.control.fetch_add(1, Ordering::SeqCst);
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+    } else {
+        counts.product.fetch_add(1, Ordering::SeqCst);
+        if path.starts_with("/api/v1/notifications/") {
+            counts.notification.fetch_add(1, Ordering::SeqCst);
+        }
+        if method.eq_ignore_ascii_case("PATCH") && path == "/api/v1/devices/current" {
+            counts.device_patch.fetch_add(1, Ordering::SeqCst);
+        }
+        if path.starts_with("/api/v1/notifications/") {
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+        } else {
+            "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+        }
+    };
+    stream.write_all(response.as_bytes()).await?;
+    stream.shutdown().await
 }

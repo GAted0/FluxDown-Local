@@ -5,6 +5,13 @@
 
 > P02 起 `.github/workflows/` 只保留 `local-check.yml`、`local-build.yml`、`local-maint.yml`；本文中提到的上游 `release.yml` 等已从本 Fork 删除，原文见官方标签历史。CI 细节见 `CI.md`。
 
+## 0. S1 当前产品范围（最新要求，优先于下方历史产物清单）
+
+- **只支持并分发三个产品目标**：Windows 10/11 x64 原生免安装 ZIP；Debian 13 Docker `linux/amd64` 与 `linux/arm64`。两个 Docker 架构都必须内嵌由本仓 `web/` 构建的 Web（保留 `FLUXDOWN_EMBED_WEBROOT`）。
+- **其他平台、移动端与独立产品停止构建、专项测试和分发**：包括 Android / iOS 应用及其 `native/mobile` 共享入口、Chromium / Firefox 扩展、macOS / 其他 Linux 桌面与 CLI 的专项产物等。它们的现有源码、历史与上游 Cargo 成员声明保留，便于上游合并；不再作为本版产品或必测平台，不恢复旧接口，也不要求维护旧客户端。
+- **共享模块按保留目标的真实依赖处理**：保留 Windows / Docker 实际使用的 Rust、Web、GPUI 与 agent/daemon/engine 验证；不能因停用移动端而跳过共享检查。
+- 旧 P03 / 扩展 / 移动端记录继续作为历史保留；本轮只实施 **S1**，**S2、S3、S4 尚未实施**。
+
 记录约定（全文与所有报告统一）：
 
 - **已确认**：在本基准标签的源码/工作流/锁文件中直接读到（附路径、符号或配置键）。
@@ -17,6 +24,7 @@
 - **Windows 10/11 x64 原生免安装 ZIP**：baseline 与 full 都只生成 x64 免安装 ZIP，不制作、不发布安装程序。保留运行必需的 EXE 与 `portable` 标记；沿用上游便携模式，以主程序实际所在目录为定位依据（源码依据：`native/engine/src/data_dir.rs::is_portable`、`native/agent/src/runtime.rs::portable_data_dir`、`crates/app/src/app.rs::portable_data_dir_for_exe`、`native/nmh/src/main.rs::data_dir`）。正式 ZIP 根目录附中文 `WINDOWS-FILES.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`；包内保留 `fluxdown-desktop.exe`、`fluxdown-agent.exe`、`fluxdownd.exe`、`fluxdown_nmh.exe`、`flux_down.exe`（兼容启动器）与 MSVC CRT DLL。文件名：full `FluxDown-<官方数字版本>-local-windows-x64-portable.zip`；baseline（仅手动原版对照）`FluxDown-<官方数字版本>-windows-x64-portable.zip`。
 - **Docker Linux amd64 与 arm64，内嵌 Web**：镜像必须由本仓源码 `docker/server.Dockerfile` 构建（Web 由 `web/` 构建后经 `FLUXDOWN_EMBED_WEBROOT` 内嵌进 `fluxdown-agent`）；不得拉取原版服务镜像重新打标签。本地化镜像标签 `fluxdown-server:<官方数字版本>-local`（两个架构同标签，归档按架构区分），不使用 `latest`；`compose.yaml` 不含 `build` 项；不推送镜像。基线保持上游版本与 `/root/Downloads` 等原版目录，非 root 目录由 P10 实现。
 - **Chromium 与 Firefox 扩展**：由 `fluxDown/` 源码构建（`wxt build` / `wxt build --browser firefox`），本地版只产出分发包。
+- **S1 范围备注**：上面这条扩展产物记录属于旧阶段历史；自 S1 起仅保留源码，不再构建、专项测试或分发，也不作为本版产品目标。下文的移动端/扩展/其他平台历史描述同理。
 - 交付形态为源代码；所有非 Git 的执行与验证写入 GitHub 托管 Actions。
 
 ## 2. 保留与移除

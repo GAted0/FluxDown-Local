@@ -138,6 +138,25 @@ async fn run_agent_with_paths(
     report: Option<&StartupReport>,
     paths: AgentPaths,
 ) -> AgentResult {
+    run_agent_with_paths_and_cloud_base(
+        cancel,
+        host,
+        server,
+        report,
+        paths,
+        fluxcloud_base_url(),
+    )
+    .await
+}
+
+async fn run_agent_with_paths_and_cloud_base(
+    cancel: CancellationToken,
+    host: ShellHost,
+    server: Option<ServerRuntime>,
+    report: Option<&StartupReport>,
+    paths: AgentPaths,
+    cloud_base_url: String,
+) -> AgentResult {
     let server_config = server.as_ref().map(|server| &server.config);
     let store = match StateStore::open(paths.agent_data_dir.clone()).await {
         Ok(store) => Arc::new(store),
@@ -413,7 +432,7 @@ async fn run_agent_with_paths(
         sync_task,
         remote_task,
     } = start_cloud_services(
-        fluxcloud_base_url(),
+        cloud_base_url,
         &daemon,
         &events,
         &shared_state,
@@ -2039,14 +2058,20 @@ mod tests {
             }
         }
 
-        let hits = Arc::new(AtomicUsize::new(0));
-        let all_hits = Arc::new(AtomicUsize::new(0));
+        let control_hits = Arc::new(AtomicUsize::new(0));
+        let product_hits = Arc::new(AtomicUsize::new(0));
+        let notification_hits = Arc::new(AtomicUsize::new(0));
         let observer_stop = tokio_util::sync::CancellationToken::new();
-        let observer_listener = tokio::net::TcpListener::bind("127.0.0.1:8720")
+        let observer_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind notification observer");
-        let observer_hits = hits.clone();
-        let observer_all_hits = all_hits.clone();
+        let observer_addr = observer_listener
+            .local_addr()
+            .expect("notification observer address");
+        let observer_url = format!("http://{observer_addr}");
+        let observer_control_hits = control_hits.clone();
+        let observer_product_hits = product_hits.clone();
+        let observer_notification_hits = notification_hits.clone();
         let observer_stop_task = observer_stop.clone();
         let observer = tokio::spawn(async move {
             loop {
@@ -2054,24 +2079,37 @@ mod tests {
                     _ = observer_stop_task.cancelled() => break,
                     accepted = observer_listener.accept() => {
                         let Ok((mut stream, _)) = accepted else { continue };
-                        let hits = observer_hits.clone();
-                        let all_hits = observer_all_hits.clone();
+                        let control_hits = observer_control_hits.clone();
+                        let product_hits = observer_product_hits.clone();
+                        let notification_hits = observer_notification_hits.clone();
                         tokio::spawn(async move {
-                            all_hits.fetch_add(1, Ordering::SeqCst);
                             let mut buffer = vec![0_u8; 4096];
                             let read = stream.read(&mut buffer).await.unwrap_or(0);
                             let request = String::from_utf8_lossy(&buffer[..read]);
-                            let path = request
+                            let mut parts = request
                                 .lines()
                                 .next()
-                                .and_then(|line| line.split_whitespace().nth(1))
                                 .unwrap_or_default()
-                                .to_owned();
-                            let response = if path.starts_with("/api/v1/notifications/") {
-                                hits.fetch_add(1, Ordering::SeqCst);
+                                .split_whitespace();
+                            let _method = parts.next().unwrap_or_default();
+                            let raw_path = parts.next().unwrap_or_default();
+                            let path = raw_path.split('?').next().unwrap_or(raw_path);
+                            let is_control = request.lines().any(|line| {
+                                line.split_once(':').is_some_and(|(name, _)| {
+                                    name.trim().eq_ignore_ascii_case("x-fluxdown-test-control")
+                                })
+                            });
+                            let response = if is_control {
+                                control_hits.fetch_add(1, Ordering::SeqCst);
                                 "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
                             } else {
-                                "HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                                product_hits.fetch_add(1, Ordering::SeqCst);
+                                if path.starts_with("/api/v1/notifications/") {
+                                    notification_hits.fetch_add(1, Ordering::SeqCst);
+                                    "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                                } else {
+                                    "HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                                }
                             };
                             let _ = stream.write_all(response.as_bytes()).await;
                         });
@@ -2080,12 +2118,12 @@ mod tests {
             }
         });
 
-        let mut control = tokio::net::TcpStream::connect("127.0.0.1:8720")
+        let mut control = tokio::net::TcpStream::connect(observer_addr)
             .await
             .expect("connect notification observer control");
         control
             .write_all(
-                b"POST /api/v1/notifications/events HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                b"POST /api/v1/notifications/events HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Fluxdown-Test-Control: 1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
             )
             .await
             .expect("write notification observer control");
@@ -2100,7 +2138,7 @@ mod tests {
         );
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             loop {
-                if hits.load(Ordering::SeqCst) == 1 {
+                if control_hits.load(Ordering::SeqCst) == 1 {
                     break;
                 }
                 tokio::task::yield_now().await;
@@ -2108,8 +2146,9 @@ mod tests {
         })
         .await
         .expect("positive control observed");
-        hits.store(0, Ordering::SeqCst);
-        all_hits.store(0, Ordering::SeqCst);
+        assert_eq!(product_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(super::fluxcloud_base_url(), "http://127.0.0.1:8720");
 
         let root = std::env::temp_dir().join(format!(
             "fluxdown_agent_run_agent_b4_{}_{}",
@@ -2238,12 +2277,13 @@ mod tests {
             daemon_token_file: daemon_dir.join("daemon.token"),
             daemon_rpc_url: Some(daemon_url),
         };
-        let run = tokio::spawn(super::run_agent_with_paths(
+        let run = tokio::spawn(super::run_agent_with_paths_and_cloud_base(
             cancel.clone(),
             host,
             None,
             None,
             paths,
+            observer_url,
         ));
 
         let first = tokio::time::timeout(std::time::Duration::from_secs(10), connected_rx.recv())
@@ -2282,8 +2322,8 @@ mod tests {
 
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
         assert!(!run.is_finished(), "idle run_agent must stay running");
-        assert_eq!(hits.load(Ordering::SeqCst), 0);
-        assert_eq!(all_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(product_hits.load(Ordering::SeqCst), 0);
 
         action_tx
             .send(MockDaemonAction::Event(DaemonEvent::TaskNotice(notice(
@@ -2298,7 +2338,7 @@ mod tests {
             .await
             .expect("send failed notice");
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
 
         action_tx
             .send(MockDaemonAction::Close)
@@ -2313,7 +2353,7 @@ mod tests {
             !run.is_finished(),
             "run_agent must survive daemon reconnect"
         );
-        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
 
         drop(action_tx);
         cancel.cancel();
@@ -2326,7 +2366,9 @@ mod tests {
             .await
             .expect("mock daemon shutdown timed out")
             .expect("mock daemon task panicked");
-        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(product_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(control_hits.load(Ordering::SeqCst), 1);
 
         observer_stop.cancel();
         tokio::time::timeout(std::time::Duration::from_secs(2), observer)

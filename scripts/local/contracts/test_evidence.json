@@ -214,16 +214,9 @@
           ]
         },
         {
-          "file": "native/mobile/tests/mobile/cloud_notify_e2e.rs",
+          "file": "native/agent/tests/local_stack_recovery.rs",
           "functions": [
-            "legacy_cloud_notify_fixture_keeps_local_download_and_blocks_rpc"
-          ]
-        },
-        {
-          "file": "native/mobile/src/projection.rs",
-          "functions": [
-            "snapshot_has_no_cloud_notify_section",
-            "task_notice_is_ignored_by_projection"
+            "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart"
           ]
         }
       ]
