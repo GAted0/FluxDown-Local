@@ -20,6 +20,10 @@ P05 之后确认原有下载协议、RPC、本地管理面没有倒退。所有�
 `Local Build` 的 `check` job 复用整个 `Local Check`，因此同样执行。真实契约测试由 `rust-tests`（API/protocol/
 engine/daemon/agent 单测）与新 `contract-tests` job（engine 全测试目标）执行。
 
+S4 工件集合合同：`Local Build` 只保留 `local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、
+`local-build-full-docker-arm64` 三个可下载工件；`check_workflows.py` 校验全部上传/下载名称、路径与矩阵展开，
+`verify_acceptance.py` 校验产品目录集合恰好为 `windows` 与 `docker/{amd64,arm64}` 并拒绝额外 extension/source/架构。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

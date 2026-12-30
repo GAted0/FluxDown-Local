@@ -5,8 +5,9 @@ Expected layout under --out-dir:
   windows/   FluxDown-<program_version>-windows-x64-portable.zip + SHA256SUMS.txt + reports
   docker/amd64/ image.tar, compose.yaml, README.md, image-info.json + reports
   docker/arm64/ image.tar, compose.yaml, README.md, image-info.json + reports
-  extension/ FluxDown-<program_version>-{chrome,firefox}.zip + SHA256SUMS.txt + reports
-  source/    FluxDown-<program_version>-source.zip + SHA256SUMS.txt + reports
+
+The product set is strictly the three retained artifacts; extra extension,
+source, metadata, or other product directories are rejected.
 """
 
 from __future__ import annotations
@@ -25,7 +26,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VER_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
-NUMERIC_RE = re.compile(r"^[0-9]+(?:\.[0-9]+){1,3}$")
 SHA_LINE = re.compile(r"^([0-9a-f]{64})  (.+)$")
 MAIN_EXES = [
     "fluxdown-desktop.exe",
@@ -47,21 +47,6 @@ WINDOWS_REQUIRED = [
 ]
 EVIDENCE = ["SHA256SUMS.txt", "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"]
 FORBIDDEN_ARCHIVE_SUFFIXES = {".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
-SOURCE_REQUIRED = [
-    "Cargo.toml",
-    "Cargo.lock",
-    "LICENSE",
-    "localization/UPSTREAM.json",
-    "localization/WINDOWS-FILES.md",
-    "docker/server.Dockerfile",
-    "web/package.json",
-    "fluxDown/package.json",
-    "scripts/local/version.py",
-    "scripts/local/platform/build_windows_portable.py",
-    "scripts/local/platform/build_docker.py",
-    "scripts/local/platform/build_extension.py",
-    "scripts/local/platform/make_source_bundle.py",
-]
 
 
 def windows_archive_member_issues(names: set[str]) -> list[str]:
@@ -70,6 +55,31 @@ def windows_archive_member_issues(names: set[str]) -> list[str]:
         for name in sorted(names)
         if name.rsplit("/", 1)[-1].lower().endswith("_nmh.exe")
     ]
+
+
+def product_set_issues(out: Path) -> list[str]:
+    if not out.is_dir():
+        return ["acceptance: output directory is missing"]
+    issues: list[str] = []
+    allowed = {"windows", "docker", "acceptance-report.txt"}
+    entries = {path.name for path in out.iterdir()}
+    extra = sorted(entries - allowed)
+    if extra:
+        issues.append(f"acceptance: unexpected product artifact(s): {extra}")
+    for name in ("windows", "docker"):
+        if not (out / name).is_dir():
+            issues.append(f"acceptance: missing product directory {name}")
+    docker = out / "docker"
+    if docker.is_dir():
+        docker_entries = {path.name for path in docker.iterdir()}
+        expected = {"amd64", "arm64"}
+        extra_arches = sorted(docker_entries - expected)
+        if extra_arches:
+            issues.append(f"acceptance: unexpected Docker architecture artifact(s): {extra_arches}")
+        for arch in sorted(expected):
+            if not (docker / arch).is_dir():
+                issues.append(f"acceptance: missing Docker architecture directory {arch}")
+    return issues
 
 
 class Report:
@@ -293,8 +303,6 @@ def check_windows(out: Path, program_version: str, mode: str, upstream: dict, re
             [upstream["tag"], upstream["commit"], program_version, mode, "未签名"],
             "windows/BUILD-REPORT.md",
         )
-        if mode == "baseline":
-            check_report(directory / "BUILD-REPORT.md", report, ["原版对照"], "windows/BUILD-REPORT.md")
     if report.failed == before:
         report.ok("windows portable ZIP accepted: files, PE, version resources, checksums, reports")
 
@@ -306,57 +314,6 @@ def pe_machine_from_bytes(data: bytes) -> int | None:
     if data[offset : offset + 4] != b"PE\0\0":
         return None
     return struct.unpack_from("<H", data, offset + 4)[0]
-
-
-def check_extension(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
-    directory = out / "extension"
-    if not directory.is_dir():
-        report.bad("extension artifact directory is missing")
-        return
-    before = report.failed
-    official = program_version[:-6] if program_version.endswith("-local") else program_version
-    expected = [
-        f"FluxDown-{program_version}-chrome.zip",
-        f"FluxDown-{program_version}-firefox.zip",
-    ]
-    files = sorted(p for p in directory.iterdir() if p.is_file())
-    zips = [p for p in files if p.suffix.lower() == ".zip"]
-    if sorted(p.name for p in zips) != sorted(expected):
-        report.bad(f"extension: expected zips {expected}, got {[p.name for p in zips]}")
-    for path in files:
-        if path.suffix.lower() not in {".zip", ".json", ".txt", ".md", ".sha256", ".log"}:
-            report.bad(f"extension: unexpected artifact {path.name}")
-    for name in expected:
-        path = directory / name
-        if not path.is_file():
-            continue
-        try:
-            with zipfile.ZipFile(path) as zf:
-                manifests = [n for n in zf.namelist() if n.rsplit("/", 1)[-1] == "manifest.json"]
-                if len(manifests) != 1:
-                    report.bad(f"extension: {name} must contain exactly one manifest.json")
-                    continue
-                manifest = json.loads(zf.read(manifests[0]).decode("utf-8"))
-        except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as error:
-            report.bad(f"extension: cannot read {name}: {error}")
-            continue
-        version = str(manifest.get("version", ""))
-        if "-local" in version or not NUMERIC_RE.match(version):
-            report.bad(f"extension: {name} manifest version must stay numeric, got {version!r}")
-        elif NUMERIC_RE.match(official) and not (version == official or version.startswith(official + ".")):
-            report.bad(f"extension: {name} manifest version {version!r} does not keep official {official!r}")
-    for evidence in EVIDENCE:
-        if not (directory / evidence).is_file():
-            report.bad(f"extension: missing evidence file {evidence}")
-    verify_checksums(directory, [*expected, "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"], report)
-    check_report(
-        directory / "BUILD-REPORT.md",
-        report,
-        [upstream["tag"], upstream["commit"], program_version, mode, "未签名"],
-        "extension/BUILD-REPORT.md",
-    )
-    if report.failed == before:
-        report.ok("extension chrome/firefox packages accepted (numeric manifest, checksums, reports)")
 
 
 def expected_source_sha(explicit: str | None = None) -> str:
@@ -507,50 +464,10 @@ def check_docker(out: Path, program_version: str, mode: str, upstream: dict, rep
             [upstream["tag"], upstream["commit"], program_version, mode, "未签名"],
             f"docker/{arch}/BUILD-REPORT.md",
         )
-        if mode == "baseline":
-            check_report(directory / "BUILD-REPORT.md", report, ["原版对照"], f"docker/{arch}/BUILD-REPORT.md")
     if len(tars) == 2 and tars["amd64"] == tars["arm64"]:
         report.bad("docker: amd64 and arm64 image.tar are identical (cannot rename the same binary)")
     if report.failed == before:
         report.ok("docker amd64+arm64 artifacts accepted (image metadata, compose, checksums, reports)")
-
-
-def check_source(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
-    directory = out / "source"
-    before = report.failed
-    if not directory.is_dir():
-        report.bad("source artifact directory is missing")
-        return
-    expected = f"FluxDown-{program_version}-source.zip"
-    for name in [expected, *EVIDENCE]:
-        if not (directory / name).is_file():
-            report.bad(f"source: missing {name}")
-    zip_path = directory / expected
-    if zip_path.is_file():
-        try:
-            with zipfile.ZipFile(zip_path) as zf:
-                names = zf.namelist()
-        except zipfile.BadZipFile as error:
-            report.bad(f"source: invalid zip: {error}")
-            names = []
-        norm = [n.split("/", 1)[1] if "/" in n else n for n in names]
-        for rel in SOURCE_REQUIRED:
-            if rel not in norm and not any(n.startswith(rel + "/") for n in norm):
-                report.bad(f"source: archive missing {rel}")
-        if not any(n.startswith("website-v2/src/lib/gpui-theme/") for n in norm):
-            report.bad("source: archive missing website-v2/src/lib/gpui-theme")
-        for name in norm:
-            if name.startswith(("target/", "node_modules/", "portable_data/", ".git/")):
-                report.bad(f"source: forbidden path in archive: {name}")
-    verify_checksums(directory, [expected, "BUILD-REPORT.md", "TEST-SUMMARY.txt", "THIRD-PARTY-NOTICES.md"], report)
-    check_report(
-        directory / "BUILD-REPORT.md",
-        report,
-        [upstream["tag"], upstream["commit"], program_version, mode, "Submodules: none", "Git LFS: none"],
-        "source/BUILD-REPORT.md",
-    )
-    if report.failed == before:
-        report.ok("source bundle accepted (tracked HEAD, required inputs, checksums)")
 
 
 def self_test() -> int:
@@ -660,13 +577,26 @@ def self_test() -> int:
     cases.append(missing_track)
     for item in cases:
         assert docker_info_issues(item, "amd64", "full", "a" * 40), item
+    with tempfile.TemporaryDirectory() as tmp:
+        products = Path(tmp)
+        for rel in ("windows", "docker/amd64", "docker/arm64"):
+            (products / rel).mkdir(parents=True)
+        assert product_set_issues(products) == []
+        (products / "extension").mkdir()
+        assert product_set_issues(products)
+        (products / "extension").rmdir()
+        (products / "docker" / "riscv64").mkdir()
+        assert product_set_issues(products)
+        (products / "docker" / "riscv64").rmdir()
+        (products / "docker" / "arm64").rmdir()
+        assert product_set_issues(products)
     print("verify_acceptance self-test passed")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["full", "baseline"])
+    parser.add_argument("--mode", choices=["full"], default="full")
     parser.add_argument("--program-version")
     parser.add_argument("--release-tag")
     parser.add_argument("--out-dir")
@@ -683,12 +613,10 @@ def main() -> int:
     out = Path(args.out_dir)
     report = Report()
     report.ok(f"mode={args.mode} program_version={args.program_version} release_tag={args.release_tag}")
-    if args.mode == "baseline":
-        report.ok("原版对照（UPSTREAM BASELINE）：手动 baseline 构建，不是本地化成品，不作发布/PR 门槛")
+    for issue in product_set_issues(out):
+        report.bad(issue)
     check_windows(out, args.program_version, args.mode, upstream, report)
-    check_extension(out, args.program_version, args.mode, upstream, report)
     check_docker(out, args.program_version, args.mode, upstream, report)
-    check_source(out, args.program_version, args.mode, upstream, report)
     report_path = out / "acceptance-report.txt"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text("\n".join(report.lines) + "\n", encoding="utf-8")

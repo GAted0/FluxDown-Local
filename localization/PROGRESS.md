@@ -6,9 +6,10 @@
 - **S1 最新可核验 Actions 证据**：提交 `c4f5abaa57f95041499b43da138d611fb43d7792` 的 `Local Check`（run `52534403142`）全部 7 个 job 成功，包括 `Agent legacy cloud notify stack regression`、`Cloud notify removal regressions`、`P04 contract fixtures and static checks`、Rust/GPUI/Web 共用检查。
 - **S2 最新可核验 Actions 证据**：提交 `65e2442418e4857da09b4025956489f37d4bf5a8` 的 `Local Check`（run `52546578676`）成功，Windows `gpui-check`、静态工作流注册表检查、Rust/合同/Web 共用检查均通过。
 - **S3 最新可核验 Actions 证据**：提交 `88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 `Local Check`（run `52640361549`）成功，Windows 便携构建脚本静态检查、Rust/合同/Web 共用检查通过。
+- **S4 当前状态**：Local Build 已收窄为 full 的三项保留产品（Windows x64 便携、Docker amd64/arm64）；实现尚未提交/未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
-## S1 三目标范围与共享测试迁移（历史；S2 已完成，S3 已实施待 CI，S4 尚未实施）
+## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
 
 - **当前产品范围**：只支持 Windows x64 原生便携 ZIP、Debian 13 Docker `linux/amd64` / `linux/arm64`；Docker 内嵌 Web 保留。其余源码保留、不作产品或必测平台；详见 `POLICY.md` §0。旧的移动端/扩展/其他平台记录保留为历史。
 - **测试迁移**：`native/mobile/tests/mobile/cloud_notify_e2e.rs` 的旧 `cloudNotify` 兼容行为迁移到平台中立的 `native/agent/tests/local_stack_recovery.rs::legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart`：真实 agent + 真实 daemon、服务端临时观察器（无固定端口）、无账号旧状态、修改默认保存目录、回环下载、重启保留、重连/退出，且通知端点与 `/api/v1/devices/current` PATCH 零请求。移动端专用 `embedded_host`、`local_e2e` 与库测试不再作为 CI 门禁，源码与历史保留。
@@ -18,7 +19,7 @@
 - **验证状态**：`c4f5abaa57f95041499b43da138d611fb43d7792` 的 Local Check 全部 job `success`，其中迁移后的 `Agent legacy cloud notify stack regression` 已执行成功；S1 实施完成并通过 CI 验证。S2 随后由 `65e2442418e4857da09b4025956489f37d4bf5a8` 验证通过；S3、S4 尚未实施。
 - **CI 修复**：`24181f553` 的 Actions 暴露 `native/agent/tests/local_stack_recovery.rs` 新集成测试引用未定义的 `STEP`（改为既有 `TOKEN_WAIT`），以及 `cargo fmt --all --check` 对 `runtime.rs` 调用换行和 `CloudObserver` listener 链式调用的两处差异；`c4f5abaa` 修正后 Local Check 成功。
 
-## S2 Local Check 与 Local Maintenance 收窄（历史；S3 已实施待 CI，S4 尚未实施）
+## S2 Local Check 与 Local Maintenance 收窄（历史；S3 已完成，S4 已实施待 CI）
 
 - **GPUI Windows 检查**：`.github/workflows/local-check.yml` 的 `gpui-check` 改为 `windows-latest`，显式安装/使用 `x86_64-pc-windows-msvc`，所有 run 保持 `shell: bash`；删除 Linux apt 安装；编译 `fluxdown_ui_app`、`fluxdown_agent`、`fluxdown_daemon` 的 `--features fluxdown_agent/desktop --bins` 组合；保留 assistant 移除回归，并以完整路径 `store::tests::local_settings_writes_do_not_route_through_cloud_sync` 的 `--lib --exact` 校验恰好 1 个测试且通过。
 - **Local Check 收窄**：删除独立 `extension` 作业、`Native Messaging relay tests`、`fluxdown_nmh`/`fluxdown_cli` 的编译与测试目标、`mobile` 遗留门禁；保留 Rust 共享库/协议/合同、下载媒体、鉴权/设置/外联、Web SPA 与 clean/legacy 浏览器检查。Ubuntu 仅保留服务、容器及共享组件任务。
@@ -28,14 +29,23 @@
 - **未覆盖（须单列）**：Windows 托管 runner 无交互桌面会话，不能验证真实托盘图标、声音播放/设备切换或人工窗口交互；本卡只验证 Windows 编译、测试与非交互启动断言，不宣称 GUI 交互已验证。
 - **CI 修复**：Windows `gpui-check` 首次运行因 `openssl-src` 调用 Git Bash 自带 `perl` 缺少 `Locale::Maketext::Simple` 失败；`GITHUB_PATH` 方案未改变 Git Bash 的 `perl` 解析，改为在每个 Windows cargo 步骤内显式前置 `/c/Strawberry/perl/bin:/c/Strawberry/c/bin` 到 `PATH`，并在准备步骤验证 `Locale::Maketext::Simple` 可加载；随后 `check_workflows.py` 又把多行 `cargo check ... \` 误判为缺少 `-p`，现先合并 shell 反斜杠续行再校验，并补正反自检；`65e2442418e4857da09b4025956489f37d4bf5a8` 的 Local Check 已通过。
 
-## S3 Windows 便携包与扩展专用入口收窄（历史；S4 尚未实施）
+## S3 Windows 便携包与扩展专用入口收窄（历史；S4 已实施待 CI）
 
 - **Windows 包内容**：`build_windows_portable.py` 的 Cargo 包列表改为 `fluxdown_ui_app`/`fluxdown_agent`/`fluxdown_daemon`（启用 `desktop` 与 `local-portable` feature），`MAIN_EXES` 删除扩展 Native Messaging Host，复制/PE/版本资源/报告/解压校验同步去除；`verify_acceptance.py` 删除旧 Host 必选项并增加 `_nmh.exe` 注入负例自检；`check_local_rules.py` 增加包脚本与清单防回归检查。
 - **运行时/界面禁用**：新增 `local-portable` feature：agent 不启动 NMH IPC、不自动注册、不执行 NMH/ComSpec 诊断修复，Windows shell-open 与 Gateway 的扩展安装/状态入口返回 Unsupported；GPUI 设置隐藏扩展引导区，Web 关于页移除扩展商店安装卡片；共享下载接管、通用捕获、任务、RPC、鉴权、端口与本地通知保留。
 - **启动验证**：旧 `fluxdown_nmh --version` 冒烟替换为 `fluxdown-agent --server` 临时目录、无真实凭据、127.0.0.1 临时端口、60 秒超时并回收整个进程树的启动验证；FFmpeg/ffprobe/yt-dlp 既有校验和媒体测试保留。
 - **文档/路径**：`WINDOWS-FILES.md` 移除包内 Host 与 NMH 文件/注册表项，标明本地版移除项，补充便携启动失败临时日志；核实便携数据根仍以主程序 EXE 所在目录的 `portable_data` 为准，未引入调用者工作目录依赖。
-- **验证状态**：`88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 Local Check（run `52640361549`）全部 job `success`；S3 实施完成并通过 CI 验证。S4 尚未实施。
+- **验证状态**：`88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 Local Check（run `52640361549`）全部 job `success`；S3 实施完成并通过 CI 验证。S4 已实施待 CI 验证。
 - **CI 修复**：`15ba77e5f` 的 Agent 编译暴露 `diagnostics.rs` 中 `local-portable` 的 NMH 拉起分支返回 `Vec` 而普通分支为 `Option<DiagnosticCheckDto>`；已将本地便携分支改为 `None` 以匹配既有 `checks.extend(Option)` 语义；`88ae4a4f9` 修正后 Local Check 成功。
+
+## S4 Local Build 三产品收窄与工件集合验收（本轮；待 CI 验证）
+
+- **Local Build 工作流**：`.github/workflows/local-build.yml` 删除 `source`/`extension` 生产作业、下载、上传、路径与条件；删除 `mode` 输入与 baseline 分支，正式构建固定 `full`；保留 `resolve`/`preflight`/复用 Local Check/Windows x64 便携/Docker amd64+arm64/最终验收；所有保留任务绑定同一 `github.sha`（同仓 PR 为 merge ref）；所有原生 Runner、只读权限和失败传播保留。
+- **工件与摘要**：只上传 `local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；删除 `local-build-meta` 与 `acceptance-report` 额外上传，refs/version 与验收报告写入步骤摘要；验收失败仍写报告、保留非零返回码。
+- **平台入口/预检**：`platform_build.py` 只允许 `windows`/`docker` 与 `full`，preflight 只要求保留脚本与 `verify_acceptance.py`，不再要求 `build_extension.py`/`make_source_bundle.py`；旧脚本保留在树中但不由本版执行。
+- **验收与静态合同**：`verify_acceptance.py` 移除 `check_extension`/`check_source` 调用，增加严格产品集合检查（三项目录、恰好 amd64/arm64、拒绝额外目录/架构），新增 self-test 正常三包与额外扩展/架构负例；保留 `expected_source_sha`/`source_sha` 与媒体工具 `source` 校验；`check_workflows.py` 新增上传/下载名称与路径、矩阵展开、保留 job/needs/runner、步骤摘要与失败处理静态检查及自检；`check_build_scripts.py`/`check_local_rules.py` 更新预检与旧入口防回归。
+- **文档**：同步 `POLICY.md`、`CI.md`、`PROGRESS.md`、`CONTRACTS.md`（如涉及）；保留 LICENSE、对应源码获取入口、同 SHA 构建脚本、第三方说明，不因只交付三项而取消源码可获得性。
+- **验证状态**：本机未运行构建、测试、格式化或容器；S4 修改的 Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

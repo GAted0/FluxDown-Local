@@ -237,6 +237,28 @@ def check_local_script_imports() -> None:
             fail(f"{rel(path)} must not import an HTTP client")
 
 
+def check_local_build_entrypoints() -> None:
+    platform_build = (ROOT / "scripts" / "local" / "platform_build.py").read_text(encoding="utf-8")
+    for forbidden in (
+        "build_extension.py",
+        "make_source_bundle.py",
+        "SOURCE_SCRIPT",
+        "--platform extension",
+        '"extension"',
+    ):
+        if forbidden in platform_build:
+            fail(f"platform_build.py must not require/execute legacy entry {forbidden!r}")
+    for required in ("build_windows_portable.py", "build_docker.py", "verify_acceptance.py"):
+        if required not in platform_build:
+            fail(f"platform_build.py lost retained platform/acceptance token {required!r}")
+    acceptance = (ROOT / "scripts" / "local" / "verify_acceptance.py").read_text(encoding="utf-8")
+    if re.search(r"^\s*check_(?:extension|source)\(", acceptance, re.M):
+        fail("verify_acceptance.py must not call removed extension/source checks")
+    for required in ("expected_source_sha", "source_sha", "windows_media_report_issues"):
+        if required not in acceptance:
+            fail(f"verify_acceptance.py lost source/media provenance check {required!r}")
+
+
 def main() -> int:
     audited = check_build_rs()
     for item in audited:
@@ -246,6 +268,7 @@ def main() -> int:
     check_legacy_actions()
     check_docker_context()
     check_local_script_imports()
+    check_local_build_entrypoints()
     print("build script / dependency source / Docker context audit passed")
     return 0
 

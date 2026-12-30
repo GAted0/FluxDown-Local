@@ -11,6 +11,7 @@ untrusted ${{ }} interpolation inside `run:` scripts.
 from __future__ import annotations
 
 import argparse
+import copy
 import re
 import sys
 from pathlib import Path
@@ -52,6 +53,7 @@ FORBIDDEN_TEXT = [
     "pwsh",
     "powershell",
     "invoke-expression",
+    "continue-on-error",
 ]
 FORBIDDEN_RUN = [
     "${{",
@@ -89,6 +91,19 @@ DISABLED_PLATFORM_RUN_TOKENS = (
     "build_extension.py",
 )
 DISABLED_PLATFORM_USES = {"actions/setup-node@v4"}
+LOCAL_BUILD_JOBS = {
+    "resolve",
+    "preflight",
+    "check",
+    "windows-portable",
+    "docker",
+    "acceptance",
+}
+LOCAL_BUILD_PRODUCTS = {
+    "local-build-full-windows-x64-portable": "dist/windows",
+    "local-build-full-docker-amd64": "dist/docker/amd64",
+    "local-build-full-docker-arm64": "dist/docker/arm64",
+}
 
 
 def fail(message: str) -> None:
@@ -161,6 +176,132 @@ def disabled_platform_issues(doc: dict, *, check_setup_node: bool = False) -> li
                         issues.append(
                             f"{job_id}: cargo command lacks an explicit -p target: {match.group(0).strip()}"
                         )
+    return issues
+
+
+def _matrix_include(job: dict) -> list[dict] | None:
+    strategy = job.get("strategy") or {}
+    matrix = strategy.get("matrix") or {}
+    include = matrix.get("include") if isinstance(matrix, dict) else None
+    if not isinstance(include, list) or not include:
+        return None
+    if any(not isinstance(entry, dict) for entry in include):
+        return None
+    return include
+
+
+def _expanded_step_values(job: dict, step: dict) -> list[tuple[str | None, str | None]]:
+    with_map = step.get("with") or {}
+    name = with_map.get("name")
+    path = with_map.get("path")
+    if not isinstance(name, str) or not isinstance(path, str):
+        return [(name if isinstance(name, str) else None, path if isinstance(path, str) else None)]
+    entries = _matrix_include(job) or [None]
+    values: list[tuple[str | None, str | None]] = []
+    for entry in entries:
+        expanded_name = name
+        expanded_path = path
+        if entry is not None:
+            for key, value in entry.items():
+                expanded_name = expanded_name.replace("${{ matrix." + key + " }}", str(value))
+                expanded_path = expanded_path.replace("${{ matrix." + key + " }}", str(value))
+        values.append((expanded_name, expanded_path))
+    return values
+
+
+def local_build_scope_issues(doc: dict) -> list[str]:
+    issues: list[str] = []
+    jobs = doc.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return ["jobs must be a mapping"]
+    if set(jobs) != LOCAL_BUILD_JOBS:
+        issues.append(
+            f"local-build jobs must be exactly {sorted(LOCAL_BUILD_JOBS)}, got {sorted(jobs)}"
+        )
+    expected_ref = (
+        "${{ github.event_name == 'pull_request' && "
+        "format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}"
+    )
+    for job_id in ("resolve", "preflight", "windows-portable", "docker", "acceptance"):
+        job = jobs.get(job_id)
+        if not isinstance(job, dict):
+            issues.append(f"local-build missing retained job {job_id}")
+            continue
+        has_same_ref = any(
+            isinstance(step, dict)
+            and step.get("uses") == "actions/checkout@v4"
+            and (step.get("with") or {}).get("ref") == expected_ref
+            for step in job.get("steps") or []
+        )
+        if not has_same_ref:
+            issues.append(f"{job_id}: checkout must bind the same github.sha/PR merge ref")
+    uploads: list[tuple[str, str | None, str | None]] = []
+    downloads: list[tuple[str, str | None, str | None]] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            uses = step.get("uses")
+            if uses == "actions/upload-artifact@v4":
+                for name, path in _expanded_step_values(job, step):
+                    uploads.append((job_id, name, path))
+            elif uses == "actions/download-artifact@v4":
+                for name, path in _expanded_step_values(job, step):
+                    downloads.append((job_id, name, path))
+    if sorted((name, path) for _, name, path in uploads) != sorted(
+        LOCAL_BUILD_PRODUCTS.items()
+    ):
+        issues.append(
+            "local-build upload-artifact set must equal exactly the three retained products, "
+            f"got {sorted((name, path) for _, name, path in uploads)}"
+        )
+    if any(job_id not in {"windows-portable", "docker"} for job_id, _, _ in uploads):
+        issues.append("local-build upload-artifact must only run in windows-portable/docker")
+    if sorted((name, path) for _, name, path in downloads) != sorted(
+        LOCAL_BUILD_PRODUCTS.items()
+    ):
+        issues.append(
+            "local-build download-artifact set must equal exactly the three retained products, "
+            f"got {sorted((name, path) for _, name, path in downloads)}"
+        )
+    if any(job_id != "acceptance" for job_id, _, _ in downloads):
+        issues.append("local-build download-artifact must only run in acceptance")
+    if any("matrix." in str(name) or "matrix." in str(path) for _, name, path in uploads + downloads):
+        issues.append("local-build artifact names/paths must expand all matrix expressions")
+    docker = jobs.get("docker")
+    if isinstance(docker, dict):
+        matrix = _matrix_include(docker) or []
+        expected_matrix = [
+            {"arch": "amd64", "runner": "ubuntu-24.04"},
+            {"arch": "arm64", "runner": "ubuntu-24.04-arm"},
+        ]
+        if matrix != expected_matrix:
+            issues.append(
+                f"docker matrix must be native amd64/arm64 runners {expected_matrix}, got {matrix}"
+            )
+    acceptance = jobs.get("acceptance")
+    if isinstance(acceptance, dict):
+        if set(acceptance.get("needs") or []) != {
+            "resolve",
+            "check",
+            "windows-portable",
+            "docker",
+        }:
+            issues.append("acceptance needs must be resolve/check/windows-portable/docker")
+        acceptance_text = "\n".join(job_run_texts(acceptance))
+        for token in ("verify_acceptance.py", "acceptance-report.txt", "GITHUB_STEP_SUMMARY", 'exit "$status"'):
+            if token not in acceptance_text:
+                issues.append(f"acceptance lost summary/failure handling token {token!r}")
+    resolve_text = "\n".join(job_run_texts(jobs.get("resolve") or {}))
+    for token in ("record_refs.py", "version.py --mode full", "GITHUB_STEP_SUMMARY"):
+        if token not in resolve_text:
+            issues.append(f"resolve lost provenance/summary token {token!r}")
+    raw = str(doc).lower()
+    for forbidden in ("baseline", "local_mode", "build_extension.py", "make_source_bundle.py"):
+        if forbidden in raw:
+            issues.append(f"local-build still references removed platform option/script {forbidden!r}")
     return issues
 
 
@@ -324,7 +465,28 @@ def self_test() -> None:
         }
     }
     assert disabled_platform_issues(invalid_npm, check_setup_node=True)
-    print("OK  check_workflows self-test: valid Web accepted; extension regression rejected")
+    valid_build = load_yaml(WORKFLOW_DIR / "local-build.yml")
+    assert not local_build_scope_issues(valid_build)
+    extra_upload = copy.deepcopy(valid_build)
+    extra_upload["jobs"]["resolve"]["steps"].append(
+        {
+            "uses": "actions/upload-artifact@v4",
+            "with": {"name": "local-build-full-extra", "path": "dist/extra"},
+        }
+    )
+    assert local_build_scope_issues(extra_upload)
+    duplicate_upload = copy.deepcopy(valid_build)
+    duplicate_upload["jobs"]["resolve"]["steps"].append(
+        {
+            "uses": "actions/upload-artifact@v4",
+            "with": {
+                "name": "local-build-full-windows-x64-portable",
+                "path": "dist/windows",
+            },
+        }
+    )
+    assert local_build_scope_issues(duplicate_upload)
+    print("OK  check_workflows self-test: valid Web/three-product build accepted; regressions rejected")
 
 
 def get_trigger(doc: dict) -> dict:
@@ -388,7 +550,7 @@ def check_workflow(path: Path, doc: dict) -> None:
         pr = trigger.get("pull_request") or {}
         if pr.get("branches") != ["local"]:
             fail(f"{name}: pull_request.branches must be ['local']")
-        allowed_inputs = {"mode"}
+        allowed_inputs = set()
         check_inputs(trigger, name, allowed_inputs)
     elif name == "local-maint.yml":
         if set(trigger) != {"workflow_dispatch"}:
@@ -459,6 +621,8 @@ def check_workflow(path: Path, doc: dict) -> None:
         scope_issues = local_check_scope_issues(doc)
     elif name == "local-maint.yml":
         scope_issues = disabled_platform_issues(doc, check_setup_node=True)
+    elif name == "local-build.yml":
+        scope_issues = [*disabled_platform_issues(doc), *local_build_scope_issues(doc)]
     else:
         scope_issues = []
     if scope_issues:

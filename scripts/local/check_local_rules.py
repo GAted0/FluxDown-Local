@@ -28,7 +28,6 @@ REQUIRED_BUILD_FILES = [
     "scripts/local/platform/_common.py",
     "scripts/local/platform/build_windows_portable.py",
     "scripts/local/platform/build_docker.py",
-    "scripts/local/platform/make_source_bundle.py",
     "scripts/local/verify_acceptance.py",
     "scripts/local/platform_build.py",
     "scripts/local/contracts/verify_contracts.py",
@@ -113,11 +112,28 @@ def main() -> int:
         "platform_build.py",
         "verify_acceptance.py",
         "version.py",
-        "make_source_bundle.py",
+        "local-build-full-windows-x64-portable",
+        "local-build-full-docker-amd64",
+        "local-build-full-docker-arm64",
+        "--mode full",
         "--arch",
+        "GITHUB_STEP_SUMMARY",
+        "acceptance-report.txt",
     ]:
         if token not in local_build:
             fail(f"local-build.yml must reference {token!r}")
+    for forbidden in [
+        "baseline",
+        "local-build-meta",
+        "local-build-${{ needs.resolve.outputs.mode }}",
+        "build_extension.py",
+        "make_source_bundle.py",
+        "--platform extension",
+        "local-build-full-extension",
+        "local-build-full-source",
+    ]:
+        if forbidden in local_build:
+            fail(f"local-build.yml must not retain old platform option/artifact {forbidden!r}")
     local_check = read(".github/workflows/local-check.yml")
     if "version.py" not in local_check:
         fail("local-check.yml must run scripts/local/version.py")
@@ -127,6 +143,10 @@ def main() -> int:
             fail(f"build_windows_portable.py missing retained Windows target token {token!r}")
     if re.search(r'"-p"\s*,\s*"fluxdown_nmh"', build_windows):
         fail("build_windows_portable.py must not build fluxdown_nmh")
+    platform_build = read("scripts/local/platform_build.py")
+    for forbidden in ("build_extension.py", "make_source_bundle.py", "SOURCE_SCRIPT"):
+        if forbidden in platform_build:
+            fail(f"platform_build.py must not reference legacy entry {forbidden!r}")
     verify_acceptance = read("scripts/local/verify_acceptance.py")
     main_exes = re.search(r"MAIN_EXES\s*=\s*\[(.*?)\]", verify_acceptance, re.S)
     if main_exes is None or "fluxdown_nmh.exe" in main_exes.group(1):
