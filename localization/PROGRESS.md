@@ -136,6 +136,7 @@
 - **保留的 D4 残留**：协议 DTO `RemoteTaskDto`/`RemoteTaskStatus`/`RemoteDispatchParams`/`RemoteCommand*`、`RemoteTasksChanged`、`AgentSnapshot.remote_tasks`、`AgentState.remote_tasks`/`remote_bindings`、GPUI `DownloadTaskView::remote`/`remote_can`、`Store::remote`/`replace_remote` 与诊断计数暂保留（D2 已使其无生产入口）；后续 D4 同批清理，不得重新接入。
 - **验证状态**：本机未运行构建、测试、格式化或容器；D3 修改的 GitHub Actions 结果**待 CI 验证**。
 - **CI 修复**：`c81475d21` 的 `cargo fmt --all --check` 报出 `cloud/client.rs` 尾空行、`cloud/mod.rs` 导出行顺序、`embedded.rs`/`runtime.rs` `CloudServices` 解构换行及 `gateway.rs` mock JSON 行宽差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
+- **CI 修复**：`83bc3a4b9` 的 `fluxdown_agent` 测试中 `lan_refresh_and_local_snapshot_remain_available_after_remote_removal` 因测试网关未启动 Link 服务返回 `linkUnavailable`；已在该测试先调用 `start_host_link` 再请求 `agent.link.refresh`，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

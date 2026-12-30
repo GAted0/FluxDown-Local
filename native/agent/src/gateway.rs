@@ -5061,6 +5061,7 @@ mod tests {
     #[tokio::test]
     async fn lan_refresh_and_local_snapshot_remain_available_after_remote_removal() {
         let harness = TestGateway::new("lan_positive_after_remote_removal").await;
+        let _host_link = start_host_link(&harness).await;
         let link = harness
             .call(
                 fluxdown_protocol::method::AGENT_LINK_REFRESH,
