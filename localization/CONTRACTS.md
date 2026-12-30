@@ -24,6 +24,11 @@ S4 工件集合合同：`Local Build` 只保留 `local-build-full-windows-x64-po
 `local-build-full-docker-arm64` 三个可下载工件；`check_workflows.py` 校验全部上传/下载名称、路径与矩阵展开，
 `verify_acceptance.py` 校验产品目录集合恰好为 `windows` 与 `docker/{amd64,arm64}` 并拒绝额外 extension/source/架构。
 
+C5 同步移除合同：`native/agent/src/sync/**`、`SyncService`、`sync_events`/`sync_pull`/`sync_push` 与全部
+`agent.sync.*` 协议方法/`CAPABILITY_AGENT_SYNC` 已从活动源码移除；`rpc_surface_contract.json` 将 `agent.sync.`
+列为 forbidden prefix，`outbound_baseline.json` 将 `agent-sync-module` 记为 removed，`verify_contracts.py` 与
+Gateway 负向回归继续检查旧 RPC 明确拒绝且无状态变化。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

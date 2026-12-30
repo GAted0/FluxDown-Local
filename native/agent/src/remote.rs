@@ -5777,9 +5777,7 @@ mod tests {
     #[tokio::test]
     async fn stale_scope_rejects_both_streams_before_http() {
         let harness = Harness::new("stale_stream_http", |router| {
-            router
-                .route("/api/v1/tasks/events", get(live_events))
-                .route("/api/v1/sync/events", get(live_events))
+            router.route("/api/v1/tasks/events", get(live_events))
         })
         .await;
         let epoch = harness.service.cloud.request_epoch();
@@ -5793,7 +5791,6 @@ mod tests {
         harness.state.lock().await.credentials = replacement;
         let old = harness.service.cloud.at_epoch(epoch);
         assert!(old.remote_events("device-1").await.is_err());
-        assert!(old.sync_events("device-1").await.is_err());
         assert_eq!(harness.mock.events.load(Ordering::SeqCst), 0);
         harness.finish().await;
     }

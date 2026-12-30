@@ -51,7 +51,6 @@ use crate::power::PowerService;
 use crate::remote::{RemoteError, RemoteTaskService};
 use crate::server_mode::{AuthThrottle, ServerHandle};
 use crate::shell::ShellState;
-use crate::sync::SyncService;
 
 /// daemon `/blobs/*` 请求体上限（与 `fluxdown_daemon::http::REQUEST_BODY_LIMIT` 一致）。
 const BLOB_UPLOAD_LIMIT: u64 = 4 * 1024 * 1024;
@@ -70,7 +69,6 @@ pub struct GatewayService {
     events: AgentEventHub,
     auth: Arc<CloudAuthService>,
     cloud: Arc<CloudApi>,
-    sync: Arc<SyncService>,
     local_settings: Arc<LocalSettings>,
     remote: Arc<RemoteTaskService>,
     capture: Arc<CaptureService>,
@@ -108,7 +106,6 @@ impl GatewayService {
         events: AgentEventHub,
         auth: Arc<CloudAuthService>,
         cloud: Arc<CloudApi>,
-        sync: Arc<SyncService>,
         local_settings: Arc<LocalSettings>,
         remote: Arc<RemoteTaskService>,
         capture: Arc<CaptureService>,
@@ -124,13 +121,11 @@ impl GatewayService {
             events.clone(),
             Arc::clone(&local.notifier),
         );
-        sync.attach_notifier(Arc::clone(&local.notifier));
         Self {
             daemon,
             events,
             auth,
             cloud,
-            sync,
             local_settings,
             remote,
             capture,
@@ -145,7 +140,6 @@ impl GatewayService {
                 vec![
                     method::CAPABILITY_AGENT_GATEWAY.to_owned(),
                     method::CAPABILITY_AGENT_AUTH.to_owned(),
-                    method::CAPABILITY_AGENT_SYNC.to_owned(),
                     method::CAPABILITY_AGENT_REMOTE_TASKS.to_owned(),
                     method::CAPABILITY_AGENT_REMOTE_BATCH.to_owned(),
                     method::CAPABILITY_AGENT_BILLING.to_owned(),
@@ -515,74 +509,6 @@ impl GatewayService {
             method::AGENT_PREFERENCES_PATCH => {
                 self.preferences_patch(params_or_empty(request.params))
                     .await
-            }
-            method::AGENT_SYNC_GET => to_value(self.sync.status().await),
-            method::AGENT_SYNC_ENABLE => sync_value(self.sync.set_enabled(true).await),
-            method::AGENT_SYNC_DISABLE => sync_value(self.sync.set_enabled(false).await),
-            method::AGENT_SYNC_NOW => sync_value(self.sync.sync_now().await),
-            method::AGENT_SYNC_SET_LOCAL_ONLY => {
-                let params =
-                    parse_params::<fluxdown_protocol::SyncLocalOnlyParams>(request.params)?;
-                self.sync
-                    .set_local_only(&params.keys, params.local_only, params.prefer)
-                    .await
-                    .map_err(sync_error_data)
-                    .and_then(to_value)
-            }
-            method::AGENT_SYNC_SCOPE => to_value(self.sync.scope().await),
-            method::AGENT_SYNC_SET_COLLECTION_POLICY => {
-                let params =
-                    parse_params::<fluxdown_protocol::SyncCollectionPolicyParams>(request.params)?;
-                self.sync
-                    .set_collection_policy(&params.collection, params.policy)
-                    .await
-                    .map_err(sync_error_data)
-                    .and_then(to_value)
-            }
-            method::AGENT_SYNC_PENDING => to_value(self.sync.pending().await),
-            method::AGENT_SYNC_ACCEPT_PENDING => {
-                let params =
-                    parse_params::<fluxdown_protocol::SyncAcceptPendingParams>(request.params)?;
-                self.sync
-                    .accept_pending(params)
-                    .await
-                    .map_err(sync_error_data)
-                    .and_then(to_value)
-            }
-            method::AGENT_SYNC_DISMISS_PENDING => {
-                let params =
-                    parse_params::<fluxdown_protocol::SyncPendingIdParams>(request.params)?;
-                self.sync
-                    .dismiss_pending(&params.id)
-                    .await
-                    .map_err(sync_error_data)
-                    .and_then(to_value)
-            }
-            method::AGENT_SYNC_OVERWRITE_CLOUD => {
-                let params = parse_params::<fluxdown_protocol::SyncBulkParams>(request.params)?;
-                self.sync
-                    .overwrite_cloud(params.dry_run)
-                    .await
-                    .map_err(sync_error_data)
-                    .and_then(to_value)
-            }
-            method::AGENT_SYNC_RESTORE_FROM_CLOUD => {
-                let params = parse_params::<fluxdown_protocol::SyncBulkParams>(request.params)?;
-                self.sync
-                    .restore_from_cloud(params.dry_run)
-                    .await
-                    .map_err(sync_error_data)
-                    .and_then(to_value)
-            }
-            method::AGENT_SYNC_HISTORY => to_value(self.sync.history().await),
-            method::AGENT_SYNC_REVERT => {
-                let params =
-                    parse_params::<fluxdown_protocol::SyncHistoryRevertParams>(request.params)?;
-                self.sync
-                    .revert(&params.id)
-                    .await
-                    .map_err(sync_error_data)
-                    .and_then(to_value)
             }
             method::AGENT_CLOUD_ENDPOINT_GET => to_value(self.cloud.endpoint()),
             method::AGENT_CLOUD_ENDPOINT_SET => {
@@ -1205,7 +1131,7 @@ impl GatewayService {
     }
 
     /// 让同账号另一台在线设备下线以释放在线名额。成功后本机若正处于在线名额受限的等待中，
-    /// 立即重连任务通道与配置同步，不必等下一个 30 秒重试。
+    /// 立即重连任务通道，不必等下一个 30 秒重试。
     async fn device_disconnect(
         &self,
         params: serde_json::Value,
@@ -1220,9 +1146,6 @@ impl GatewayService {
         let snapshot = agent_snapshot(&self.events)?;
         if snapshot.cloud_connection.state != fluxdown_protocol::CloudConnectionState::Connected {
             self.remote.request_reconnect();
-        }
-        if !snapshot.sync.connected {
-            self.sync.request_reconnect();
         }
         Ok(serde_json::json!({"ok": true}))
     }
@@ -1278,10 +1201,6 @@ impl GatewayService {
             .get("values")
             .and_then(serde_json::Value::as_object)
             .ok_or_else(|| invalid_field("values"))?;
-        let sync = params
-            .get("sync")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
         let mut revision = 0_u64;
         for (key, value) in values {
             if key == crate::logging::LEVEL_PREF {
@@ -1315,24 +1234,13 @@ impl GatewayService {
                 revision = revision.max(revision_now);
                 continue;
             }
-            // JSON null = 恢复默认：本机移除该偏好 / daemon 键回到默认；同步路径另标云端墓碑。
+            // JSON null = 恢复默认：本机移除该偏好 / daemon 键回到默认。
             let deleted = value.is_null();
-            let local_only = !sync
-                || matches!(
-                    fluxdown_protocol::setting_spec(&key).map(|spec| spec.owner),
-                    None | Some(fluxdown_protocol::SettingOwner::Excluded)
-                );
-            let result = if local_only {
-                self.local_settings
-                    .set_preference(key.clone(), value.clone(), deleted)
-                    .await
-                    .map_err(local_settings_error_data)
-            } else {
-                self.sync
-                    .mark_local(key.clone(), value.clone(), deleted)
-                    .await
-                    .map_err(sync_error_data)
-            };
+            let result = self
+                .local_settings
+                .set_preference(key.clone(), value.clone(), deleted)
+                .await
+                .map_err(local_settings_error_data);
             revision = revision.max(result?);
         }
         to_value(fluxdown_protocol::AgentPreferencesPatchResult { ok: true, revision })
@@ -1972,44 +1880,6 @@ fn cloud_error_data(error: CloudError) -> RpcErrorData {
         "FluxCloud request failed"
     );
     error.to_rpc_error()
-}
-
-fn sync_value(
-    result: Result<(), crate::sync::SyncError>,
-) -> Result<serde_json::Value, RpcErrorData> {
-    result
-        .map(|()| serde_json::json!({ "ok": true }))
-        .map_err(sync_error_data)
-}
-
-fn sync_error_data(error: crate::sync::SyncError) -> RpcErrorData {
-    use crate::sync::SyncError;
-    match error {
-        SyncError::Cloud(error) => cloud_error_data(error),
-        SyncError::Daemon(error) => error,
-        SyncError::InvalidValue(message) => {
-            tracing::debug!(%message, "rejected synced preference value");
-            RpcErrorData::new(ApplicationErrorCode::InvalidArgument, false)
-        }
-        SyncError::Rejected { reason, field } => RpcErrorData {
-            field,
-            reason: Some(reason),
-            ..RpcErrorData::new(ApplicationErrorCode::InvalidArgument, false)
-        },
-        SyncError::UnknownKey(key) => {
-            tracing::debug!(%key, "rejected a key outside the sync catalog");
-            invalid_field("keys")
-        }
-        SyncError::NotFound(id) => {
-            tracing::debug!(%id, "sync item not found");
-            RpcErrorData::new(ApplicationErrorCode::NotFound, false)
-        }
-        SyncError::Disabled => RpcErrorData::new(ApplicationErrorCode::Conflict, false),
-        SyncError::AccountChanged => RpcErrorData::new(ApplicationErrorCode::Unavailable, true),
-        SyncError::DaemonNotReady => RpcErrorData::new(ApplicationErrorCode::Unavailable, true),
-        SyncError::Protocol(message) => internal_error("config sync protocol", message),
-        SyncError::State(error) => internal_error("agent state", error),
-    }
 }
 
 fn local_settings_error_data(error: LocalSettingsError) -> RpcErrorData {
@@ -2701,21 +2571,6 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::DaemonSlow;
     }
-    // 取同步闸门的同步方法(立即同步 / 恢复 / 覆盖 / 撤销 / 处理待处理项 / 重新加入同步)会排在后台对账
-    // 之后,而对账可能在下载 / 安装插件(分钟级):与慢 daemon 调用同道并发下发,不堵住串行的 Cloud 通道
-    // (登录 / 设备 / 私有目录列表等)。
-    if matches!(
-        method_name,
-        method::AGENT_SYNC_NOW
-            | method::AGENT_SYNC_SET_LOCAL_ONLY
-            | method::AGENT_SYNC_ACCEPT_PENDING
-            | method::AGENT_SYNC_DISMISS_PENDING
-            | method::AGENT_SYNC_OVERWRITE_CLOUD
-            | method::AGENT_SYNC_RESTORE_FROM_CLOUD
-            | method::AGENT_SYNC_REVERT
-    ) {
-        return Lane::DaemonSlow;
-    }
     if method_name == method::AGENT_CAPTURE_CREATE_GROUP {
         return Lane::Daemon;
     }
@@ -2726,7 +2581,7 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 10] = [
+    const CLOUD_PREFIXES: [&str; 9] = [
         "agent.auth.",
         "agent.profile.",
         "agent.device.",
@@ -2736,7 +2591,6 @@ fn lane_for(method_name: &str) -> Lane {
         "agent.pluginFavorite.",
         "agent.privatePlugin.",
         "agent.remote.",
-        "agent.sync.",
     ];
     if CLOUD_PREFIXES
         .iter()
@@ -3261,14 +3115,6 @@ mod tests {
                 cloud_client,
                 events.clone(),
             ));
-            let sync = Arc::new(crate::sync::SyncService::new(
-                cloud_api.clone(),
-                daemon.clone(),
-                events.clone(),
-                state.clone(),
-                store.clone(),
-                local_settings.clone(),
-            ));
             let remote = Arc::new(crate::remote::RemoteTaskService::new(
                 cloud_api.clone(),
                 daemon.clone(),
@@ -3362,7 +3208,6 @@ mod tests {
                 events.clone(),
                 auth,
                 Arc::new(cloud_api),
-                sync,
                 local_settings,
                 remote,
                 capture,
@@ -5093,6 +4938,7 @@ mod tests {
 
     #[tokio::test]
     async fn removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged() {
+        // 该回归同时覆盖已移除的 agent.cloudNotify.* 与 agent.sync.* RPC。
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
@@ -5228,6 +5074,35 @@ mod tests {
                 "agent.cloudNotify.verifyEmail",
                 serde_json::json!({ "address": "a@b.c", "code": "123456" }),
             ),
+            ("agent.sync.get", serde_json::json!({})),
+            ("agent.sync.enable", serde_json::json!({})),
+            ("agent.sync.disable", serde_json::json!({})),
+            ("agent.sync.now", serde_json::json!({})),
+            (
+                "agent.sync.setLocalOnly",
+                serde_json::json!({ "keys": ["appearance.theme_mode"], "localOnly": true, "prefer": "local" }),
+            ),
+            ("agent.sync.scope", serde_json::json!({})),
+            (
+                "agent.sync.setCollectionPolicy",
+                serde_json::json!({ "collection": "plugins", "policy": {} }),
+            ),
+            ("agent.sync.pending", serde_json::json!({})),
+            (
+                "agent.sync.acceptPending",
+                serde_json::json!({ "id": "p1", "values": {} }),
+            ),
+            (
+                "agent.sync.dismissPending",
+                serde_json::json!({ "id": "p1" }),
+            ),
+            ("agent.sync.overwriteCloud", serde_json::json!({ "dryRun": false })),
+            ("agent.sync.restoreFromCloud", serde_json::json!({ "dryRun": false })),
+            ("agent.sync.history", serde_json::json!({})),
+            (
+                "agent.sync.revert",
+                serde_json::json!({ "id": "h1" }),
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -5244,7 +5119,7 @@ mod tests {
                 "unexpected rejection for {method}"
             );
         }
-        next_id += 13;
+        next_id += 27;
 
         let after_wire = host.wire_snapshot().await;
         let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
@@ -5593,29 +5468,6 @@ mod tests {
             Lane::Slow
         ));
         assert!(matches!(lane_for("agent.remote.reconnect"), Lane::Local));
-        // 取同步闸门的同步方法可能排在分钟级的集合对账之后:不占用串行的 Cloud 通道;只读 / 开关方法仍走 Cloud。
-        for name in [
-            fluxdown_protocol::method::AGENT_SYNC_NOW,
-            fluxdown_protocol::method::AGENT_SYNC_SET_LOCAL_ONLY,
-            fluxdown_protocol::method::AGENT_SYNC_ACCEPT_PENDING,
-            fluxdown_protocol::method::AGENT_SYNC_DISMISS_PENDING,
-            fluxdown_protocol::method::AGENT_SYNC_OVERWRITE_CLOUD,
-            fluxdown_protocol::method::AGENT_SYNC_RESTORE_FROM_CLOUD,
-            fluxdown_protocol::method::AGENT_SYNC_REVERT,
-        ] {
-            assert!(matches!(lane_for(name), Lane::DaemonSlow), "{name}");
-        }
-        for name in [
-            fluxdown_protocol::method::AGENT_SYNC_GET,
-            fluxdown_protocol::method::AGENT_SYNC_ENABLE,
-            fluxdown_protocol::method::AGENT_SYNC_DISABLE,
-            fluxdown_protocol::method::AGENT_SYNC_SCOPE,
-            fluxdown_protocol::method::AGENT_SYNC_SET_COLLECTION_POLICY,
-            fluxdown_protocol::method::AGENT_SYNC_PENDING,
-            fluxdown_protocol::method::AGENT_SYNC_HISTORY,
-        ] {
-            assert!(matches!(lane_for(name), Lane::Cloud), "{name}");
-        }
         // 关联开关阻塞到用户在系统确认框作答，不堵住打开文件等本机操作。
         for name in [
             fluxdown_protocol::method::AGENT_PLATFORM_SET_FILE_ASSOCIATION,

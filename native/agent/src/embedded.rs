@@ -200,9 +200,7 @@ pub async fn start_embedded(
     let CloudServices {
         auth,
         api: cloud_api,
-        sync,
         remote,
-        sync_task,
         remote_task,
     } = match start_cloud_services(
         // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
@@ -211,7 +209,6 @@ pub async fn start_embedded(
         &events,
         &shared_state,
         &store,
-        local_settings.clone(),
         &cancel,
     )
     .await
@@ -224,7 +221,6 @@ pub async fn start_embedded(
     };
 
     let mut tasks: Vec<(&'static str, JoinHandle<()>)> = vec![
-        ("cloud sync", sync_task),
         ("remote tasks", remote_task),
         ("power", tokio::spawn(power.clone().run(cancel.clone()))),
         (
@@ -280,7 +276,6 @@ pub async fn start_embedded(
         events.clone(),
         auth,
         Arc::new(cloud_api.clone()),
-        sync,
         local_settings,
         remote,
         capture,

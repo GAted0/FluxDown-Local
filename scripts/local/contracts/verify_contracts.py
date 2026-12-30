@@ -215,8 +215,8 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed assistant method returned: {name}")
         if name.startswith("agent.cloudNotify."):
             issues.append(f"{kind}: removed cloud notify method returned: {name}")
-        if kind == "web" and name.startswith("agent.sync."):
-            issues.append(f"{kind}: removed web sync method returned: {name}")
+        if name.startswith("agent.sync."):
+            issues.append(f"{kind}: removed sync method returned: {name}")
     return issues
 
 
@@ -429,10 +429,20 @@ def self_test() -> None:
         and "agent.cloudNotify.get" in issue
         for issue in restored_cloud_issues
     )
+    restored_sync = [*baseline, "agent.sync.get"]
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.sync.get" in issue
+        for issue in protocol_method_issues(restored_sync, policy)
+    )
     outbound = load_fixture("outbound_baseline.json")
     assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
     assert any(
         item["file"] == "native/agent/src/device_meta.rs"
+        for item in outbound.get("removed", [])
+    )
+    assert any(
+        item["id"] == "agent-sync-module"
         for item in outbound.get("removed", [])
     )
     api_tokens = next(
@@ -442,6 +452,9 @@ def self_test() -> None:
     )
     assert "fn patch_current_device" in api_tokens
     assert "/api/v1/devices/current" in api_tokens
+    assert "fn sync_events" in api_tokens
+    assert "fn sync_pull" in api_tokens
+    assert "fn sync_push" in api_tokens
     probe = {
         "anchors": [],
         "removed": [{"id": "present", "file": "native/agent/src/runtime.rs"}],
@@ -490,21 +503,15 @@ def self_test() -> None:
             "removed cloud notify method returned" in issue
             for issue in client_method_table_issues(kind, cloud_source)
         )
-        if kind == "web":
-            sync_source = source + "\n  SYNC_PROBE: 'agent.sync.get',\n"
-            assert any(
-                "removed web sync method returned" in issue
-                for issue in client_method_table_issues(kind, sync_source)
-            )
-        else:
-            sync_source = source + (
-                '\npub const SYNC_PROBE: &str = "agent.sync.get";\n'
-                if kind == "rust"
-                else 'const val syncProbe = "agent.sync.get"\n'
-                if kind == "kotlin"
-                else 'public static let syncProbe = "agent.sync.get"\n'
-            )
-            assert not client_method_table_issues(kind, sync_source)
+        sync_source = source + (
+            '\npub const SYNC_PROBE: &str = "agent.sync.get";\n'
+            if kind == "rust"
+            else "\n  SYNC_PROBE: 'agent.sync.get',\n"
+        )
+        assert any(
+            "removed sync method returned" in issue
+            for issue in client_method_table_issues(kind, sync_source)
+        )
         assert client_method_table_issues(kind, "")
     assert set(CLIENT_METHOD_TABLES) == {"rust", "web"}
     assert not any(

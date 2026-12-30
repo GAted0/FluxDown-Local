@@ -49,7 +49,6 @@ mod sound;
 mod startup_failure;
 pub mod state;
 pub mod supervisor;
-pub mod sync;
 mod system_proxy;
 mod task_events;
 mod tls;

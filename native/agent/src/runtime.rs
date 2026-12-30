@@ -420,9 +420,7 @@ async fn run_agent_with_paths_and_cloud_base(
     let CloudServices {
         auth,
         api: cloud_api,
-        sync,
         remote,
-        sync_task,
         remote_task,
     } = start_cloud_services(
         cloud_base_url,
@@ -430,7 +428,6 @@ async fn run_agent_with_paths_and_cloud_base(
         &events,
         &shared_state,
         &store,
-        local_settings.clone(),
         &cancel,
     )
     .await?;
@@ -516,7 +513,6 @@ async fn run_agent_with_paths_and_cloud_base(
         events.clone(),
         auth,
         cloud,
-        sync.clone(),
         local_settings.clone(),
         remote,
         capture.clone(),
@@ -661,7 +657,6 @@ async fn run_agent_with_paths_and_cloud_base(
     for (task, handle) in [
         ("daemon event projection", event_task),
         ("offline downloads", offline_task),
-        ("cloud sync", sync_task),
         ("remote tasks", remote_task),
         ("device link", link_task),
         ("background effects", effects_task),
@@ -917,9 +912,7 @@ pub(crate) fn fluxcloud_base_url() -> String {
 pub(crate) struct CloudServices {
     pub(crate) auth: Arc<crate::cloud::CloudAuthService>,
     pub(crate) api: crate::cloud::CloudApi,
-    pub(crate) sync: Arc<crate::sync::SyncService>,
     pub(crate) remote: Arc<crate::remote::RemoteTaskService>,
-    pub(crate) sync_task: tokio::task::JoinHandle<()>,
     pub(crate) remote_task: tokio::task::JoinHandle<()>,
 }
 
@@ -930,7 +923,6 @@ pub(crate) async fn start_cloud_services(
     events: &AgentEventHub,
     state: &Arc<tokio::sync::Mutex<AgentState>>,
     store: &Arc<StateStore>,
-    local_settings: Arc<LocalSettings>,
     cancel: &CancellationToken,
 ) -> Result<CloudServices, crate::cloud::CloudError> {
     let cloud_client = crate::cloud::CloudClient::new(base_url, state.clone(), store.clone())?
@@ -941,15 +933,6 @@ pub(crate) async fn start_cloud_services(
         events.clone(),
     ));
     let api = crate::cloud::CloudApi::new(cloud_client);
-    let sync = Arc::new(crate::sync::SyncService::new(
-        api.clone(),
-        daemon.clone(),
-        events.clone(),
-        state.clone(),
-        store.clone(),
-        local_settings,
-    ));
-    let sync_task = tokio::spawn(sync.clone().run(cancel.clone()));
     let remote = crate::remote::RemoteTaskService::new(
         api.clone(),
         daemon.clone(),
@@ -962,9 +945,7 @@ pub(crate) async fn start_cloud_services(
     Ok(CloudServices {
         auth,
         api,
-        sync,
         remote,
-        sync_task,
         remote_task,
     })
 }
@@ -2193,6 +2174,20 @@ mod tests {
                 "includeUrl": true,
                 "includeSaveDir": true
             }),
+        );
+        raw.as_object_mut().expect("agent state object").insert(
+            "syncEntries".to_owned(),
+            serde_json::json!({
+                "appearance.theme_mode": {
+                    "value": "dark",
+                    "version": 7,
+                    "dirty": true
+                }
+            }),
+        );
+        raw.as_object_mut().expect("agent state object").insert(
+            "syncChoices".to_owned(),
+            serde_json::json!({ "appearance.theme_mode": true }),
         );
         std::fs::write(
             agent_dir.join("agent-state.json"),

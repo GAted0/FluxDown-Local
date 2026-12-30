@@ -344,30 +344,6 @@ pub const AGENT_DEVICE_DELETE: &str = "agent.device.delete";
 /// 不能对本机调用。成功响应 `{ "ok": true }`。
 pub const AGENT_DEVICE_DISCONNECT: &str = "agent.device.disconnect";
 pub const AGENT_PREFERENCES_PATCH: &str = "agent.preferences.patch";
-pub const AGENT_SYNC_GET: &str = "agent.sync.get";
-pub const AGENT_SYNC_ENABLE: &str = "agent.sync.enable";
-pub const AGENT_SYNC_DISABLE: &str = "agent.sync.disable";
-pub const AGENT_SYNC_NOW: &str = "agent.sync.now";
-/// `SyncLocalOnlyParams` → `SyncStatusDto`：把同步目录键设为本设备专属 / 恢复同步。
-pub const AGENT_SYNC_SET_LOCAL_ONLY: &str = "agent.sync.setLocalOnly";
-/// 无参 → `SyncScopeDto`：同步范围树（组 → 项 → 成员），不含任何设置值。
-pub const AGENT_SYNC_SCOPE: &str = "agent.sync.scope";
-/// `SyncCollectionPolicyParams` → `SyncStatusDto`：集合的入站 / 删除策略。
-pub const AGENT_SYNC_SET_COLLECTION_POLICY: &str = "agent.sync.setCollectionPolicy";
-/// 无参 → `Vec<SyncPendingDto>`：待处理项（待补填凭据、等待授权、需要插件、批量删除待确认）。
-pub const AGENT_SYNC_PENDING: &str = "agent.sync.pending";
-/// `SyncAcceptPendingParams` → `SyncStatusDto`：处理一条待处理项（补填值 / 确认删除 / 保留）。
-pub const AGENT_SYNC_ACCEPT_PENDING: &str = "agent.sync.acceptPending";
-/// `SyncPendingIdParams` → `SyncStatusDto`：忽略一条待处理项（成员改为本机专属）。
-pub const AGENT_SYNC_DISMISS_PENDING: &str = "agent.sync.dismissPending";
-/// `SyncBulkParams` → `SyncBulkPlanDto`：以本机覆盖云端；`dryRun` 只返回清单。
-pub const AGENT_SYNC_OVERWRITE_CLOUD: &str = "agent.sync.overwriteCloud";
-/// `SyncBulkParams` → `SyncBulkPlanDto`：以云端恢复本机；`dryRun` 只返回清单。
-pub const AGENT_SYNC_RESTORE_FROM_CLOUD: &str = "agent.sync.restoreFromCloud";
-/// 无参 → `Vec<SyncHistoryEntryDto>`：最近应用到本机的云端变更（最多 100 条，不含值）。
-pub const AGENT_SYNC_HISTORY: &str = "agent.sync.history";
-/// `SyncHistoryRevertParams` → `SyncStatusDto`：撤销一条变更记录（恢复变更前的本机值并推送）。
-pub const AGENT_SYNC_REVERT: &str = "agent.sync.revert";
 /// FluxCloud 服务地址读取；正式构建 `editable=false`，地址恒为构建期固定值。
 pub const AGENT_CLOUD_ENDPOINT_GET: &str = "agent.cloud.endpointGet";
 /// 仅调试构建可用：覆盖/恢复 FluxCloud 服务地址，立即生效。
@@ -508,7 +484,6 @@ pub const CAPABILITY_DAEMON_SELECTIONS: &str = "daemon.selections";
 pub const CAPABILITY_DAEMON_FILES: &str = "daemon.files";
 pub const CAPABILITY_AGENT_GATEWAY: &str = "agent.gateway";
 pub const CAPABILITY_AGENT_AUTH: &str = "agent.auth";
-pub const CAPABILITY_AGENT_SYNC: &str = "agent.sync";
 pub const CAPABILITY_AGENT_REMOTE_TASKS: &str = "agent.remoteTasks";
 /// 宿主支持 `agent.remote.commandMany`（批量远程指令）与 `remoteTaskGone` 原因。
 pub const CAPABILITY_AGENT_REMOTE_BATCH: &str = "agent.remoteBatch";
@@ -729,20 +704,6 @@ pub const ALL_METHODS: &[&str] = &[
     AGENT_DEVICE_DELETE,
     AGENT_DEVICE_DISCONNECT,
     AGENT_PREFERENCES_PATCH,
-    AGENT_SYNC_GET,
-    AGENT_SYNC_ENABLE,
-    AGENT_SYNC_DISABLE,
-    AGENT_SYNC_NOW,
-    AGENT_SYNC_SET_LOCAL_ONLY,
-    AGENT_SYNC_SCOPE,
-    AGENT_SYNC_SET_COLLECTION_POLICY,
-    AGENT_SYNC_PENDING,
-    AGENT_SYNC_ACCEPT_PENDING,
-    AGENT_SYNC_DISMISS_PENDING,
-    AGENT_SYNC_OVERWRITE_CLOUD,
-    AGENT_SYNC_RESTORE_FROM_CLOUD,
-    AGENT_SYNC_HISTORY,
-    AGENT_SYNC_REVERT,
     AGENT_CLOUD_ENDPOINT_GET,
     AGENT_CLOUD_ENDPOINT_SET,
     AGENT_REMOTE_LIST,
@@ -910,7 +871,6 @@ pub const DAEMON_CAPABILITIES: &[&str] = &[
 pub const AGENT_CAPABILITIES: &[&str] = &[
     CAPABILITY_AGENT_GATEWAY,
     CAPABILITY_AGENT_AUTH,
-    CAPABILITY_AGENT_SYNC,
     CAPABILITY_AGENT_REMOTE_TASKS,
     CAPABILITY_AGENT_REMOTE_BATCH,
     CAPABILITY_AGENT_BILLING,

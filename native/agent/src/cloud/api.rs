@@ -371,32 +371,6 @@ impl CloudApi {
         self.client.profile_refreshes()
     }
 
-    pub async fn sync_events(&self, device_id: &str) -> Result<reqwest::Response, CloudError> {
-        self.client
-            .authenticated_stream_epoch(
-                &format!("/api/v1/sync/events?deviceId={}", encode(device_id)),
-                self.request_epoch(),
-            )
-            .await
-    }
-
-    pub async fn sync_pull(&self, since: u64, device_id: &str) -> Result<Value, CloudError> {
-        self.authed(
-            Method::GET,
-            &format!(
-                "/api/v1/sync/items?since={since}&deviceId={}",
-                encode(device_id)
-            ),
-            None::<&Value>,
-        )
-        .await
-    }
-
-    pub async fn sync_push<P: Serialize>(&self, body: &P) -> Result<Value, CloudError> {
-        self.authed(Method::PUT, "/api/v1/sync/items", Some(body))
-            .await
-    }
-
     pub async fn profile_call<P: Serialize>(
         &self,
         method: Method,

@@ -85,7 +85,6 @@
     "removable_prefixes": [
       "agent.auth.",
       "agent.profile.",
-      "agent.sync.",
       "agent.cloud.",
       "agent.device.",
       "agent.offline.",
@@ -103,7 +102,8 @@
     "removable_exact": [],
     "forbidden_prefixes": [
       "agent.assistant.",
-      "agent.cloudNotify."
+      "agent.cloudNotify.",
+      "agent.sync."
     ],
     "preserved_must_exist": [
       "system.hello",

@@ -906,7 +906,7 @@ pub struct SyncStatusDto {
     /// 同账号近 30 天活跃过的其他设备里有版本高于本机时为其中最高的版本：UI 提示升级本机。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub newer_app_version: Option<String>,
-    /// 待处理项数量（见 `agent.sync.pending`）；UI 在同步页显示计数入口。
+    /// 旧同步待处理项数量（同步服务已移除，不再下发）。
     #[serde(default)]
     pub pending_count: u32,
 }
@@ -923,7 +923,7 @@ pub struct SyncOutdatedDeviceDto {
     pub app_version: Option<String>,
 }
 
-/// `agent.sync.scope` 结果：按组列出同步项与集合成员。不含任何设置值（凭据 / 路径不经远端外流）。
+/// 旧同步范围结果：按组列出同步项与集合成员。不含任何设置值（凭据 / 路径不经远端外流）。
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -1056,7 +1056,7 @@ pub enum SyncDeletes {
     Keep,
 }
 
-/// `agent.sync.setCollectionPolicy` 参数。
+/// 旧同步集合策略参数。
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -1111,7 +1111,7 @@ pub struct SyncPendingIdParams {
     pub id: String,
 }
 
-/// `agent.sync.acceptPending` 参数：`values` = 补填的凭据字段；`BulkDelete` 时 `action` 取
+/// 旧同步待处理接受参数：`values` = 补填的凭据字段；`BulkDelete` 时 `action` 取
 /// `follow`（跟随删除）/ `keep`（保留在本机）/ `restore`（撤销删除，重新推送）；RSS `Credentials` 时
 /// `action = "urlHasNoCredentials"` 表示「地址不含凭据」：直接用共享字段建订阅，此后该订阅地址正常上云。
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1175,7 +1175,7 @@ pub struct SyncHistoryRevertParams {
     pub id: String,
 }
 
-/// `agent.sync.setLocalOnly` 参数：把一组同步目录键设为本设备专属（不推送、不接收云端值）或恢复同步。
+/// 旧同步本地专属参数：把一组同步目录键设为本设备专属（不推送、不接收云端值）或恢复同步。
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]

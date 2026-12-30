@@ -19,7 +19,6 @@ fn canonical_capability_literals_are_exact_and_unique() {
     let agent = &[
         "agent.gateway",
         "agent.auth",
-        "agent.sync",
         "agent.remoteTasks",
         "agent.remoteBatch",
         "agent.billing",

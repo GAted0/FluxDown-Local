@@ -1098,7 +1098,7 @@ mod bt_guard_tests {
 }
 
 /// 同步目录只增不改：已发布客户端（尤其原生移动端，按自带目录把同步键写进 `agent.preferences.patch` /
-/// `agent.sync.setLocalOnly`）依赖这些键在以后所有主机上仍然存在、归属与存储键不变。
+/// 旧同步本地专属接口）依赖这些键在以后所有主机上仍然存在、归属与存储键不变。
 /// 新增键直接追加到 [`SYNC_SETTING_SPECS`]；确需下线某键时，主机必须继续接受它（别名映射），不能从这里删除。
 #[cfg(test)]
 mod frozen_catalog_tests {
