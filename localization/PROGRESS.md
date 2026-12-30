@@ -57,6 +57,7 @@
 - **合同**：`rpc_surface_contract.json` 将 `agent.sync.` 移入 `forbidden_prefixes`；`outbound_baseline.json` 将 `agent-sync-module` 移入 `removed`，并登记 `sync_events`/`sync_pull`/`sync_push`/`SyncService` 禁止回退 token；`verify_contracts.py` 对 Rust/Web 方法表统一拒绝 `agent.sync.`，补充自检与移除记录断言。
 - **保留**：本地设置、日志级别、图标、revision/回滚/重启持久化、GPUI/Web 本地写入、共享受管功能、远控（`agent.remote.*`）、云认证/账号等非同步云路径与既有通知防回归不变。
 - **验证状态**：本机未运行构建、测试、格式化或容器；C5 修改的 Actions 结果**待 CI 验证**。
+- **CI 修复**：`1d10cc90d` 的 Web `syncV2.test.ts` 仍断言 Rust `agent.sync.*` 方法定义与 `ALL_METHODS` 保留，导致 1 个 Web 单测失败；已迁移为断言 14 个旧方法在 Rust 方法表/`ALL_METHODS`/Web `METHOD` 中均不存在，并保留 `DAEMON_PLUGIN_REMOVALS` 对照，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

@@ -1,4 +1,4 @@
-// 云同步 v2：后端 Rust 定义仍保留；Web 客户端已移除 agent.sync.* 方法与 TS DTO。
+// 云同步 v2：Rust 与 Web 均已移除 agent.sync.* 方法；旧 DTO 定义暂保留作 schema 历史。
 import { describe, expect, test } from 'bun:test'
 import { METHOD } from './method'
 
@@ -50,19 +50,18 @@ const REMOVED_WEB_SYNC_METHODS = [
 const RETAINED_SYNC_METHODS = ['DAEMON_PLUGIN_REMOVALS'] as const
 
 describe('云同步 v2 服务器契约与 Web 客户端移除', () => {
-  test('Rust 方法定义与 ALL_METHODS 保留，Web 方法表不含 agent.sync.*', async () => {
+  test('Rust 方法定义与 ALL_METHODS 不再包含 agent.sync.*，Web 方法表同样不含', async () => {
     const source = await rust('method.rs')
     const all = /pub const ALL_METHODS: &\[&str\] = &\[([\s\S]*?)\];/.exec(source)?.[1] ?? ''
-    for (const name of [...REMOVED_WEB_SYNC_METHODS, ...RETAINED_SYNC_METHODS]) {
-      const wire = new RegExp(`pub const ${name}: &str = "([^"]+)"`).exec(source)?.[1]
-      expect(wire === undefined).toBe(false)
-      expect(all.includes(name)).toBe(true)
-    }
     for (const name of REMOVED_WEB_SYNC_METHODS) {
+      expect(new RegExp(`pub const ${name}: &str = `).test(source)).toBe(false)
+      expect(all.includes(name)).toBe(false)
       expect(Object.prototype.hasOwnProperty.call(METHOD, name)).toBe(false)
     }
     for (const name of RETAINED_SYNC_METHODS) {
       const wire = new RegExp(`pub const ${name}: &str = "([^"]+)"`).exec(source)?.[1]
+      expect(wire === undefined).toBe(false)
+      expect(all.includes(name)).toBe(true)
       expect((METHOD as Record<string, unknown>)[name]).toBe(wire as string)
     }
   })
