@@ -69,7 +69,7 @@
 - **测试/合同**：`web/syncV2.test.ts` 迁移为 Rust/Web 均无同步方法及 DTO；`rpc_surface_contract.json` 新增 `sync_schema_removed`，`verify_contracts.py::check_sync_schema_removed` 与自检/已移除方法防回归同步；`outbound_baseline.json` 保留 `agent-sync-module` removed 与同步网络 token 防回退；`test_evidence.json` 更新 C2 精确测试名与 `agent-sync-removed-negative`。
 - **休眠平台**：`native/mobile` 的旧 `SyncChanged`/`SyncStatusDto` 引用按用户要求不重新移植/生成；该目录不在 Windows/Docker 目标构建中，记录为未来上游合并时需同步更新的休眠源码，不计本版编译缺口。
 - **验证状态**：本机未运行构建、测试、格式化或容器；C6 修改的 Actions 结果**待 CI 验证**。
-- **CI 修复**：`ff8b2aa8b` 的 `cargo fmt --all --check` 报出 `local_settings.rs` 的断言换行与 `protocol/src/lib.rs` 的 re-export 换行两处格式差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
+- **CI 修复**：`ff8b2aa8b` 的 Local Check（run `52703775812`）中 Web、GPUI、Rust 编译、Rust 测试、合同与静态规则均成功，仅 `static` 的 `cargo fmt --all --check` 报出 `local_settings.rs` 断言换行与 `protocol/src/lib.rs` re-export 换行两处差异；`bba90a91e` 已按 rustfmt 形态修正，该修复提交尚未推送到 origin，待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 
