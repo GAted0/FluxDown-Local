@@ -29,6 +29,10 @@ C5 同步移除合同：`native/agent/src/sync/**`、`SyncService`、`sync_event
 列为 forbidden prefix，`outbound_baseline.json` 将 `agent-sync-module` 记为 removed，`verify_contracts.py` 与
 Gateway 负向回归继续检查旧 RPC 明确拒绝且无状态变化。
 
+C6 同步协议/状态合同：`AgentSnapshot.sync`、`AgentEvent::SyncChanged` 与 `Sync*` 云同步 DTO/状态字段已移除；
+`rpc_surface_contract.json::sync_schema_removed` 与 `verify_contracts.py::check_sync_schema_removed` 检查活动协议/agent
+源码无回退；`AgentState` 保留 serde 兼容边界（旧同步字段被忽略且无网络重放），休眠 `native/mobile` 旧符号不属本版目标构建。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

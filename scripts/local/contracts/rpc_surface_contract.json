@@ -120,5 +120,43 @@
       "daemon.bt.guard.state",
       "agent.link.approve"
     ]
+  },
+  "sync_schema_removed": {
+    "status": "removed-in-C6",
+    "files": {
+      "native/protocol/src/agent.rs": [
+        "SyncStatusDto",
+        "SyncOutdatedDeviceDto",
+        "SyncScopeDto",
+        "SyncScopeGroupDto",
+        "SyncScopeItemDto",
+        "SyncScopeItemKind",
+        "SyncScopeItemState",
+        "SyncCollectionPolicyDto",
+        "SyncIncoming",
+        "SyncDeletes",
+        "SyncPendingDto",
+        "SyncPendingKind",
+        "SyncAcceptPendingParams",
+        "SyncBulkParams",
+        "SyncBulkPlanDto",
+        "SyncBulkChangeDto",
+        "SyncHistoryEntryDto",
+        "SyncHistoryRevertParams",
+        "SyncLocalOnlyParams",
+        "SyncPrefer"
+      ],
+      "native/protocol/src/event.rs": ["SyncStatusDto", "SyncChanged"],
+      "native/protocol/src/coalesce.rs": ["SyncChanged"],
+      "native/agent/src/runtime.rs": ["SyncService", "sync_task", "cloud sync"],
+      "native/agent/src/gateway.rs": ["SyncService", "sync_value", "sync_error_data"],
+      "native/agent/src/cloud/api.rs": ["fn sync_events", "fn sync_pull", "fn sync_push"],
+      "native/agent/src/state.rs": [
+        "sync_entries",
+        "sync_choices",
+        "sync_stash",
+        "SyncStatusDto"
+      ]
+    }
   }
 }

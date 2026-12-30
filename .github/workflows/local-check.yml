@@ -172,7 +172,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib \
-            -E 'test(local_preferences_patch_persists_without_sync_pending_and_restores_default) | test(local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure) | test(owner_routing_persists_local_values_without_sync_entries) | test(concurrent_local_writes_serialize_and_keep_both_values) | test(persist_failure_rolls_back_state_and_emits_no_event) | test(local_writes_preserve_old_preferences_and_existing_sync_state) | test(log_level_preference_patch_persists_and_projects) | test(log_level_preference_patch_rejects_invalid_value) | test(log_level_preference_patch_does_not_publish_on_write_failure)'
+            -E 'test(local_preferences_patch_persists_without_sync_pending_and_restores_default) | test(local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure) | test(owner_routing_persists_local_values_without_pending_state) | test(concurrent_local_writes_serialize_and_keep_both_values) | test(persist_failure_rolls_back_state_and_emits_no_event) | test(local_writes_preserve_old_preferences_without_pending_state) | test(log_level_preference_patch_persists_and_projects) | test(log_level_preference_patch_rejects_invalid_value) | test(log_level_preference_patch_does_not_publish_on_write_failure)'
 
   contract-tests:
     name: P04 protocol and download contract tests

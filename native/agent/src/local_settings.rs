@@ -3,7 +3,6 @@
 //! 这里按设置的 owner 分流：agent 偏好写入 `AgentState.preferences`，daemon 配置走
 //! `daemon.config.patch`，集合成员与集合范围键拒绝直接写；自定义主题成员作为本机偏好写入。
 //! 每次写入都返回偏好 revision、串行互斥、成功落盘后才发布 `PreferencesChanged`，写盘失败时回滚内存状态。
-//! 本模块不创建或修改同步条目，也不发布 `SyncChanged`。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -194,7 +193,7 @@ mod tests {
 
     use super::{LocalSettings, LocalSettingsError};
     use crate::event_hub::AgentEventHub;
-    use crate::state::{AgentState, PersistedSyncEntry, StateStore};
+    use crate::state::{AgentState, StateStore};
 
     async fn fixture(
         label: &str,
@@ -233,7 +232,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn owner_routing_persists_local_values_without_sync_entries() {
+    async fn owner_routing_persists_local_values_without_pending_state() {
         let (dir, store, state, events, settings, calls, mut receiver) = fixture("owner").await;
 
         let revision = settings
@@ -245,8 +244,6 @@ mod tests {
             state.lock().await.preferences.values["appearance.theme_mode"],
             json!("dark")
         );
-        assert!(state.lock().await.sync_entries.is_empty());
-        assert!(state.lock().await.sync.dirty_keys.is_empty());
         let frame = receiver.try_recv().expect("preferences event");
         assert!(matches!(
             &frame.event,
@@ -294,7 +291,6 @@ mod tests {
             assert!(matches!(rejected, Err(LocalSettingsError::InvalidValue(_))));
         }
         assert_eq!(state.lock().await.preferences.revision, revision);
-        assert!(state.lock().await.sync_entries.is_empty());
 
         let revision = settings
             .set_preference(
@@ -348,8 +344,6 @@ mod tests {
             state.lock().await.preferences.values["diagnostics.log_level"],
             "debug"
         );
-        assert!(state.lock().await.sync_entries.is_empty());
-        assert!(state.lock().await.sync.dirty_keys.is_empty());
 
         drop(receiver);
         drop(settings);
@@ -366,8 +360,6 @@ mod tests {
             "builtin:bolt"
         );
         assert_eq!(loaded.preferences.revision, 5);
-        assert!(loaded.sync_entries.is_empty());
-        assert!(loaded.sync.dirty_keys.is_empty());
         drop(reopened);
         cleanup(&dir).await;
     }
@@ -393,7 +385,6 @@ mod tests {
         let snapshot = state.lock().await.preferences.clone();
         assert_eq!(snapshot.values["ui.show_sidebar_devices"], json!(true));
         assert_eq!(snapshot.values["desktop.app_icon"], json!("builtin:bolt"));
-        assert!(state.lock().await.sync_entries.is_empty());
         drop(settings);
         drop(state);
         drop(store);
@@ -436,8 +427,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn local_writes_preserve_old_preferences_and_existing_sync_state() {
-        let (dir, store, state, _events, settings, _calls, _receiver) =
+    async fn local_writes_preserve_old_preferences_without_pending_state() {
+        let (dir, store, state, _events, settings, calls, _receiver) =
             fixture("legacy_and_sync").await;
         {
             let mut current = state.lock().await;
@@ -445,33 +436,17 @@ mod tests {
                 .preferences
                 .values
                 .insert("legacy.old.key".to_owned(), json!("keep"));
-            current.sync_entries.insert(
-                "appearance.theme_mode".to_owned(),
-                PersistedSyncEntry {
-                    value: json!("light"),
-                    version: 2,
-                    dirty: false,
-                    deleted: false,
-                    edited_at_ms: None,
-                    last_device: None,
-                },
-            );
-            current.refresh_sync_projection();
         }
         let revision = settings
             .set_preference("appearance.theme_mode".to_owned(), json!("dark"), false)
             .await
-            .expect("local write over existing sync entry");
+            .expect("local write over legacy preferences");
         assert_eq!(revision, 1);
         let current = state.lock().await;
         assert_eq!(current.preferences.values["legacy.old.key"], json!("keep"));
-        assert_eq!(
-            current.sync_entries["appearance.theme_mode"].value,
-            json!("light")
-        );
-        assert!(!current.sync_entries["appearance.theme_mode"].dirty);
-        assert!(current.sync.dirty_keys.is_empty());
+        assert_eq!(current.preferences.values["appearance.theme_mode"], json!("dark"));
         drop(current);
+        assert!(calls.lock().await.is_empty());
         drop(settings);
         drop(state);
         drop(store);

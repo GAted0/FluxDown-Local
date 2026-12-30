@@ -158,7 +158,6 @@ pub async fn start_embedded(
             .credentials
             .as_ref()
             .and_then(|credentials| credentials.session.clone()),
-        sync: state.sync.clone(),
         preferences: state.preferences.clone(),
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),

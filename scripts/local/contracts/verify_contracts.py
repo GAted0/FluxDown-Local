@@ -173,6 +173,19 @@ def check_rpc_surface() -> int:
     return checked + len(all_methods)
 
 
+def check_sync_schema_removed() -> int:
+    fixture = load_fixture("rpc_surface_contract.json")["sync_schema_removed"]
+    checked = 0
+    for rel, tokens in fixture["files"].items():
+        source = read(rel)
+        for token in tokens:
+            if token in source:
+                fail(f"C6 sync schema removed but token returned: {rel} :: {token}")
+            checked += 1
+    print(f"OK  C6 sync schema removed: files={len(fixture['files'])} tokens={checked}")
+    return checked
+
+
 def protocol_method_issues(all_methods: list[str], method_policy: dict) -> list[str]:
     issues: list[str] = []
     forbidden_prefixes = tuple(method_policy.get("forbidden_prefixes", []))
@@ -403,6 +416,7 @@ def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
     assert not "daemon.task.list".startswith(("agent.cloud.",))
+    assert load_fixture("rpc_surface_contract.json")["sync_schema_removed"]["status"] == "removed-in-C6"
     policy = load_fixture("rpc_surface_contract.json")["protocol_methods"]
     method_src = read("native/protocol/src/method.rs")
     consts = dict(re.findall(r'pub const ([A-Z0-9_]+): &str = "([^"]+)";', method_src))
@@ -545,6 +559,7 @@ def main() -> int:
         return 0
     check_aria2()
     check_rpc_surface()
+    check_sync_schema_removed()
     check_client_method_tables()
     check_mcp_removed()
     check_p06_outbound()

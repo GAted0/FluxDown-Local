@@ -3454,8 +3454,6 @@ mod tests {
                 .as_u64()
                 .expect("log level revision")
         );
-        assert!(persisted.sync_entries.is_empty());
-        assert!(persisted.sync.dirty_keys.is_empty());
         harness.finish().await;
     }
 
@@ -3538,16 +3536,12 @@ mod tests {
                 state.preferences.values["ui.show_sidebar_devices"],
                 serde_json::json!(false)
             );
-            assert!(state.sync_entries.is_empty());
-            assert!(state.sync.dirty_keys.is_empty());
         }
         let persisted = harness.store.load().await.expect("reload local state");
         assert_eq!(
             persisted.preferences.values["appearance.theme_mode"],
             serde_json::json!("dark")
         );
-        assert!(persisted.sync_entries.is_empty());
-        assert!(persisted.sync.dirty_keys.is_empty());
 
         let response = harness
             .call(
@@ -3569,17 +3563,12 @@ mod tests {
             harness.wire_snapshot().await["body"]["snapshot"]["preferences"]["values"]["ui.show_sidebar_devices"],
             true
         );
-        assert!(harness.state.lock().await.sync_entries.is_empty());
-        assert!(harness.state.lock().await.sync.dirty_keys.is_empty());
 
         let mut preference_revisions = Vec::new();
         while let Ok(frame) = events.try_recv() {
             match &frame.event {
                 ServiceEvent::Agent(AgentEvent::PreferencesChanged(prefs)) => {
                     preference_revisions.push(prefs.revision);
-                }
-                ServiceEvent::Agent(AgentEvent::SyncChanged(_)) => {
-                    panic!("local preference write must not publish SyncChanged")
                 }
                 _ => {}
             }
@@ -3643,7 +3632,6 @@ mod tests {
             after_invalid["body"]["snapshot"]["preferences"],
             before["body"]["snapshot"]["preferences"]
         );
-        assert_eq!(harness.state.lock().await.sync_entries.len(), 0);
 
         let state_path = harness.dir.join("agent-state.json");
         tokio::fs::remove_file(&state_path)

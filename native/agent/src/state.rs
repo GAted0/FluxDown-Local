@@ -1,15 +1,12 @@
 //! agent 私有状态的独占锁、权限与原子持久化。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use fluxdown_protocol::local_service::{GATEWAY_ENDPOINT_FILE, LocalEndpoint};
-use fluxdown_protocol::{
-    AgentPreferencesDto, AgentSessionDto, GatewayStatusDto, RemoteTaskDto, SyncCollectionPolicyDto,
-    SyncPendingKind, SyncScopeItemState, SyncStatusDto,
-};
+use fluxdown_protocol::{AgentPreferencesDto, AgentSessionDto, GatewayStatusDto, RemoteTaskDto};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
@@ -30,144 +27,13 @@ pub struct CloudCredentials {
     pub issuer: String,
 }
 
-/// 单个配置同步键的私有持久化状态。
-#[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PersistedSyncEntry {
-    pub value: serde_json::Value,
-    pub version: u64,
-    pub dirty: bool,
-    pub deleted: bool,
-    /// 该键当前值的编辑时刻（unix 毫秒）：本机编辑取按 FluxCloud 时钟校正的本机时间，云端回写取云端
-    /// `editedAt`；推送时作为冲突裁决依据。播种不是真实编辑，为 `None`。旧状态文件缺省为 `None`。
-    #[serde(default)]
-    pub edited_at_ms: Option<i64>,
-    /// 写入该值的设备 id（云端回写 / 回声记录；本机编辑为 `None`）。仅供范围页 / 变更记录显示来源。
-    #[serde(default)]
-    pub last_device: Option<String>,
-}
-
-/// 集合成员的本机对账记录（设备本地，不含凭据与设备字段）。
-#[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct SyncMemberRecord {
-    /// 最近一次对账后本机共享字段的投影；本机编辑 ⇔ 当前投影 ≠ 影子。
-    pub shadow: serde_json::Value,
-    /// 刚把云端值写进本机：下一次观察直接采纳当前投影为影子（daemon 归一化不产生回推）。
-    pub adopt_next: bool,
-    /// 最近一次应用到本机的云端版本；等于条目版本时不重复应用。
-    pub applied_version: u64,
-}
-
-/// 待处理项的私有记录（`SyncPendingDto` 加上创建成员所需的线上值）。
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PendingRecord {
-    pub id: String,
-    pub kind: SyncPendingKind,
-    pub key: String,
-    pub label: String,
-    #[serde(default)]
-    pub missing_fields: Vec<String>,
-    /// 共享字段（供补填表单预填；不含凭据）。
-    #[serde(default)]
-    pub fields: serde_json::Value,
-    /// 批量删除闸门：将被删除的成员显示名 / 成员键。
-    #[serde(default)]
-    pub members: Vec<String>,
-    #[serde(default)]
-    pub member_keys: Vec<String>,
-    /// 批量删除方向：`true` = 本机删除待推送，`false` = 云端删除待应用。
-    #[serde(default)]
-    pub outbound: bool,
-    #[serde(default)]
-    pub source_device: Option<String>,
-    /// 云端成员的完整线上值（创建成员时使用；不下发给 UI）。
-    #[serde(default)]
-    pub wire: serde_json::Value,
-}
-
-/// 变更记录条目：一次应用到本机的云端变更（最多 [`SYNC_HISTORY_LIMIT`] 条）。
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoryRecord {
-    pub id: String,
-    pub key: String,
-    pub label: String,
-    /// `changed` / `added` / `removed`。
-    pub change: String,
-    #[serde(default)]
-    pub device_name: Option<String>,
-    pub at_unix_ms: i64,
-    pub revertible: bool,
-    /// 撤销用的旧值（私有，永不下发）：设置 = 变更前的本机值（`None` = 原先没有）；
-    /// 被删成员 = 删除前的共享字段。
-    #[serde(default)]
-    pub previous: Option<serde_json::Value>,
-}
-
-/// 变更记录保留条数。
-pub const SYNC_HISTORY_LIMIT: usize = 100;
-
-/// 一个账号的集合同步记录：成员影子、待处理项、变更记录。
-#[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct SyncCollectionData {
-    pub members: BTreeMap<String, SyncMemberRecord>,
-    pub pending: Vec<PendingRecord>,
-    pub history: Vec<HistoryRecord>,
-    /// `members` 这些对账记录所属的 daemon 数据纪元(见 [`AgentState::adopt_data_epoch`]);`None` = 尚未记录。
-    pub data_epoch: Option<String>,
-    /// 用户选择「以本机为准」重新加入同步的集合范围键 / 成员键:下一轮对账里本机字段胜出、标脏推送
-    /// (云端独有的成员不删)。对账执行后移除。
-    pub keep_local: BTreeSet<String>,
-}
-
-/// 集合成员的运行期视图（不落盘）：范围页展示用。
-#[derive(Clone, Debug)]
-pub struct MemberView {
-    pub label: String,
-    pub state: SyncScopeItemState,
-    pub reason: Option<String>,
-    /// 值含不上云的凭据 / 设备字段。
-    pub has_local_fields: bool,
-}
-
-/// 集合同步的运行期状态（不落盘）。
-#[derive(Clone, Debug, Default)]
-pub struct SyncRuntime {
-    /// 本机不支持的集合范围键（daemon 缺功能）。
-    pub unsupported: BTreeSet<String>,
-    /// 成员键 → 最近一次对账得到的视图。
-    pub members: BTreeMap<String, MemberView>,
-    /// 设备 id → 设备显示名(来自云端设备名册;变更记录 / 待处理项显示来源)。
-    pub device_names: BTreeMap<String, String>,
-    /// 用户已确认接受的「新同步内容」成员键(入站策略 `ask` 下放行一次)。
-    pub accepted: BTreeSet<String>,
-    /// 下一次对账要执行「以云端恢复本机」(`restoreFromCloud` 执行阶段)。
-    pub restore: bool,
-    /// 下一次对账要执行「以本机覆盖云端」(`overwriteCloud` 执行阶段)。
-    pub overwrite: bool,
-    /// 本进程已检查过旧版本留下的空集合基线（见 `sync::seed::repair_collection_baselines`）。
-    pub baselines_checked: bool,
-}
-
-/// 单个账号的同步水位、条目与远程任务接单绑定；账号切换 / 登出时暂存，重新登录同一账号时恢复。
+/// 单个账号的远程任务 / 离线文件绑定；账号切换或登出时暂存，重新登录同一账号时恢复。
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
-pub struct AccountSyncData {
-    pub revision: u64,
-    pub entries: BTreeMap<String, PersistedSyncEntry>,
-    pub pulled: bool,
-    /// 水位被重置前的旧水位(见 [`AgentState::reset_sync_watermark`]):整拉前先用它探测别处的删除。
-    pub reset_from: Option<u64>,
-    /// 远程任务 → 本机 daemon 任务。设备身份跨登出不变、FluxCloud 登出也不终止任务，所以重新登录同一账号后
-    /// 本机仍是这些任务的执行端：恢复绑定才能接着上报进度、执行对端的暂停 / 取消，而不是凭 URL 猜。
+pub struct AccountRuntimeData {
     pub remote_bindings: BTreeMap<String, String>,
-    /// 取回到本机的离线文件（本机任务 → 云端任务文件）；与 `remote_bindings` 同理随账号暂存。
     pub offline_bindings: BTreeMap<String, OfflineBinding>,
-    pub collections: SyncCollectionData,
 }
 
 /// 取回到本机的一个离线文件：本机下载任务用的是 FluxCloud 签发的短期地址，地址过期或交付域名
@@ -188,7 +54,7 @@ pub struct OfflineBinding {
 }
 
 /// 暂存账号数上限；超出时丢弃最先的账号，避免状态文件无限增长。
-const SYNC_STASH_LIMIT: usize = 8;
+const ACCOUNT_STASH_LIMIT: usize = 8;
 
 /// 设备身份旁路文件名（与 `agent-state.json` 同目录、同权限）。
 const DEVICE_ID_FILE: &str = "device-id";
@@ -209,20 +75,11 @@ pub struct AgentState {
     pub device_name: String,
     pub platform: String,
     pub credentials: Option<CloudCredentials>,
-    pub sync: SyncStatusDto,
     pub preferences: AgentPreferencesDto,
-    /// 当前账号的同步条目（水位在 `sync.revision`）；账号切换由 [`AgentState::bind_account`] 隔离。
-    pub sync_entries: BTreeMap<String, PersistedSyncEntry>,
-    pub sync_pulled: bool,
-    /// 水位从 `> 0` 被重置为 0 之前的旧水位;`None` = 真正的首次同步(没有可探测的历史)。
-    /// 一轮同步成功完成后清除。随账号暂存。
-    pub sync_reset_from: Option<u64>,
-    /// `sync_entries` / `sync.revision` / `remote_*` 所属账号；`None` = 未登录。
+    /// 远程任务 / 离线绑定所属账号；`None` = 未登录。
     pub account_uid: Option<String>,
-    /// 其他账号暂存的同步数据（按账号隔离水位与脏键）。
-    pub sync_stash: BTreeMap<String, AccountSyncData>,
-    /// 用户曾显式关闭同步：登录后不再自动开启。
-    pub sync_user_disabled: bool,
+    /// 其他账号暂存的远程任务与离线绑定（按账号隔离）。
+    pub account_stash: BTreeMap<String, AccountRuntimeData>,
     pub gateway: GatewayStatusDto,
     pub gateway_user_token: String,
     pub link_identity: Option<serde_json::Value>,
@@ -236,150 +93,43 @@ pub struct AgentState {
     pub gateway_migration_revision: Option<u64>,
     /// 调试构建下用户覆盖的 FluxCloud 地址；正式构建启动时忽略（锁定固定地址）。
     pub cloud_base_url_override: Option<String>,
-    /// 云端推送的设备本地偏好（上报开关 / 隐私字段）；不进配置同步，换号不重置。
-    /// 逐项同步选择（范围键 → 是否同步）；未选择的项按目录默认值决定，见 [`sync_key_is_local`]。
-    /// 设备本地，不随账号切换。
-    pub sync_choices: BTreeMap<String, bool>,
-    /// 本设备已整盘拉取过的同步目录代次；低于当前代次时下一轮同步先整盘拉取（见
-    /// [`fluxdown_protocol::SYNC_CATALOG_GENERATION`]）。0 = 旧状态文件，按第 1 代处理。
-    pub sync_ack_generation: u32,
-    /// 旧 `sync.local_only_keys` 已迁入 `sync_choices`。
-    pub sync_choices_migrated: bool,
-    /// 同步目录 daemon 键最近一次观察到的本机投影（同步键 → 规范化值）。任何写入路径（CLI / REST /
-    /// `daemon.config.patch`）改了 daemon 配置，观察时 `当前 ≠ 影子` 即为本机编辑。设备本地。
-    pub sync_daemon_shadow: BTreeMap<String, serde_json::Value>,
-    /// `sync_daemon_shadow` 所属的 daemon 数据纪元(`data_epoch` 配置);`None` = 尚未记录(旧状态 / 旧 daemon)。
-    pub sync_data_epoch: Option<String>,
-    /// 集合的入站 / 删除策略（范围键 → 策略）；设备本地。
-    pub collection_policies: BTreeMap<String, SyncCollectionPolicyDto>,
-    /// 用户标记「地址不含凭据」的成员键：其 `url` 正常上云（设备本地）。
-    pub sync_url_safe: BTreeSet<String>,
-    /// 当前账号的集合成员影子 / 待处理项 / 变更记录；账号切换由 [`AgentState::bind_account`] 隔离。
-    pub sync_collections: SyncCollectionData,
-    /// 集合同步的运行期视图。
-    #[serde(skip)]
-    pub sync_runtime: SyncRuntime,
-}
-
-/// 键（按其范围键）在本设备是否不同步：用户选择优先；否则默认本机专属的项不同步。目录外键返回 `true`。
-#[must_use]
-pub fn sync_key_is_local(choices: &BTreeMap<String, bool>, key: &str) -> bool {
-    // 成员选择 > 范围选择 > 目录默认值。
-    if let Some(synced) = choices.get(key) {
-        return !synced;
-    }
-    let scope = fluxdown_protocol::sync_scope_key(key);
-    if let Some(synced) = choices.get(scope) {
-        return !synced;
-    }
-    fluxdown_protocol::setting_spec(scope).is_none_or(|spec| !spec.default_synced)
 }
 
 impl AgentState {
-    /// 把 daemon 数据纪元与本机观察基线(daemon 影子、集合对账记录)所属的纪元对齐。
+    /// 把账号维度的远程任务 / 离线绑定切换到 `uid`；返回是否发生了切换。
     ///
-    /// - 当前纪元缺失 / 空白(旧 daemon):不做任何事;
-    /// - 之前没有记录(升级):只采纳当前纪元,不改动其它状态;
-    /// - 纪元不同(换库 / 重置数据目录):丢弃 daemon 影子与集合对账记录,下一轮当作新设备合并——
-    ///   观察不标脏、不推送「本机缺失」造成的删除,云端条目与拉取水位保留。
-    ///
-    /// 返回是否发生了纪元变化(基线已丢弃)。
-    pub fn adopt_data_epoch(&mut self, current: Option<&str>) -> bool {
-        let Some(current) = current.map(str::trim).filter(|epoch| !epoch.is_empty()) else {
-            return false;
-        };
-        let mut changed = false;
-        match self.sync_data_epoch.as_deref() {
-            Some(stored) if stored == current => {}
-            Some(_) => {
-                self.sync_daemon_shadow.clear();
-                self.sync_data_epoch = Some(current.to_owned());
-                changed = true;
-            }
-            None => self.sync_data_epoch = Some(current.to_owned()),
-        }
-        match self.sync_collections.data_epoch.as_deref() {
-            Some(stored) if stored == current => {}
-            Some(_) => {
-                self.sync_collections.members.clear();
-                self.sync_collections.data_epoch = Some(current.to_owned());
-                changed = true;
-            }
-            None => self.sync_collections.data_epoch = Some(current.to_owned()),
-        }
-        if changed {
-            tracing::info!("daemon data epoch changed; discarding observed sync baselines");
-        }
-        changed
-    }
-
-    /// 重置同步水位:下一轮整拉。水位大于 0 时记下旧值(`sync_reset_from`),整拉前先从旧水位增量探测,
-    /// 才能区分「别处删除了条目」与「云端被清空 / 数据丢失」;水位本来就是 0 时保持已有记录。
-    pub fn reset_sync_watermark(&mut self) {
-        if self.sync.revision > 0 {
-            self.sync_reset_from = Some(self.sync.revision);
-        }
-        self.sync.revision = 0;
-    }
-
-    /// 把账号维度的状态（同步水位 / 脏键 / 远程任务与绑定）切换到 `uid`；返回是否发生了切换。
-    ///
-    /// 旧账号的同步数据与接单绑定暂存，重新登录同一账号时恢复；未登录期间产生的本地编辑（无所属账号）
-    /// 被首个登录账号接管。远程任务投影属于账号，切换即清空，登录后由云端快照重建。
+    /// 旧账号的接单绑定暂存，重新登录同一账号时恢复；远程任务投影属于账号，切换即清空。
     pub fn bind_account(&mut self, uid: Option<&str>) -> bool {
         if self.account_uid.as_deref() == uid {
             return false;
         }
-        let current = AccountSyncData {
-            revision: self.sync.revision,
-            reset_from: self.sync_reset_from.take(),
-            entries: std::mem::take(&mut self.sync_entries),
-            pulled: self.sync_pulled,
+        let current = AccountRuntimeData {
             remote_bindings: std::mem::take(&mut self.remote_bindings),
             offline_bindings: std::mem::take(&mut self.offline_bindings),
-            collections: std::mem::take(&mut self.sync_collections),
         };
         let next = match (self.account_uid.take(), uid) {
             (Some(previous), _) => {
-                self.sync_stash.insert(previous, current);
-                while self.sync_stash.len() > SYNC_STASH_LIMIT {
-                    let Some(oldest) = self.sync_stash.keys().next().cloned() else {
+                self.account_stash.insert(previous, current);
+                while self.account_stash.len() > ACCOUNT_STASH_LIMIT {
+                    let Some(oldest) = self.account_stash.keys().next().cloned() else {
                         break;
                     };
-                    self.sync_stash.remove(&oldest);
+                    self.account_stash.remove(&oldest);
                 }
-                uid.and_then(|uid| self.sync_stash.remove(uid))
+                uid.and_then(|uid| self.account_stash.remove(uid))
                     .unwrap_or_default()
             }
-            // 未登录期间的本地编辑：新账号有暂存则恢复暂存，否则接管这些编辑（水位从 0 开始）。
-            // 未登录时没有绑定可接管。
-            (None, Some(uid)) => self.sync_stash.remove(uid).unwrap_or(AccountSyncData {
-                revision: 0,
-                reset_from: None,
-                entries: current.entries,
-                pulled: false,
-                remote_bindings: BTreeMap::new(),
-                offline_bindings: BTreeMap::new(),
-                collections: SyncCollectionData::default(),
-            }),
-            (None, None) => AccountSyncData::default(),
+            (None, Some(uid)) => self.account_stash.remove(uid).unwrap_or_default(),
+            (None, None) => AccountRuntimeData::default(),
         };
-        self.sync.revision = next.revision;
-        self.sync_reset_from = next.reset_from;
-        self.sync_entries = next.entries;
-        self.sync_pulled = next.pulled;
         self.remote_bindings = next.remote_bindings;
         self.offline_bindings = next.offline_bindings;
-        self.sync_collections = next.collections;
-        self.sync_runtime = SyncRuntime::default();
         self.account_uid = uid.map(str::to_owned);
         self.remote_tasks.clear();
-        self.refresh_sync_projection();
-        self.reset_sync_runtime();
         true
     }
 
-    /// 升级前的状态没有 `account_uid`：已登录时把现有同步数据归属当前会话账号。
+    /// 升级前的状态没有 `account_uid`：已登录时把账号归属当前会话账号。
     pub fn adopt_session_account(&mut self) {
         if self.account_uid.is_none()
             && let Some(uid) = self
@@ -390,44 +140,6 @@ impl AgentState {
         {
             self.account_uid = Some(uid);
         }
-    }
-
-    /// 由 `sync_entries` 重新推导投影的脏键列表，并由逐项选择推导 `local_only_keys`（兼容旧客户端）。
-    pub fn refresh_sync_projection(&mut self) {
-        if !self.sync_choices_migrated {
-            for key in std::mem::take(&mut self.sync.local_only_keys) {
-                self.sync_choices.entry(key).or_insert(false);
-            }
-            self.sync_choices_migrated = true;
-        }
-        self.sync.dirty_keys = self
-            .sync_entries
-            .iter()
-            .filter(|(_, entry)| entry.dirty)
-            .map(|(key, _)| key.clone())
-            .collect();
-        self.sync.local_only_keys = fluxdown_protocol::SYNC_SETTING_SPECS
-            .iter()
-            .filter(|spec| sync_key_is_local(&self.sync_choices, spec.key))
-            .map(|spec| spec.key.to_owned())
-            .collect();
-        self.sync.pending_count =
-            u32::try_from(self.sync_collections.pending.len()).unwrap_or(u32::MAX);
-    }
-
-    /// 键在本设备是否不同步，见 [`sync_key_is_local`]。
-    #[must_use]
-    pub fn sync_is_local(&self, key: &str) -> bool {
-        sync_key_is_local(&self.sync_choices, key)
-    }
-
-    /// 同步的运行期字段不随进程 / 账号存活。
-    pub fn reset_sync_runtime(&mut self) {
-        self.sync.connected = false;
-        self.sync.halted = false;
-        self.sync.last_error = None;
-        self.sync.last_error_reason = None;
-        self.sync.last_synced_at_unix_ms = None;
     }
 }
 
@@ -525,10 +237,7 @@ impl StateStore {
             Err(error) => return Err(StateError::Io(error)),
         };
         match serde_json::from_slice::<AgentState>(&bytes) {
-            Ok(mut state) => {
-                state.reset_sync_runtime();
-                Ok(state)
-            }
+            Ok(state) => Ok(state),
             Err(error) => {
                 let backup = self.quarantine_corrupt_state().await?;
                 tracing::error!(
@@ -1016,7 +725,7 @@ mod tests {
 
     use tokio::sync::Mutex;
 
-    use super::{AgentState, DEVICE_ID_FILE, PersistedSyncEntry, StateError, StateStore};
+    use super::{AgentState, DEVICE_ID_FILE, StateError, StateStore};
 
     #[test]
     fn platform_lock_contention_error_is_recognized() {
@@ -1037,31 +746,9 @@ mod tests {
         ))
     }
 
-    fn dirty_entry(value: &str) -> PersistedSyncEntry {
-        PersistedSyncEntry {
-            value: serde_json::json!(value),
-            version: 1,
-            dirty: true,
-            deleted: false,
-            edited_at_ms: None,
-            last_device: None,
-        }
-    }
-
     #[test]
-    fn account_switch_isolates_sync_watermark_dirty_keys_and_remote_state() {
+    fn account_switch_isolates_remote_state() {
         let mut state = AgentState::default();
-        // 未登录期间的本地编辑被首个登录账号接管，水位从 0 开始。
-        state
-            .sync_entries
-            .insert("appearance.theme_mode".to_owned(), dirty_entry("dark"));
-        state.sync.revision = 9;
-        assert!(state.bind_account(Some("user-a")));
-        assert_eq!(state.sync.revision, 0);
-        assert!(state.sync_entries["appearance.theme_mode"].dirty);
-        assert_eq!(state.sync.dirty_keys, ["appearance.theme_mode"]);
-
-        state.sync.revision = 40;
         state
             .remote_tasks
             .push(serde_json::from_value(serde_json::json!({"id": "r1"})).expect("remote task"));
@@ -1069,25 +756,24 @@ mod tests {
             .remote_bindings
             .insert("r1".to_owned(), "t1".to_owned());
 
-        // 切到账号 B：A 的脏键与水位不外泄，远程任务 / 绑定清空。
+        assert!(state.bind_account(Some("user-a")));
+        state
+            .remote_bindings
+            .insert("r1".to_owned(), "t1".to_owned());
+
+        // 切到账号 B：A 的绑定暂存，远程任务 / 绑定清空。
         assert!(state.bind_account(Some("user-b")));
-        assert_eq!(state.sync.revision, 0);
-        assert!(state.sync_entries.is_empty());
-        assert!(state.sync.dirty_keys.is_empty());
         assert!(state.remote_tasks.is_empty());
         assert!(state.remote_bindings.is_empty());
         state
             .remote_bindings
             .insert("rb".to_owned(), "tb".to_owned());
 
-        // 登出后再登录 A：恢复 A 的水位、脏键与接单绑定（本机仍是这些任务的执行端），B 的绑定不串号。
-        state.sync.revision = 5;
+        // 登出后再登录 A：恢复 A 的接单绑定，B 的绑定不串号。
         assert!(state.bind_account(None));
         assert_eq!(state.account_uid, None);
         assert!(state.remote_bindings.is_empty());
         assert!(state.bind_account(Some("user-a")));
-        assert_eq!(state.sync.revision, 40);
-        assert!(state.sync_entries["appearance.theme_mode"].dirty);
         assert_eq!(
             state.remote_bindings,
             BTreeMap::from([("r1".to_owned(), "t1".to_owned())])
@@ -1110,7 +796,7 @@ mod tests {
         for index in 0..20 {
             state.bind_account(Some(&format!("user-{index:02}")));
         }
-        assert!(state.sync_stash.len() <= super::SYNC_STASH_LIMIT);
+        assert!(state.account_stash.len() <= super::ACCOUNT_STASH_LIMIT);
     }
 
     #[tokio::test]

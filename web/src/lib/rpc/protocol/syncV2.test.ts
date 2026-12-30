@@ -1,4 +1,4 @@
-// 云同步 v2：Rust 与 Web 均已移除 agent.sync.* 方法；旧 DTO 定义暂保留作 schema 历史。
+// 云同步 v2：Rust 与 Web 均已移除 agent.sync.* 方法及云同步专属 DTO。
 import { describe, expect, test } from 'bun:test'
 import { METHOD } from './method'
 
@@ -66,7 +66,7 @@ describe('云同步 v2 服务器契约与 Web 客户端移除', () => {
     }
   })
 
-  test('Rust 云同步 DTO / 参数 / 枚举仍保留', async () => {
+  test('Rust 云同步 DTO / 参数 / 枚举已移除', async () => {
     const source = await rust('agent.rs')
     for (const name of [
       'SyncStatusDto',
@@ -79,7 +79,7 @@ describe('云同步 v2 服务器契约与 Web 客户端移除', () => {
       'SyncBulkChangeDto',
       'SyncHistoryEntryDto',
     ]) {
-      expect(source.includes(`pub struct ${name} `)).toBe(true)
+      expect(source.includes(`pub struct ${name} `)).toBe(false)
     }
     for (const name of [
       'SyncCollectionPolicyParams',
@@ -89,10 +89,10 @@ describe('云同步 v2 服务器契约与 Web 客户端移除', () => {
       'SyncHistoryRevertParams',
       'SyncLocalOnlyParams',
     ]) {
-      expect(source.includes(`pub struct ${name} `)).toBe(true)
+      expect(source.includes(`pub struct ${name} `)).toBe(false)
     }
     for (const name of ['SyncScopeItemKind', 'SyncScopeItemState', 'SyncPendingKind', 'SyncIncoming', 'SyncDeletes', 'SyncPrefer']) {
-      expect(source.includes(`pub enum ${name} `)).toBe(true)
+      expect(source.includes(`pub enum ${name} `)).toBe(false)
     }
   })
 

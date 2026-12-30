@@ -269,7 +269,6 @@ async fn run_agent_with_paths_and_cloud_base(
             .credentials
             .as_ref()
             .and_then(|credentials| credentials.session.clone()),
-        sync: state.sync.clone(),
         preferences: state.preferences.clone(),
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),
@@ -1029,9 +1028,6 @@ pub(crate) async fn finalize_device_identity(
     let before = state.account_uid.clone();
     state.adopt_session_account();
     changed |= state.account_uid != before;
-    // 旧 `local_only_keys` 迁入逐项同步选择，并按新目录重推 `local_only_keys` 投影。
-    changed |= !state.sync_choices_migrated;
-    state.refresh_sync_projection();
     if changed {
         store.save(state).await?;
     }

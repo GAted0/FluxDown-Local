@@ -183,7 +183,6 @@ fn touch(frame: &EventFrame) -> Touch<'_> {
             }
             AgentEvent::Daemon(_)
             | AgentEvent::SessionChanged(_)
-            | AgentEvent::SyncChanged(_)
             | AgentEvent::CloudConnectionChanged(_)
             | AgentEvent::PreferencesChanged(_)
             | AgentEvent::GatewayChanged(_)

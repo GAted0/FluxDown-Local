@@ -728,7 +728,6 @@ impl DiagnosticsService {
             "devicePlatform": state.platform,
             "signedIn": state.credentials.is_some(),
             "gateway": state.gateway,
-            "sync": state.sync,
             "preferences": state.preferences,
             "linkedDevices": state.linked_devices.len(),
             "remoteTasks": state.remote_tasks.len(),

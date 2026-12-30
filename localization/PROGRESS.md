@@ -9,6 +9,7 @@
 - **S4 最新可核验 Actions 证据**：提交 `bcd6583989de8933d9d4d2e15b7d11faa02e9d46` 的 `Local Check`（run `52653127307`）成功，静态工作流/构建脚本/本地规则与 `verify_acceptance.py --self-test`、Rust/合同/Web 共用检查通过；该 SHA 的完整 `Local Build` 尚未触发/未见结果，**待 CI 验证**。
 - **C5 当前状态**：配置同步生产装配、同步服务模块、`agent.sync.*` 协议方法与云同步 HTTP 调用已移除；Local Check 已通过（见下），完整 Local Build 仍待 CI 验证。
 - **C5 最新可核验 Actions 证据**：提交 `01b397eb843590c0687426baf10037f0f9173372` 的 `Local Check`（run `52695545027`）成功，Web `syncV2.test.ts`、Rust/合同/共享静态与测试检查通过；C5 实施完成并通过 Local Check。
+- **C6 当前状态**：`AgentSnapshot.sync`、`AgentEvent::SyncChanged`、同步 DTO/参数/状态持久化字段与剩余调用已清理；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -49,7 +50,7 @@
 - **文档**：同步 `POLICY.md`、`CI.md`、`PROGRESS.md`、`CONTRACTS.md`（如涉及）；保留 LICENSE、对应源码获取入口、同 SHA 构建脚本、第三方说明，不因只交付三项而取消源码可获得性。
 - **验证状态**：`bcd6583989de8933d9d4d2e15b7d11faa02e9d46` 的 `Local Check`（run `52653127307`）成功；本机未运行构建、测试、格式化或容器；完整 `Local Build`（三项真实工件与最终验收）尚未见同 SHA 结果，**待 CI 验证**。
 
-## C5 配置同步服务与 `agent.sync.*` 移除（本轮；待 CI 验证）
+## C5 配置同步服务与 `agent.sync.*` 移除（历史；Local Check 已通过）
 
 - **同步服务移除**：删除 `native/agent/src/sync/**`（含 pull/push、SSE、pending、冲突、集合对账与历史）与 `lib.rs::pub mod sync`；`runtime.rs::start_cloud_services`/`CloudServices` 不再构造、启动或回收 `SyncService`/`sync_task`；`embedded.rs` 同步移除装配与任务；`cloud/api.rs` 删除 `sync_events`/`sync_pull`/`sync_push`；`remote.rs` 旧测试不再调用同步 SSE。
 - **Gateway/协议收紧**：`gateway.rs` 删除 `SyncService` 字段、构造参数、`sync_value`/`sync_error_data`、全部 `AGENT_SYNC_*` 分发、同步重连与 lane 特判；`AGENT_PREFERENCES_PATCH` 的 `sync` 参数保持兼容但本地写入一律走 `LocalSettings::set_preference`，不再标脏或排队推送；`native/protocol/src/method.rs` 删除 14 个 `AGENT_SYNC_*` 常量、`ALL_METHODS` 条目、`CAPABILITY_AGENT_SYNC` 及能力枚举，更新 `method_literals`。
@@ -59,6 +60,15 @@
 - **保留**：本地设置、日志级别、图标、revision/回滚/重启持久化、GPUI/Web 本地写入、共享受管功能、远控（`agent.remote.*`）、云认证/账号等非同步云路径与既有通知防回归不变。
 - **验证状态**：`01b397eb843590c0687426baf10037f0f9173372` 的 `Local Check`（run `52695545027`）成功；本机未运行构建、测试、格式化或容器；完整 Local Build 仍待 CI 验证。
 - **CI 修复**：`1d10cc90d` 的 Web `syncV2.test.ts` 仍断言 Rust `agent.sync.*` 方法定义与 `ALL_METHODS` 保留，导致 1 个 Web 单测失败；已迁移为断言 14 个旧方法在 Rust 方法表/`ALL_METHODS`/Web `METHOD` 中均不存在，并保留 `DAEMON_PLUGIN_REMOVALS` 对照；`01b397eb8` 修正后 Local Check 成功。
+
+## C6 云同步协议、事件与状态清理（本轮；待 CI 验证）
+
+- **协议/事件**：移除 `AgentSnapshot.sync`、`AgentEvent::SyncChanged`、`SyncStatusDto`/`SyncOutdatedDeviceDto`/`SyncScope*`/`SyncCollectionPolicy*`/`SyncPending*`/`SyncBulk*`/`SyncHistory*`/`SyncLocalOnlyParams`/`SyncPrefer`；同步清理 `event.rs` 初始化/投影/apply、`coalesce.rs` touch 分支、`protocol/lib.rs` 导出与 `protocol/agent.rs` 定义。
+- **Agent 状态与调用**：`state.rs` 移除旧 sync 条目/水位/脏键/集合/待发/历史/选择字段与投影方法，保留账号级 remote/offline 绑定（`AccountRuntimeData`/`account_stash`）；`runtime.rs`、`embedded.rs`、`cloud/client.rs`、`diagnostics.rs` 删除同步快照/事件/摘要构造；`gateway.rs` 本地偏好写仍走 `LocalSettings`，旧 `sync` 字段无运行时效果。
+- **旧状态兼容**：`AgentState` 对新旧 JSON 保持 serde 默认/忽略未知字段；`runtime.rs::run_agent_startup_serves_legacy_state_without_cloud_notify_requests` 注入旧 `syncEntries`/`syncChoices` 并断言无同步/通知外联；C2 本地设置测试迁移为不依赖已移除 sync 结构，保留 revision、默认值、失败回滚、重启与无待发副作用断言。
+- **测试/合同**：`web/syncV2.test.ts` 迁移为 Rust/Web 均无同步方法及 DTO；`rpc_surface_contract.json` 新增 `sync_schema_removed`，`verify_contracts.py::check_sync_schema_removed` 与自检/已移除方法防回归同步；`outbound_baseline.json` 保留 `agent-sync-module` removed 与同步网络 token 防回退；`test_evidence.json` 更新 C2 精确测试名与 `agent-sync-removed-negative`。
+- **休眠平台**：`native/mobile` 的旧 `SyncChanged`/`SyncStatusDto` 引用按用户要求不重新移植/生成；该目录不在 Windows/Docker 目标构建中，记录为未来上游合并时需同步更新的休眠源码，不计本版编译缺口。
+- **验证状态**：本机未运行构建、测试、格式化或容器；C6 修改的 Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{
     AgentPreferencesDto, AgentSessionDto, CloudDevice, GatewayStatusDto, PendingCaptureDto,
-    PowerStatusDto, RemoteTaskDto, ShellStatusDto, SyncStatusDto,
+    PowerStatusDto, RemoteTaskDto, ShellStatusDto,
 };
 use crate::daemon::{
     ComponentStatusDto, DaemonConfigSnapshot, DaemonRuntimeStatsDto, GroupDto, LinkDeviceInfo,
@@ -356,7 +356,6 @@ pub struct AgentSnapshot {
     #[serde(default)]
     pub daemon_connected: bool,
     pub session: Option<AgentSessionDto>,
-    pub sync: SyncStatusDto,
     #[serde(default)]
     pub cloud_connection: crate::CloudConnectionDto,
     pub preferences: AgentPreferencesDto,
@@ -390,7 +389,6 @@ impl AgentSnapshot {
             daemon: self.daemon.paged_header(),
             daemon_connected: self.daemon_connected,
             session: self.session.clone(),
-            sync: self.sync.clone(),
             cloud_connection: self.cloud_connection.clone(),
             preferences: self.preferences.clone(),
             gateway: self.gateway.clone(),
@@ -531,7 +529,6 @@ pub enum AgentEvent {
     DaemonSnapshotReplaced(DaemonSnapshot),
     DaemonConnectionChanged(bool),
     SessionChanged(Box<Option<AgentSessionDto>>),
-    SyncChanged(SyncStatusDto),
     CloudConnectionChanged(crate::CloudConnectionDto),
     PreferencesChanged(AgentPreferencesDto),
     GatewayChanged(GatewayStatusDto),
@@ -774,7 +771,6 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
                 snapshot.cloud_connection = crate::CloudConnectionDto::default();
             }
         }
-        AgentEvent::SyncChanged(sync) => snapshot.sync.clone_from(sync),
         AgentEvent::CloudConnectionChanged(connection) => {
             snapshot.cloud_connection.clone_from(connection);
             if connection.state != crate::CloudConnectionState::Connected {

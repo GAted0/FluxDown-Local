@@ -71,12 +71,8 @@ pub use agent::{
     PrivatePluginInstallRequest, PrivatePluginListDto, ProfileAvatarSetParams,
     REMOTE_COMMAND_MANY_MAX, ReleaseNoteDto, RemoteCommandAction, RemoteCommandFailure,
     RemoteCommandManyParams, RemoteCommandManyResult, RemoteCommandParams, RemoteDispatchParams,
-    RemoteDispatchResult, RemoteTaskDto, RemoteTaskStatus, ShellStatusDto, SyncAcceptPendingParams,
-    SyncBulkChangeDto, SyncBulkParams, SyncBulkPlanDto, SyncCollectionPolicyDto,
-    SyncCollectionPolicyParams, SyncDeletes, SyncHistoryEntryDto, SyncHistoryRevertParams,
-    SyncIncoming, SyncLocalOnlyParams, SyncOutdatedDeviceDto, SyncPendingDto, SyncPendingIdParams,
-    SyncPendingKind, SyncPrefer, SyncScopeDto, SyncScopeGroupDto, SyncScopeItemDto,
-    SyncScopeItemKind, SyncScopeItemState, SyncStatusDto, TrayUnavailableReason, UpdateFailure,
+    RemoteDispatchResult, RemoteTaskDto, RemoteTaskStatus, ShellStatusDto, TrayUnavailableReason,
+    UpdateFailure,
     UpdateInstallKind, UpdateManualReason, UpdatePhase, UpdateStatusDto,
 };
 pub use cloud_offline::{

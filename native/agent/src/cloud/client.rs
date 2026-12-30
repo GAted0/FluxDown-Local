@@ -454,19 +454,16 @@ impl CloudClient {
                 session: Some(session.clone()),
                 issuer: self.current_base_url(),
             });
-            state
-                .bind_account(Some(&session.user.id))
-                .then(|| state.sync.clone())
+            state.bind_account(Some(&session.user.id))
         };
         self.store
             .persist(&self.state)
             .await
             .map_err(CloudError::from_state)?;
         // 换号 / 首次登录：账号维度的投影（旧账号的设备、远程任务、同步状态）立即清空。
-        if let (Some(sync), Some(events)) = (switched, &self.events) {
+        if switched && let Some(events) = &self.events {
             events.publish(AgentEvent::RemoteTasksChanged(Vec::new()));
             events.publish(AgentEvent::CloudDevicesChanged(Vec::new()));
-            events.publish(AgentEvent::SyncChanged(sync));
         }
         Ok(session)
     }
@@ -659,7 +656,6 @@ impl CloudClient {
                 events.publish(AgentEvent::SessionChanged(Box::new(None)));
                 events.publish(AgentEvent::RemoteTasksChanged(Vec::new()));
                 events.publish(AgentEvent::CloudDevicesChanged(Vec::new()));
-                events.publish(AgentEvent::SyncChanged(state.sync.clone()));
             }
         }
         self.store
@@ -2985,18 +2981,6 @@ mod tests {
         let client = client.with_events(events.clone());
         {
             let mut state = state.lock().await;
-            state.sync.revision = 33;
-            state.sync_entries.insert(
-                "general.locale".to_owned(),
-                crate::state::PersistedSyncEntry {
-                    value: json!("zh"),
-                    version: 1,
-                    dirty: true,
-                    deleted: false,
-                    edited_at_ms: None,
-                    last_device: None,
-                },
-            );
             state
                 .remote_bindings
                 .insert("r1".to_owned(), "t1".to_owned());
@@ -3005,13 +2989,9 @@ mod tests {
         {
             let state = state.lock().await;
             assert!(state.credentials.is_none());
-            assert_eq!(state.sync.revision, 0);
-            assert!(state.sync_entries.is_empty());
-            assert!(state.sync.dirty_keys.is_empty());
             assert!(state.remote_bindings.is_empty());
-            assert_eq!(state.sync_stash["u1"].revision, 33);
             // 接单绑定随账号暂存：重新登录同一账号后本机仍认得自己执行的任务。
-            assert_eq!(state.sync_stash["u1"].remote_bindings["r1"], "t1");
+            assert_eq!(state.account_stash["u1"].remote_bindings["r1"], "t1");
         }
         let fluxdown_protocol::SnapshotBody::Agent(snapshot) = events.snapshot().body else {
             panic!("agent snapshot expected");
