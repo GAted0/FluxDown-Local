@@ -444,7 +444,10 @@ mod tests {
         assert_eq!(revision, 1);
         let current = state.lock().await;
         assert_eq!(current.preferences.values["legacy.old.key"], json!("keep"));
-        assert_eq!(current.preferences.values["appearance.theme_mode"], json!("dark"));
+        assert_eq!(
+            current.preferences.values["appearance.theme_mode"],
+            json!("dark")
+        );
         drop(current);
         assert!(calls.lock().await.is_empty());
         drop(settings);
