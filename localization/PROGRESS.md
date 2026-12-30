@@ -13,8 +13,8 @@
 - **C7 最新可核验 Actions 证据**：提交 `8557a7bd1704ec8ddede878caf029edbb7bca708` 的 `Local Check`（run `52709930462`）成功，Rust/Web/GPUI/合同/静态检查与逐测试精确回归通过；完整 Local Build 仍待 CI 验证。
 - **Local Build #24 历史证据**：提交 `94f6d1aff46c9f7d43ded14bf38af764596a5210` 的 `Local Build` 成功，产出三个保留工件 `local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；该结果不对应后续 C5–R1 提交。
 - **Local Check #197 历史证据**：提交 `8557a7bd1704ec8ddede878caf029edbb7bca708` 的 `Local Check` 六项 job 成功，包含 C5 至 C7 累计代码；不将旧结果套用于 R1 新提交。
-- **R1 当前状态**：`local_stack_recovery` 的真实 CloudClient 独立对照、可失败观察器分类计数、旧同步/待发/偏好夹具、合成旧账号重启场景与 Local Check 精确入口已补强；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
-- **R2 当前状态**：Windows x64 便携 ZIP 的真实中文/空格解压路径、隔离 cwd/用户档案、真实桌面 agent/daemon 启动、偏好写入与重启读取、文件/无回退验收及 media-report 证据校验已实施；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
+- **R1 当前状态**：`local_stack_recovery` 的真实 CloudClient 独立对照、可失败观察器分类计数、旧同步/待发/偏好夹具、合成旧账号重启场景与 Local Check 精确入口已补强；`125332b3e` 的 Local Check #198 因 `cargo fmt` 失败，`1ebea5d3b` 已修正；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 累计通过。
+- **R2 当前状态**：Windows x64 便携 ZIP 的真实中文/空格解压路径、隔离 cwd/用户档案、真实桌面 agent/daemon 启动、偏好写入与重启读取、文件/无回退验收及 media-report 证据校验已实施；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 均成功，Local Build 产出三个保留工件。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -93,7 +93,7 @@
 - **可失败分类对照**：新增 `cloud_observer_counts_only_matching_product_methods_and_paths`，用不带控制头的合成 product 请求逐项验证通知、设备 PATCH、sync events/items、plans 路径、错误方法和无关路径不误计；正式进程阶段在启动时先断言 product=0，再用独立 plan 对照后的基线断言 `product_hits == plan_catalog_hits`，不清零覆盖启动请求。
 - **旧状态夹具**：`seed_legacy_cloud_notify_state` 使用脱敏旧 `cloudNotify`、旧同步状态/脏条目/选择/待发/历史/集合策略和偏好 revision；无账号场景继续全零并断言旧 `sync` 不进入快照、偏好保留。新增 `legacy_sync_account_state_preserves_preferences_without_sync_requests` 合成旧账号 fixture，覆盖启动、无损坏/未整库重置、会话保留、偏好本地写入、两次重启、旧同步字段不重放，并按端点区分通知/设备 PATCH/sync events/sync items 为零。
 - **调试地址与入口**：`cloud/client.rs` 保持 `ENDPOINT_EDITABLE = cfg!(debug_assertions)`，移除测试进程的 `FLUXCLOUD_BASE_URL` 注入；仅在回环观察器与临时目录使用脱敏虚构凭据。Local Check 保留原 `--exact --ignored` 真实 daemon 入口，新增 observer 对照与旧账号测试的独立名称、`running 1 test` 输出校验，`check_workflows.py` 校验这些入口且禁止 OR 合并关键测试。
-- **验证状态**：本机未运行构建、测试、格式化或容器；R1 修改的 Actions 结果**待 CI 验证**。
+- **验证状态**：`125332b3e` 的 Local Check #198 仅因 `cargo fmt` 失败；`1ebea5d3b` 修正后随 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 累计通过；本机未运行构建、测试、格式化或容器。
 - **CI 修复**：`125332b3e` 的 `cargo fmt --all --check` 报出 `local_stack_recovery.rs` 三处断言换行差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
 
 ## R2 Windows 便携默认路径验收（本轮；待 CI 验证）
@@ -102,7 +102,7 @@
 - **真实 ZIP/进程验收**：`build_windows_portable.py::verify_portable_default_paths` 将最终 ZIP 解压到新中文/空格目录，独立空 cwd、隔离 `USERPROFILE`/`LOCALAPPDATA`/`APPDATA`/`TEMP`/`HOME`，清除全部 `FLUXDOWN_*` 环境变量且不预建 `portable_data`；启动正常桌面 `fluxdown-agent.exe`（不使用 `--server`），通过真实 WebSocket 客户端写入 `desktop.app_icon` 偏好并重启读取。
 - **文件与回退断言**：等待并核对 `portable_data/flux_down.db`、`daemon.token`、`daemon-endpoint.json`、`agent/agent-state.json`、`agent/agent.token`、`agent/gateway-endpoint.json`、`agent/logs/agent.log`；确认 cwd 无新建、隔离用户档案无 FluxDown 数据；偏好 revision 与值跨重启保留，快照无旧 sync 字段；每次子进程有超时/退出/进程树清理，验证不修改 ZIP 哈希。
 - **验收证据/失败样例**：`media-report.json::portable_default_paths` 绑定实际 ZIP SHA-256、`program_version`、`source_sha`、路径/偏好/重启/无回退布尔项；`verify_acceptance.py::windows_portable_path_issues` 校验缺证据、目录错误、哈希不一致、版本/source 不一致及重启次数不足，并新增 self-test 反例。
-- **验证状态**：本机未运行构建、测试、格式化或容器；R2 修改的 GitHub Actions Windows 结果**待 CI 验证**。真实 GUI 交互、托盘与声音仍未在这个非交互验收中断言，保持明确未覆盖范围。
+- **验证状态**：`a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 均成功；Local Build 三个保留工件已产出。真实 GUI 交互、托盘与声音仍未在这个非交互验收中断言，保持明确未覆盖范围。
 
 ## 阶段表（P00–P11）
 

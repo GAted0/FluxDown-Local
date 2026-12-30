@@ -119,7 +119,7 @@
 - 以上文件名、路径与注册表位置来自基准源码静态核对（各表已列源码依据）。
 - 实际打包产物是否只包含 x64 免安装 ZIP（无安装器）、ZIP 根是否附本文件、运行时实际生成的目录是否与上表一致，**待 CI 验证（P10/P11）**。
 - 标「本地版移除」的条目在删除相应功能后的最终清单中不应再出现，**待 CI 验证（P10/P11）**。
-- Windows 打包脚本的默认路径验收从实际 ZIP 解压到中文/空格目录，使用独立进程 cwd 与隔离用户档案，启动正常桌面 agent/daemon，写入本地偏好并重启读取；证据（`portable_data`、agent 子目录、数据库、令牌、状态、日志、cwd/隔离 AppData 无回退）绑定 ZIP SHA-256、程序版本与 source SHA 写入 `media-report.json`；R2 修改的当前 SHA 结果待 CI 验证。
+- Windows 打包脚本的默认路径验收从实际 ZIP 解压到中文/空格目录，使用独立进程 cwd 与隔离用户档案，启动正常桌面 agent/daemon，写入本地偏好并重启读取；证据（`portable_data`、agent 子目录、数据库、令牌、状态、日志、cwd/隔离 AppData 无回退）绑定 ZIP SHA-256、程序版本与 source SHA 写入 `media-report.json`；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Build #25 已成功并产出三个保留工件。
 
 ## 7. 本地媒体工具（P08 C）
 
