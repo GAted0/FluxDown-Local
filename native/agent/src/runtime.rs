@@ -272,7 +272,6 @@ async fn run_agent_with_paths_and_cloud_base(
         preferences: state.preferences.clone(),
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),
-        remote_tasks: state.remote_tasks.clone(),
         shell: crate::shell::shell_status(host.availability, &state.preferences),
         update: crate::update::initial_status(&update_target),
         ..AgentSnapshot::default()
@@ -416,20 +415,8 @@ async fn run_agent_with_paths_and_cloud_base(
         link: link.clone(),
     }));
     let shared_state_for_server = shared_state.clone();
-    let CloudServices {
-        auth,
-        api: cloud_api,
-        remote,
-        remote_task,
-    } = start_cloud_services(
-        cloud_base_url,
-        &daemon,
-        &events,
-        &shared_state,
-        &store,
-        &cancel,
-    )
-    .await?;
+    let CloudServices { auth, api: cloud_api } =
+        start_cloud_services(cloud_base_url, &events, &shared_state, &store).await?;
     let capture = Arc::new(crate::capture::CaptureService::new(
         daemon.clone(),
         events.clone(),
@@ -513,7 +500,6 @@ async fn run_agent_with_paths_and_cloud_base(
         auth,
         cloud,
         local_settings.clone(),
-        remote,
         capture.clone(),
         blobs.clone(),
         diagnostics.clone(),
@@ -656,7 +642,6 @@ async fn run_agent_with_paths_and_cloud_base(
     for (task, handle) in [
         ("daemon event projection", event_task),
         ("offline downloads", offline_task),
-        ("remote tasks", remote_task),
         ("device link", link_task),
         ("background effects", effects_task),
         ("sound", sound_task),
@@ -907,22 +892,18 @@ pub(crate) fn fluxcloud_base_url() -> String {
     "http://127.0.0.1:8720".to_owned()
 }
 
-/// FluxCloud 客户端与依赖它的后台服务（云认证、配置同步、远程任务、CDN）。
+/// FluxCloud 客户端与依赖它的后台服务（云认证、账户 API 与离线下载共用客户端）。
 pub(crate) struct CloudServices {
     pub(crate) auth: Arc<crate::cloud::CloudAuthService>,
     pub(crate) api: crate::cloud::CloudApi,
-    pub(crate) remote: Arc<crate::remote::RemoteTaskService>,
-    pub(crate) remote_task: tokio::task::JoinHandle<()>,
 }
 
 /// 装配并启动云相关服务；桌面 / server 与嵌入式宿主共用，差别只在 `base_url` 的来源。
 pub(crate) async fn start_cloud_services(
     base_url: String,
-    daemon: &Arc<DaemonClient>,
     events: &AgentEventHub,
     state: &Arc<tokio::sync::Mutex<AgentState>>,
     store: &Arc<StateStore>,
-    cancel: &CancellationToken,
 ) -> Result<CloudServices, crate::cloud::CloudError> {
     let cloud_client = crate::cloud::CloudClient::new(base_url, state.clone(), store.clone())?
         .with_events(events.clone());
@@ -932,21 +913,7 @@ pub(crate) async fn start_cloud_services(
         events.clone(),
     ));
     let api = crate::cloud::CloudApi::new(cloud_client);
-    let remote = crate::remote::RemoteTaskService::new(
-        api.clone(),
-        daemon.clone(),
-        events.clone(),
-        state.clone(),
-        store.clone(),
-    );
-    let remote = Arc::new(remote);
-    let remote_task = tokio::spawn(remote.clone().run(cancel.clone()));
-    Ok(CloudServices {
-        auth,
-        api,
-        remote,
-        remote_task,
-    })
+    Ok(CloudServices { auth, api })
 }
 
 async fn initialize_device_identity(

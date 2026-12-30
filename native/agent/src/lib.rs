@@ -40,7 +40,6 @@ mod open_association;
 pub mod permission;
 pub mod platform;
 pub mod power;
-pub mod remote;
 pub mod runtime;
 pub mod server_mode;
 pub mod shell;

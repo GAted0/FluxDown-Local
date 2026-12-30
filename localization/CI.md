@@ -19,6 +19,7 @@
 > R2 已在 Windows 打包验收中增加中文/空格解压根的默认便携路径、隔离 cwd/profile、真实桌面 agent 偏好写入/重启读取证据与失败样例。
 > D1 已移除 Web 云远控方法与 DTO、页面远控行/派发路由，并增加 legacy/clean 浏览器零调用与旧快照兼容断言。
 > D2 已移除 GPUI 云远控目标/任务行/命令和账号重连调用，保留 LAN 配对入口，并在 Windows gpui-check 增加精确 `fluxdown_ui_downloads --lib` 回归。
+> D3 已拆除云任务远控生产装配、Gateway 分发、cloud remote API/WS 握手与协议方法/能力，保留 LAN 与本地下载；合同增加 forbidden 前缀及目录等强扫描。
 
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、

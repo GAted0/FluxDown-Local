@@ -336,8 +336,6 @@ pub const AGENT_GATEWAY_PATCH: &str = "agent.gateway.patch";
 /// 仅供本机官方 UI 展示/复制用户 token；结果 `{ "userToken": "..." }`（未配置为空串）。
 pub const AGENT_GATEWAY_REVEAL_TOKEN: &str = "agent.gateway.revealToken";
 pub const AGENT_DEVICE_LIST: &str = "agent.device.list";
-/// 请求立即重连任务 SSE；返回 `{ "accepted": true }` 不表示已经连接成功。
-pub const AGENT_REMOTE_RECONNECT: &str = "agent.remote.reconnect";
 pub const AGENT_DEVICE_RENAME: &str = "agent.device.rename";
 pub const AGENT_DEVICE_DELETE: &str = "agent.device.delete";
 /// `{ "id": "<设备 id>" }`：让同账号的另一台在线设备下线释放在线名额（不删除设备）；
@@ -348,12 +346,6 @@ pub const AGENT_PREFERENCES_PATCH: &str = "agent.preferences.patch";
 pub const AGENT_CLOUD_ENDPOINT_GET: &str = "agent.cloud.endpointGet";
 /// 仅调试构建可用：覆盖/恢复 FluxCloud 服务地址，立即生效。
 pub const AGENT_CLOUD_ENDPOINT_SET: &str = "agent.cloud.endpointSet";
-pub const AGENT_REMOTE_LIST: &str = "agent.remote.list";
-pub const AGENT_REMOTE_DISPATCH: &str = "agent.remote.dispatch";
-pub const AGENT_REMOTE_COMMAND: &str = "agent.remote.command";
-/// 批量远程指令（`RemoteCommandManyParams` → `RemoteCommandManyResult`）；宿主声明
-/// [`CAPABILITY_AGENT_REMOTE_BATCH`] 时可用，旧宿主逐条回退 `agent.remote.command`。
-pub const AGENT_REMOTE_COMMAND_MANY: &str = "agent.remote.commandMany";
 /// 局域网直连（L1）：展示本机配对码并开始广播 → `LinkPairingCodeDto`。
 pub const AGENT_LINK_PAIRING_CODE: &str = "agent.link.pairingCode";
 /// 停止展示配对码 / 停止配对广播。
@@ -484,9 +476,6 @@ pub const CAPABILITY_DAEMON_SELECTIONS: &str = "daemon.selections";
 pub const CAPABILITY_DAEMON_FILES: &str = "daemon.files";
 pub const CAPABILITY_AGENT_GATEWAY: &str = "agent.gateway";
 pub const CAPABILITY_AGENT_AUTH: &str = "agent.auth";
-pub const CAPABILITY_AGENT_REMOTE_TASKS: &str = "agent.remoteTasks";
-/// 宿主支持 `agent.remote.commandMany`（批量远程指令）与 `remoteTaskGone` 原因。
-pub const CAPABILITY_AGENT_REMOTE_BATCH: &str = "agent.remoteBatch";
 pub const CAPABILITY_AGENT_BILLING: &str = "agent.billing";
 pub const CAPABILITY_AGENT_REFERRALS: &str = "agent.referrals";
 pub const CAPABILITY_AGENT_DEVICE_LINK: &str = "agent.deviceLink";
@@ -699,17 +688,12 @@ pub const ALL_METHODS: &[&str] = &[
     AGENT_GATEWAY_PATCH,
     AGENT_GATEWAY_REVEAL_TOKEN,
     AGENT_DEVICE_LIST,
-    AGENT_REMOTE_RECONNECT,
     AGENT_DEVICE_RENAME,
     AGENT_DEVICE_DELETE,
     AGENT_DEVICE_DISCONNECT,
     AGENT_PREFERENCES_PATCH,
     AGENT_CLOUD_ENDPOINT_GET,
     AGENT_CLOUD_ENDPOINT_SET,
-    AGENT_REMOTE_LIST,
-    AGENT_REMOTE_DISPATCH,
-    AGENT_REMOTE_COMMAND,
-    AGENT_REMOTE_COMMAND_MANY,
     AGENT_LINK_PAIRING_CODE,
     AGENT_LINK_STOP_PAIRING,
     AGENT_LINK_DISCOVERY_SET,
@@ -871,8 +855,6 @@ pub const DAEMON_CAPABILITIES: &[&str] = &[
 pub const AGENT_CAPABILITIES: &[&str] = &[
     CAPABILITY_AGENT_GATEWAY,
     CAPABILITY_AGENT_AUTH,
-    CAPABILITY_AGENT_REMOTE_TASKS,
-    CAPABILITY_AGENT_REMOTE_BATCH,
     CAPABILITY_AGENT_BILLING,
     CAPABILITY_AGENT_REFERRALS,
     CAPABILITY_AGENT_DEVICE_LINK,

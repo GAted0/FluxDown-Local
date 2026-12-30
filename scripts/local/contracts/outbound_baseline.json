@@ -12,11 +12,6 @@
       "needle": ""
     },
     {
-      "id": "agent-remote-module",
-      "file": "native/agent/src/remote.rs",
-      "needle": "pub struct RemoteTaskService"
-    },
-    {
       "id": "agent-update-module",
       "file": "native/agent/src/update/mod.rs",
       "needle": ""
@@ -31,7 +26,10 @@
     { "id": "agent-cloud-notify-module", "file": "native/agent/src/cloud_notify/mod.rs" },
     { "id": "protocol-cloud-notify-module", "file": "native/protocol/src/cloud_notify.rs" },
     { "id": "agent-device-meta-module", "file": "native/agent/src/device_meta.rs" },
-    { "id": "agent-sync-module", "file": "native/agent/src/sync/mod.rs" }
+    { "id": "agent-sync-module", "file": "native/agent/src/sync/mod.rs" },
+    { "id": "agent-remote-module", "file": "native/agent/src/remote.rs" },
+    { "id": "agent-remote-batch", "file": "native/agent/src/remote/batch.rs" },
+    { "id": "agent-remote-projection", "file": "native/agent/src/remote/projection.rs" }
   ],
   "forbidden_tokens": [
     {
@@ -45,7 +43,21 @@
         "fn patch_current_device",
         "fn sync_events",
         "fn sync_pull",
-        "fn sync_push"
+        "fn sync_push",
+        "/api/v1/tasks/remote",
+        "/api/v1/tasks/dispatch",
+        "/api/v1/tasks/commands",
+        "/api/v1/tasks/progress",
+        "/api/v1/tasks/presence",
+        "/api/v1/tasks/events",
+        "/api/v1/tasks/ws",
+        "fn remote_tasks",
+        "fn dispatch_remote",
+        "fn command_remote",
+        "fn report_remote",
+        "fn ping_presence",
+        "fn remote_events",
+        "fn remote_socket"
       ]
     },
     {
@@ -56,19 +68,21 @@
         "device_meta::DeviceMetaService",
         "device_meta_task",
         "SyncService",
-        "sync_task"
+        "sync_task",
+        "RemoteTaskService",
+        "remote_task"
       ]
     },
     {
       "file": "native/agent/src/embedded.rs",
-      "tokens": ["device_meta_task", "device metadata"]
+      "tokens": ["device_meta_task", "device metadata", "RemoteTaskService", "remote_task"]
     },
     {
       "file": "native/agent/src/gateway.rs",
-      "tokens": ["PrivatePluginService", "attach_private_plugins", "SyncService"]
+      "tokens": ["PrivatePluginService", "attach_private_plugins", "SyncService", "RemoteTaskService"]
     },
     {
-      "file": "native/agent/src/remote.rs",
+      "file": "native/agent/src",
       "tokens": ["notify_feed", "with_notify_feed", "NotifyFeed", "notify.delivery"]
     }
   ]

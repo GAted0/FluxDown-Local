@@ -10,7 +10,7 @@
 - **只支持并分发三个产品目标**：Windows 10/11 x64 原生免安装 ZIP；Debian 13 Docker `linux/amd64` 与 `linux/arm64`。两个 Docker 架构都必须内嵌由本仓 `web/` 构建的 Web（保留 `FLUXDOWN_EMBED_WEBROOT`）。
 - **其他平台、移动端与独立产品停止构建、专项测试和分发**：包括 Android / iOS 应用及其 `native/mobile` 共享入口、Chromium / Firefox 扩展、macOS / 其他 Linux 桌面与 CLI 的专项产物等。它们的现有源码、历史与上游 Cargo 成员声明保留，便于上游合并；不再作为本版产品或必测平台，不恢复旧接口，也不要求维护旧客户端。
 - **共享模块按保留目标的真实依赖处理**：保留 Windows / Docker 实际使用的 Rust、Web、GPUI 与 agent/daemon/engine 验证；不能因停用移动端而跳过共享检查。
-- 旧 P03 / 扩展 / 移动端记录继续作为历史保留；**S1、S2、S3 已完成并通过 CI 验证，S4 已实施且 Local Check 及历史 Local Build #24 已通过；C5 同步服务/RPC 移除已实施且 Local Check 已通过；C6 同步协议/状态清理已实施且 Local Check 已通过；C7 有效路径补证已实施且 Local Check 已通过；R1 证据强度补强与 R2 Windows 默认路径验收已由提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 累计验证通过；D1 清理 Docker 内嵌 Web 云远控依赖与 D2 清理 GPUI 云远控入口/设备绑定已由提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 累计验证通过**。
+- 旧 P03 / 扩展 / 移动端记录继续作为历史保留；**S1、S2、S3 已完成并通过 CI 验证，S4 已实施且 Local Check 及历史 Local Build #24 已通过；C5 同步服务/RPC 移除已实施且 Local Check 已通过；C6 同步协议/状态清理已实施且 Local Check 已通过；C7 有效路径补证已实施且 Local Check 已通过；R1 证据强度补强与 R2 Windows 默认路径验收已由提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 累计验证通过；D1 清理 Docker 内嵌 Web 云远控依赖与 D2 清理 GPUI 云远控入口/设备绑定已由提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 累计验证通过；D3 拆除云任务远控生产路径已实施待 CI 验证**。
 
 记录约定（全文与所有报告统一）：
 

@@ -50,6 +50,10 @@ D2 GPUI 云远控过渡：GPUI 新建下载仅接受已配对 LAN 目标，旧�
 `agent.remote.*` 或生成远程命令。协议/后端 `RemoteTaskDto`、`RemoteTasksChanged`、`agent.remote.*` 与 GPUI 远端模型/Store 防御
 结构保留给 D3/D4 同批清理，不得作为活入口复活；LAN 配对、批准、撤销、授权设备与普通本地任务保持。
 
+D3 云任务远控生产路径：Agent 不再构造/启动 `RemoteTaskService`，Gateway 不再宣告或分发 `agent.remote.*` / 远程能力，
+cloud remote HTTP/WS 方法与 socket 握手已删除，协议 `ALL_METHODS`/能力移除五个远控方法并列入 `forbidden_prefixes`；
+旧有凭据请求必须明确拒绝。LAN/本地任务正例保留；仅 D4 收尾的协议 DTO/事件/状态与 GPUI 防御存储仍保留。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

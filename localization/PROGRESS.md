@@ -17,6 +17,7 @@
 - **R2 当前状态**：Windows x64 便携 ZIP 的真实中文/空格解压路径、隔离 cwd/用户档案、真实桌面 agent/daemon 启动、偏好写入与重启读取、文件/无回退验收及 media-report 证据校验已实施；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 均成功，Local Build 产出三个保留工件。
 - **D1 当前状态**：Docker 内嵌 Web 的云远控方法导出、DTO、事件/快照字段、下载页远控行与指令路由、云派发目标与重连提示已移除；保留 link 配对/批准/撤销/授权设备、本地任务和队列；已包含在提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 累计验证中。
 - **D2 当前状态**：GPUI 下载页/新建下载已移除云远控目标、云任务行投影与远控命令派发，账号设备刷新不再调用 `agent.remote.reconnect`；保留已配对 LAN 目标、配对/批准/撤销、本地任务与离线下载路径；提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 成功，包含 Windows GPUI 精确测试；Local Build 未见同 SHA 结果，**待 CI 验证**。
+- **D3 当前状态**：云任务远控生产路径已拆除：`remote` 模块、`RemoteTaskService` 启动/回收、Gateway remote 分发与能力、cloud remote HTTP/WS 端点、协议 `agent.remote.*` 方法与能力已移除；旧 5 个远控方法列入凭据拒绝回归，LAN/本地快照正例保留；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -124,6 +125,16 @@
 - **验证状态**：提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 成功（包含 Windows `gpui-check` 新精确测试、rustfmt、Rust/Web 共用检查）；本机未运行构建、测试、格式化或容器；同 SHA 的 Local Build 尚未见结果，仍**待 CI 验证**。
 - **CI 修复**：`5ebd99508` 的编译检查报 `submission.rs` 中 `commands` 先移动后借用；已先记录 `has_commands`，并同步修复 rustfmt 报出的 5 处换行/尾空行差异，修复提交待同 SHA CI 验证。
 - **CI 修复**：`fb3d6d2c4` 的 Windows GPUI 编译检查报 `commands` 缺少显式类型；已标注 `Vec<DownloadsCommand>`，修复提交待同 SHA CI 验证。
+
+## D3 云任务远控生产路径拆除（本轮；待 CI 验证）
+
+- **Agent 装配**：`native/agent/src/runtime.rs` 的 `CloudServices`/`start_cloud_services` 移除 `RemoteTaskService` 构造与任务 spawn，主入口与 `embedded.rs` 解构/任务表同步；`GatewayService::new` 移除 remote 构造参数；`lib.rs` 移除 `remote` 模块声明；删除 `native/agent/src/remote.rs`、`remote/batch.rs`、`remote/projection.rs`。
+- **Gateway 与能力**：移除 `gateway.rs` 的 remote 字段、构造参数、`agent.remote.*` 分发、`agent.remoteTasks`/`agent.remoteBatch` 能力、`lane_for` 特判与 `device_disconnect` 的自动重连触发；保留 `agent.link.*`、`agent.device.*`、账户 API 与本地快照。
+- **云 API/传输**：`cloud/api.rs` 移除 `/api/v1/tasks/remote`、`dispatch`、`{id}/command`、`commands`、`{id}/status`、`progress`、`presence`、`events`、`ws` 对应方法；`cloud/client.rs` 移除仅云远控使用的 WebSocket 握手/回退常量与 `send_socket_once`/`authenticated_socket_epoch` 及 socket 测试，保留共用 SSE 流（AI 使用）；`cloud/mod.rs` 移除 `CloudSocket` 导出；`cloud/client.rs` 不再发布 `RemoteTasksChanged`。
+- **协议/合同**：`native/protocol/src/method.rs` 移除 5 个 `AGENT_REMOTE_*` 常量、`ALL_METHODS` 条目与 `CAPABILITY_AGENT_REMOTE_TASKS`/`CAPABILITY_AGENT_REMOTE_BATCH`；`method_literals.rs` 更新能力字面量断言；`rpc_surface_contract.json` 将 `agent.remote.` 从 `removable_prefixes` 移至 `forbidden_prefixes`；`verify_contracts.py` 自检新增远程前缀拒绝正反例。
+- **防回归与迁移**：`outbound_baseline.json` 将 `remote.rs`/`remote/batch.rs`/`remote/projection.rs` 迁入 `removed`，移除 remote anchor；将 `notify_feed`、`with_notify_feed`、`NotifyFeed`、`notify.delivery` 迁移到 `native/agent/src` 全目录 `.rs` 等强扫描；`verify_contracts.py` 支持目录扫描并新增目录扫描自检，缺失文件不再被跳过。
+- **保留的 D4 残留**：协议 DTO `RemoteTaskDto`/`RemoteTaskStatus`/`RemoteDispatchParams`/`RemoteCommand*`、`RemoteTasksChanged`、`AgentSnapshot.remote_tasks`、`AgentState.remote_tasks`/`remote_bindings`、GPUI `DownloadTaskView::remote`/`remote_can`、`Store::remote`/`replace_remote` 与诊断计数暂保留（D2 已使其无生产入口）；后续 D4 同批清理，不得重新接入。
+- **验证状态**：本机未运行构建、测试、格式化或容器；D3 修改的 GitHub Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

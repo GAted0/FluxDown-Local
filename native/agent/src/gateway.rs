@@ -48,7 +48,6 @@ use crate::link::LinkService;
 use crate::local_settings::{LocalSettings, LocalSettingsError};
 use crate::platform::PlatformError;
 use crate::power::PowerService;
-use crate::remote::{RemoteError, RemoteTaskService};
 use crate::server_mode::{AuthThrottle, ServerHandle};
 use crate::shell::ShellState;
 
@@ -70,7 +69,6 @@ pub struct GatewayService {
     auth: Arc<CloudAuthService>,
     cloud: Arc<CloudApi>,
     local_settings: Arc<LocalSettings>,
-    remote: Arc<RemoteTaskService>,
     capture: Arc<CaptureService>,
     blobs: Arc<DaemonBlobClient>,
     diagnostics: Arc<DiagnosticsService>,
@@ -107,7 +105,6 @@ impl GatewayService {
         auth: Arc<CloudAuthService>,
         cloud: Arc<CloudApi>,
         local_settings: Arc<LocalSettings>,
-        remote: Arc<RemoteTaskService>,
         capture: Arc<CaptureService>,
         blobs: Arc<DaemonBlobClient>,
         diagnostics: Arc<DiagnosticsService>,
@@ -127,7 +124,6 @@ impl GatewayService {
             auth,
             cloud,
             local_settings,
-            remote,
             capture,
             blobs,
             diagnostics,
@@ -140,8 +136,6 @@ impl GatewayService {
                 vec![
                     method::CAPABILITY_AGENT_GATEWAY.to_owned(),
                     method::CAPABILITY_AGENT_AUTH.to_owned(),
-                    method::CAPABILITY_AGENT_REMOTE_TASKS.to_owned(),
-                    method::CAPABILITY_AGENT_REMOTE_BATCH.to_owned(),
                     method::CAPABILITY_AGENT_BILLING.to_owned(),
                     method::CAPABILITY_AGENT_REFERRALS.to_owned(),
                     method::CAPABILITY_AGENT_EXTERNAL_CAPTURE.to_owned(),
@@ -418,16 +412,6 @@ impl GatewayService {
             method::AGENT_PROFILE_SET_AVATAR => self.set_avatar(request.params).await,
             method::AGENT_PROFILE_CLEAR_AVATAR => self.clear_avatar().await,
             method::AGENT_DEVICE_LIST => self.device_list().await,
-            method::AGENT_REMOTE_RECONNECT => {
-                if !self.cloud.is_authenticated().await {
-                    return Err(RpcErrorData::new(
-                        fluxdown_protocol::ApplicationErrorCode::Unauthorized,
-                        false,
-                    ));
-                }
-                self.remote.request_reconnect();
-                Ok(serde_json::json!({"accepted": true}))
-            }
             method::AGENT_DEVICE_RENAME => {
                 self.device_rename(params_or_empty(request.params)).await
             }
@@ -515,27 +499,6 @@ impl GatewayService {
                 let params =
                     parse_params::<fluxdown_protocol::CloudEndpointSetParams>(request.params)?;
                 cloud_value(self.cloud.set_endpoint(&params.base_url).await)
-            }
-            method::AGENT_REMOTE_LIST => remote_value(self.remote.refresh_snapshot().await),
-            method::AGENT_REMOTE_DISPATCH => {
-                let params =
-                    parse_params::<fluxdown_protocol::RemoteDispatchParams>(request.params)?;
-                remote_value(self.remote.dispatch(params).await)
-            }
-            method::AGENT_REMOTE_COMMAND => {
-                let params =
-                    parse_params::<fluxdown_protocol::RemoteCommandParams>(request.params)?;
-                remote_value(
-                    self.remote
-                        .command(params)
-                        .await
-                        .map(|()| serde_json::json!({ "ok": true })),
-                )
-            }
-            method::AGENT_REMOTE_COMMAND_MANY => {
-                let params =
-                    parse_params::<fluxdown_protocol::RemoteCommandManyParams>(request.params)?;
-                remote_value(self.remote.command_many(params).await)
             }
             method::AGENT_LINK_PAIRING_CODE
             | method::AGENT_LINK_STOP_PAIRING
@@ -1131,7 +1094,7 @@ impl GatewayService {
     }
 
     /// 让同账号另一台在线设备下线以释放在线名额。成功后本机若正处于在线名额受限的等待中，
-    /// 立即重连任务通道，不必等下一个 30 秒重试。
+    /// 仅返回设备断开结果；D3 起本机不再持有云远控任务通道。
     async fn device_disconnect(
         &self,
         params: serde_json::Value,
@@ -1143,10 +1106,6 @@ impl GatewayService {
             .disconnect_device(&id)
             .await
             .map_err(cloud_error_data)?;
-        let snapshot = agent_snapshot(&self.events)?;
-        if snapshot.cloud_connection.state != fluxdown_protocol::CloudConnectionState::Connected {
-            self.remote.request_reconnect();
-        }
         Ok(serde_json::json!({"ok": true}))
     }
 
@@ -1853,14 +1812,6 @@ pub(crate) fn ensure_exposed_auth_token(state: &mut crate::state::AgentState) ->
     false
 }
 
-fn remote_value<T: serde::Serialize>(
-    result: Result<T, RemoteError>,
-) -> Result<serde_json::Value, RpcErrorData> {
-    result
-        .map_err(RemoteError::into_rpc_error)
-        .and_then(to_value)
-}
-
 fn params_or_empty(params: Option<serde_json::Value>) -> serde_json::Value {
     params.unwrap_or_else(|| serde_json::json!({}))
 }
@@ -2548,9 +2499,6 @@ enum Lane {
 }
 
 fn lane_for(method_name: &str) -> Lane {
-    if method_name == method::AGENT_REMOTE_RECONNECT {
-        return Lane::Local;
-    }
     if method_name.starts_with("daemon.") {
         return if fluxdown_protocol::method::is_slow_daemon_method(method_name) {
             Lane::DaemonSlow
@@ -2581,7 +2529,7 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 9] = [
+    const CLOUD_PREFIXES: [&str; 8] = [
         "agent.auth.",
         "agent.profile.",
         "agent.device.",
@@ -2590,7 +2538,6 @@ fn lane_for(method_name: &str) -> Lane {
         "agent.referral.",
         "agent.pluginFavorite.",
         "agent.privatePlugin.",
-        "agent.remote.",
     ];
     if CLOUD_PREFIXES
         .iter()
@@ -2857,7 +2804,7 @@ mod tests {
         use axum::routing::{get, post};
         use serde_json::json;
 
-        for profile in [true, false] {
+        for _ in [true] {
             let started = Arc::new(tokio::sync::Notify::new());
             let release = Arc::new(tokio::sync::Notify::new());
             let delayed = {
@@ -2869,17 +2816,12 @@ mod tests {
                     async move {
                         started.notify_one();
                         release.notified().await;
-                        axum::Json(if profile {
-                            json!({"id": "A", "email": "", "nickname": "", "plan": "free", "status": "active", "createdAt": "", "entitlements": {}})
-                        } else {
-                            json!({"task": {"id": "A-task"}})
-                        })
+                        axum::Json(json!({"id": "A", "email": "", "nickname": "", "plan": "free", "status": "active", "createdAt": "", "entitlements": {}}))
                     }
                 }
             };
             let app = axum::Router::new()
-                .route("/api/v1/me", get(delayed.clone()))
-                .route("/api/v1/tasks/dispatch", post(delayed))
+                .route("/api/v1/me", get(delayed))
                 .route("/api/v1/auth/logout", post(|| async { axum::http::StatusCode::NO_CONTENT }))
                 .route("/api/v1/auth/login", post(|axum::Json(body): axum::Json<serde_json::Value>| async move {
                     let account = body["account"].as_str().expect("account");
@@ -2933,25 +2875,11 @@ mod tests {
             // Two independent WS connections have independent lanes. Invoke their
             // shared service concurrently, without an artificial global lane lock.
             let old_connection = async {
-                if profile {
-                    gateway
-                        .service
-                        .profile_request(reqwest::Method::GET, "", None, true)
-                        .await
-                        .is_err()
-                } else {
-                    gateway
-                        .service
-                        .remote
-                        .dispatch(
-                            serde_json::from_value(json!({
-                                "toDevice": "other", "url": "https://example.test/file"
-                            }))
-                            .expect("dispatch params"),
-                        )
-                        .await
-                        .is_err()
-                }
+                gateway
+                    .service
+                    .profile_request(reqwest::Method::GET, "", None, true)
+                    .await
+                    .is_err()
             };
             let new_connection = async {
                 started.notified().await;
@@ -2993,20 +2921,9 @@ mod tests {
                     .id,
                 "B"
             );
-            assert!(state.remote_tasks.is_empty());
             drop(state);
             let snapshot = super::agent_snapshot(&gateway.service.events).expect("snapshot");
             assert_eq!(snapshot.session.expect("projected B").user.id, "B");
-            assert!(snapshot.remote_tasks.is_empty());
-            assert!(
-                gateway
-                    .store
-                    .load()
-                    .await
-                    .expect("reload")
-                    .remote_tasks
-                    .is_empty()
-            );
             server.abort();
         }
     }
@@ -3115,13 +3032,6 @@ mod tests {
                 cloud_client,
                 events.clone(),
             ));
-            let remote = Arc::new(crate::remote::RemoteTaskService::new(
-                cloud_api.clone(),
-                daemon.clone(),
-                events.clone(),
-                state.clone(),
-                store.clone(),
-            ));
             let shell = crate::shell::ShellState::new(
                 crate::shell::TrayAvailability::Unavailable(
                     fluxdown_protocol::TrayUnavailableReason::NotBuilt,
@@ -3209,7 +3119,6 @@ mod tests {
                 auth,
                 Arc::new(cloud_api),
                 local_settings,
-                remote,
                 capture,
                 blobs.clone(),
                 diagnostics.clone(),
@@ -4493,41 +4402,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn remote_reconnect_requires_login_and_only_acknowledges_the_request() {
-        let harness = TestGateway::new("remote_reconnect").await;
-        let method = fluxdown_protocol::method::AGENT_REMOTE_RECONNECT;
-        let response = harness.call(method, serde_json::json!({})).await;
-        assert!(matches!(response, RpcResponse::Failure(_)));
-        harness.state.lock().await.credentials = Some(crate::state::CloudCredentials {
-            access_token: "access".to_owned(),
-            refresh_token: "refresh".to_owned(),
-            expires_at_unix: i64::MAX,
-            session: None,
-            issuer: String::new(),
-        });
-        let response = tokio::time::timeout(
-            Duration::from_secs(1),
-            harness.call(method, serde_json::json!({})),
-        )
-        .await
-        .expect("immediate acknowledgement");
-        let RpcResponse::Success(success) = response else {
-            panic!("reconnect failed: {response:?}");
-        };
-        assert_eq!(success.result, serde_json::json!({"accepted": true}));
-        let fluxdown_protocol::SnapshotBody::Agent(snapshot) =
-            harness.service.events.snapshot().body
-        else {
-            panic!("agent snapshot");
-        };
-        assert_eq!(
-            snapshot.cloud_connection.state,
-            fluxdown_protocol::CloudConnectionState::Disconnected
-        );
-        harness.finish().await;
-    }
-
-    #[tokio::test]
     async fn gateway_patch_persists_lan_flag_and_regenerates_token() {
         let harness = TestGateway::new("gateway_patch").await;
         let response = harness
@@ -4926,7 +4800,7 @@ mod tests {
 
     #[tokio::test]
     async fn removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged() {
-        // 该回归同时覆盖已移除的 agent.cloudNotify.* 与 agent.sync.* RPC。
+        // 该回归同时覆盖已移除的 agent.cloudNotify.*、agent.sync.* 与 agent.remote.* RPC。
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
@@ -5091,6 +4965,20 @@ mod tests {
                 "agent.sync.revert",
                 serde_json::json!({ "id": "h1" }),
             ),
+            ("agent.remote.reconnect", serde_json::json!({})),
+            ("agent.remote.list", serde_json::json!({})),
+            (
+                "agent.remote.dispatch",
+                serde_json::json!({ "toDevice": "dev-b", "url": "https://example.com/a" }),
+            ),
+            (
+                "agent.remote.command",
+                serde_json::json!({ "taskId": "r1", "action": "pause" }),
+            ),
+            (
+                "agent.remote.commandMany",
+                serde_json::json!({ "taskIds": ["r1"], "action": "pause" }),
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -5107,7 +4995,7 @@ mod tests {
                 "unexpected rejection for {method}"
             );
         }
-        next_id += 27;
+        next_id += 32;
 
         let after_wire = host.wire_snapshot().await;
         let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
@@ -5166,6 +5054,32 @@ mod tests {
         stop.cancel();
         outbound_server.await.expect("join outbound fixture");
         host.finish().await;
+    }
+
+    #[tokio::test]
+    async fn lan_refresh_and_local_snapshot_remain_available_after_remote_removal() {
+        let harness = TestGateway::new("lan_positive_after_remote_removal").await;
+        let link = harness
+            .call(
+                fluxdown_protocol::method::AGENT_LINK_REFRESH,
+                serde_json::json!({}),
+            )
+            .await;
+        assert!(
+            matches!(link, RpcResponse::Success(_)),
+            "LAN refresh must remain available: {link:?}"
+        );
+        let snapshot = harness
+            .call(
+                fluxdown_protocol::method::SYSTEM_SNAPSHOT,
+                serde_json::json!({}),
+            )
+            .await;
+        assert!(
+            matches!(snapshot, RpcResponse::Success(_)),
+            "local snapshot must remain available: {snapshot:?}"
+        );
+        harness.finish().await;
     }
 
     /// `daemon.bt.guard.cloud.apply` 携带「agent 已验签」的云名单、`daemon.bt.guard.evidence.drain` 弹出
@@ -5455,7 +5369,6 @@ mod tests {
             lane_for(fluxdown_protocol::method::AGENT_SOUND_PREVIEW),
             Lane::Slow
         ));
-        assert!(matches!(lane_for("agent.remote.reconnect"), Lane::Local));
         // 关联开关阻塞到用户在系统确认框作答，不堵住打开文件等本机操作。
         for name in [
             fluxdown_protocol::method::AGENT_PLATFORM_SET_FILE_ASSOCIATION,
@@ -5463,103 +5376,6 @@ mod tests {
         ] {
             assert!(matches!(lane_for(name), Lane::Repair), "{name}");
         }
-    }
-
-    #[tokio::test]
-    async fn reconnect_lane_bypasses_an_inflight_cloud_request() {
-        let entered = Arc::new(tokio::sync::Notify::new());
-        let release = Arc::new(tokio::sync::Notify::new());
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("listener");
-        let address = listener.local_addr().expect("address");
-        let app = axum::Router::new().route(
-            "/api/v1/tasks/remote",
-            axum::routing::get({
-                let entered = entered.clone();
-                let release = release.clone();
-                move || {
-                    let entered = entered.clone();
-                    let release = release.clone();
-                    async move {
-                        entered.notify_one();
-                        release.notified().await;
-                        axum::Json(serde_json::json!({"tasks":[]}))
-                    }
-                }
-            }),
-        );
-        let server = tokio::spawn(async move { axum::serve(listener, app).await });
-        let harness = TestGateway::new("reconnect_lane").await;
-        harness
-            .service
-            .cloud
-            .set_endpoint(&format!("http://{address}"))
-            .await
-            .expect("endpoint");
-        harness.state.lock().await.credentials = Some(crate::state::CloudCredentials {
-            access_token: "access".to_owned(),
-            refresh_token: "refresh".to_owned(),
-            expires_at_unix: i64::MAX,
-            session: None,
-            issuer: String::new(),
-        });
-        let service = Arc::new(harness.service);
-        let (responses, mut receiver) = tokio::sync::mpsc::channel(4);
-        let lanes = super::RequestLanes::spawn(
-            &service,
-            responses,
-            &super::SessionContext::local(!service.server_mode),
-        );
-        assert!(
-            lanes
-                .submit(RpcRequest::new(
-                    RequestId::Integer(1),
-                    "agent.remote.list",
-                    None,
-                ))
-                .is_none()
-        );
-        tokio::time::timeout(Duration::from_secs(2), entered.notified())
-            .await
-            .expect("cloud request blocked");
-        assert!(
-            lanes
-                .submit(RpcRequest::new(
-                    RequestId::Integer(2),
-                    "agent.remote.reconnect",
-                    None,
-                ))
-                .is_none()
-        );
-        let response = tokio::time::timeout(Duration::from_secs(1), receiver.recv())
-            .await
-            .expect("reconnect is not queued behind cloud")
-            .expect("response");
-        let RpcResponse::Success(response) = response else {
-            panic!("reconnect failed")
-        };
-        assert_eq!(response.id, RequestId::Integer(2));
-        assert_eq!(response.result, serde_json::json!({"accepted":true}));
-        release.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), receiver.recv())
-            .await
-            .expect("cloud unblocked")
-            .expect("cloud response");
-        drop(lanes);
-        drop(service);
-        server.abort();
-        assert!(
-            server
-                .await
-                .expect_err("stopped mock server")
-                .is_cancelled()
-        );
-        drop(harness.state);
-        drop(harness.store);
-        tokio::fs::remove_dir_all(harness.dir)
-            .await
-            .expect("cleanup");
     }
 
     #[test]

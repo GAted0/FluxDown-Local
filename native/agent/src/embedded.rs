@@ -161,7 +161,6 @@ pub async fn start_embedded(
         preferences: state.preferences.clone(),
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),
-        remote_tasks: state.remote_tasks.clone(),
         shell: crate::shell::shell_status(availability, &state.preferences),
         update: crate::update::initial_status(&crate::update::unsupported_target()),
         ..AgentSnapshot::default()
@@ -196,31 +195,17 @@ pub async fn start_embedded(
             return Err(AgentStartError::Services(format!("{error:#}")));
         }
     };
-    let CloudServices {
-        auth,
-        api: cloud_api,
-        remote,
-        remote_task,
-    } = match start_cloud_services(
-        // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
-        fluxcloud_base_url(),
-        &daemon,
-        &events,
-        &shared_state,
-        &store,
-        &cancel,
-    )
-    .await
-    {
-        Ok(services) => services,
-        Err(error) => {
-            cancel.cancel();
-            return Err(AgentStartError::Services(format!("{error:#}")));
-        }
-    };
+    // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
+    let CloudServices { auth, api: cloud_api } =
+        match start_cloud_services(fluxcloud_base_url(), &events, &shared_state, &store).await {
+            Ok(services) => services,
+            Err(error) => {
+                cancel.cancel();
+                return Err(AgentStartError::Services(format!("{error:#}")));
+            }
+        };
 
     let mut tasks: Vec<(&'static str, JoinHandle<()>)> = vec![
-        ("remote tasks", remote_task),
         ("power", tokio::spawn(power.clone().run(cancel.clone()))),
         (
             "daemon event projection",
@@ -276,7 +261,6 @@ pub async fn start_embedded(
         auth,
         Arc::new(cloud_api.clone()),
         local_settings,
-        remote,
         capture,
         blobs,
         diagnostics,

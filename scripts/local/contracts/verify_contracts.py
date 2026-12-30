@@ -230,8 +230,8 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed cloud notify method returned: {name}")
         if name.startswith("agent.sync."):
             issues.append(f"{kind}: removed sync method returned: {name}")
-        if kind == "web" and name.startswith("agent.remote."):
-            issues.append(f"{kind}: removed Web cloud remote method returned: {name}")
+        if name.startswith("agent.remote."):
+            issues.append(f"{kind}: removed cloud remote method returned: {name}")
     return issues
 
 
@@ -310,12 +310,24 @@ def outbound_baseline_issues(fixture: dict) -> list[str]:
         if (ROOT / removed["file"]).exists():
             issues.append(f"outbound baseline removal incomplete: {removed['file']}")
     for item in fixture.get("forbidden_tokens", []):
-        text = read(item["file"])
-        for token in item["tokens"]:
-            if token in text:
-                issues.append(
-                    f"outbound baseline forbidden token returned: {item['file']} :: {token}"
+        target = ROOT / item["file"]
+        if target.is_dir():
+            sources = [
+                (
+                    path.relative_to(ROOT).as_posix(),
+                    path.read_text(encoding="utf-8", errors="ignore"),
                 )
+                for path in sorted(target.rglob("*.rs"))
+                if path.is_file()
+            ]
+        else:
+            sources = [(item["file"], read(item["file"]))]
+        for source_path, text in sources:
+            for token in item["tokens"]:
+                if token in text:
+                    issues.append(
+                        f"outbound baseline forbidden token returned: {source_path} :: {token}"
+                    )
     return issues
 
 
@@ -451,6 +463,12 @@ def self_test() -> None:
         and "agent.sync.get" in issue
         for issue in protocol_method_issues(restored_sync, policy)
     )
+    restored_remote = [*baseline, "agent.remote.list"]
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.remote.list" in issue
+        for issue in protocol_method_issues(restored_remote, policy)
+    )
     outbound = load_fixture("outbound_baseline.json")
     assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
     assert any(
@@ -484,6 +502,17 @@ def self_test() -> None:
     probe_issues = outbound_baseline_issues(probe)
     assert any("removal incomplete" in issue for issue in probe_issues)
     assert any("forbidden token returned" in issue for issue in probe_issues)
+    directory_probe = {
+        "anchors": [],
+        "removed": [],
+        "forbidden_tokens": [
+            {
+                "file": "native/agent/src",
+                "tokens": ["notify_feed"],
+            }
+        ],
+    }
+    assert not outbound_baseline_issues(directory_probe)
     missing = [name for name in baseline if name != "daemon.task.list"]
     missing_issues = protocol_method_issues(missing, policy)
     assert any("preserved protocol method missing" in issue for issue in missing_issues)
@@ -528,12 +557,15 @@ def self_test() -> None:
             "removed sync method returned" in issue
             for issue in client_method_table_issues(kind, sync_source)
         )
-        if kind == "web":
-            remote_source = source + "\n  REMOTE_PROBE: 'agent.remote.list',\n"
-            assert any(
-                "removed Web cloud remote method returned" in issue
-                for issue in client_method_table_issues(kind, remote_source)
-            )
+        remote_source = source + (
+            '\npub const REMOTE_PROBE: &str = "agent.remote.list";\n'
+            if kind == "rust"
+            else "\n  REMOTE_PROBE: 'agent.remote.list',\n"
+        )
+        assert any(
+            "removed cloud remote method returned" in issue
+            for issue in client_method_table_issues(kind, remote_source)
+        )
         assert client_method_table_issues(kind, "")
     assert set(CLIENT_METHOD_TABLES) == {"rust", "web"}
     assert not any(
