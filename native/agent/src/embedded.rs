@@ -196,14 +196,16 @@ pub async fn start_embedded(
         }
     };
     // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
-    let CloudServices { auth, api: cloud_api } =
-        match start_cloud_services(fluxcloud_base_url(), &events, &shared_state, &store).await {
-            Ok(services) => services,
-            Err(error) => {
-                cancel.cancel();
-                return Err(AgentStartError::Services(format!("{error:#}")));
-            }
-        };
+    let CloudServices {
+        auth,
+        api: cloud_api,
+    } = match start_cloud_services(fluxcloud_base_url(), &events, &shared_state, &store).await {
+        Ok(services) => services,
+        Err(error) => {
+            cancel.cancel();
+            return Err(AgentStartError::Services(format!("{error:#}")));
+        }
+    };
 
     let mut tasks: Vec<(&'static str, JoinHandle<()>)> = vec![
         ("power", tokio::spawn(power.clone().run(cancel.clone()))),

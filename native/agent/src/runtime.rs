@@ -415,8 +415,10 @@ async fn run_agent_with_paths_and_cloud_base(
         link: link.clone(),
     }));
     let shared_state_for_server = shared_state.clone();
-    let CloudServices { auth, api: cloud_api } =
-        start_cloud_services(cloud_base_url, &events, &shared_state, &store).await?;
+    let CloudServices {
+        auth,
+        api: cloud_api,
+    } = start_cloud_services(cloud_base_url, &events, &shared_state, &store).await?;
     let capture = Arc::new(crate::capture::CaptureService::new(
         daemon.clone(),
         events.clone(),

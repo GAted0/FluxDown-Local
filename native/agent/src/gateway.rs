@@ -2816,7 +2816,9 @@ mod tests {
                     async move {
                         started.notify_one();
                         release.notified().await;
-                        axum::Json(json!({"id": "A", "email": "", "nickname": "", "plan": "free", "status": "active", "createdAt": "", "entitlements": {}}))
+                        axum::Json(
+                            json!({"id": "A", "email": "", "nickname": "", "plan": "free", "status": "active", "createdAt": "", "entitlements": {}}),
+                        )
                     }
                 }
             };

@@ -135,6 +135,7 @@
 - **防回归与迁移**：`outbound_baseline.json` 将 `remote.rs`/`remote/batch.rs`/`remote/projection.rs` 迁入 `removed`，移除 remote anchor；将 `notify_feed`、`with_notify_feed`、`NotifyFeed`、`notify.delivery` 迁移到 `native/agent/src` 全目录 `.rs` 等强扫描；`verify_contracts.py` 支持目录扫描并新增目录扫描自检，缺失文件不再被跳过。
 - **保留的 D4 残留**：协议 DTO `RemoteTaskDto`/`RemoteTaskStatus`/`RemoteDispatchParams`/`RemoteCommand*`、`RemoteTasksChanged`、`AgentSnapshot.remote_tasks`、`AgentState.remote_tasks`/`remote_bindings`、GPUI `DownloadTaskView::remote`/`remote_can`、`Store::remote`/`replace_remote` 与诊断计数暂保留（D2 已使其无生产入口）；后续 D4 同批清理，不得重新接入。
 - **验证状态**：本机未运行构建、测试、格式化或容器；D3 修改的 GitHub Actions 结果**待 CI 验证**。
+- **CI 修复**：`c81475d21` 的 `cargo fmt --all --check` 报出 `cloud/client.rs` 尾空行、`cloud/mod.rs` 导出行顺序、`embedded.rs`/`runtime.rs` `CloudServices` 解构换行及 `gateway.rs` mock JSON 行宽差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

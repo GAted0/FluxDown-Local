@@ -3256,5 +3256,4 @@ mod tests {
             tracing::warn!(path = %dir.display(), error = %error, "could not remove clock test directory");
         }
     }
-
 }

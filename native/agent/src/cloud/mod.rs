@@ -13,5 +13,5 @@ pub(crate) use avatar::{
     AvatarError, decode_param as decode_avatar_param, normalize as normalize_avatar,
     resolve_value as resolve_avatar_value,
 };
-pub use client::{CloudClient, CloudError};
 pub(crate) use client::RequestEpoch;
+pub use client::{CloudClient, CloudError};
