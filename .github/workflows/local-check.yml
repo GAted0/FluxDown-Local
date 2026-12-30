@@ -132,16 +132,24 @@ jobs:
         run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_engine
       - name: PAC JS tests
         shell: bash
-        run: >-
-          cargo nextest run --locked --no-tests=fail -p fluxdown_engine --lib
-          --features pac-js
-          -E 'test(pac_js::tests) | test(pac_route::tests::system_mode_follows_pac_per_url_and_demotes_failed_proxy) | test(pac_route::tests::auto_mode_retargets_system_path_per_url)'
+        run: |
+          set -euo pipefail
+          for test_name in \
+            pac_js::tests \
+            pac_route::tests::system_mode_follows_pac_per_url_and_demotes_failed_proxy \
+            pac_route::tests::auto_mode_retargets_system_path_per_url; do
+            cargo nextest run --locked --no-tests=fail -p fluxdown_engine --lib --features pac-js -E "test($test_name)"
+          done
       - name: Native download and media tests (default features)
         shell: bash
         run: |
           set -euo pipefail
-          cargo nextest run --locked --no-tests=fail -p fluxdown_engine --no-default-features --lib \
-            -E 'test(ordinary_download_does_not_require_or_invoke_ytdlp) | test(resolved_default_format_creates_a_real_paused_queue_task) | test(duplicate_confirmation_reuses_batch_result_and_cancel_creates_nothing)'
+          for test_name in \
+            ordinary_download_does_not_require_or_invoke_ytdlp \
+            resolved_default_format_creates_a_real_paused_queue_task \
+            duplicate_confirmation_reuses_batch_result_and_cancel_creates_nothing; do
+            cargo nextest run --locked --no-tests=fail -p fluxdown_engine --no-default-features --lib -E "test($test_name)"
+          done
       - name: Daemon tests
         shell: bash
         run: cargo nextest run --locked --no-tests=pass --lib -p fluxdown_daemon

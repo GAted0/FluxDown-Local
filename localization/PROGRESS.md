@@ -80,6 +80,7 @@
 - **Local Check 真实执行**：`.github/workflows/local-check.yml` 将旧通知/同步移除回归与本地设置写路径回归由 OR 过滤器改为逐测试循环执行（每个测试独立 `cargo nextest ... --no-tests=fail`）；`check_workflows.py` 增加禁止关键测试被 OR 过滤器合并的静态检查。
 - **目标边界**：未重新启用扩展、移动端、CLI、其他平台构建；Windows 托管 runner 只提供编译与 GPUI 单测证据，不宣称真实托盘/声音/交互已验证；Docker 的 Debian 13/Web/就绪/无凭证拒绝/卷持久化/媒体/SHA 仍由 Local Build 的真实 Docker 路径验证（当前 SHA 待 CI）；未启动 06-1 第④组。
 - **验证状态**：本机未运行构建、测试、格式化或容器；C7 修改的 Actions 结果**待 CI 验证**。
+- **CI 修复**：`check_workflows.py` 新规则发现 `local-check.yml` 的 PAC JS 与 Native download/media 步骤仍使用 OR 过滤器；已一并改为逐测试循环执行，重跑待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 
