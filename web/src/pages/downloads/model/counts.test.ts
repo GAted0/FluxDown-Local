@@ -57,7 +57,7 @@ describe('SidebarCounts', () => {
           n,
           names[n % names.length] as string,
           STATES[(n * 7) % STATES.length] as TaskState,
-          n % 5 === 0 ? 'remote' : 'local',
+          'local',
           n % 3 === 0 ? 'main' : 'later',
           `dev${n % 4}`,
           (n * 3) % 9,
@@ -79,9 +79,7 @@ describe('SidebarCounts', () => {
       expect(counts.queue(queueId)).toBe(views.filter((item) => item.source === 'local' && item.queueId === queueId).length)
     }
     expect(counts.device(LOCAL_DEVICE)).toBe(views.filter((item) => item.source === 'local').length)
-    for (const device of ['dev0', 'dev1', 'dev2', 'dev3', 'none']) {
-      expect(counts.device(device)).toBe(views.filter((item) => item.source === 'remote' && item.toDevice === device).length)
-    }
+    expect(counts.device('dev0')).toBe(0)
   })
 
   test('explicit category override replaces rule classification in filters and counts', () => {

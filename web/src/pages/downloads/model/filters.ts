@@ -49,7 +49,7 @@ export const LOCAL_DEVICE = 'local'
 export type SidebarSelection =
   | { kind: 'download'; filter: DownloadFilter }
   | { kind: 'queue'; queueId: string }
-  /** `local` = 本机，其余为云设备 id / 配对设备指纹。 */
+  /** `local` = 本机；其他历史云设备选择不再匹配任务。 */
   | { kind: 'device'; deviceId: string }
 
 export const SELECTION_ALL: SidebarSelection = { kind: 'download', filter: FILTER_ALL }
@@ -62,8 +62,7 @@ export function selectionMatches(selection: SidebarSelection, view: DownloadTask
     case 'queue':
       return view.source === 'local' && view.queueId === selection.queueId
     case 'device':
-      if (selection.deviceId === LOCAL_DEVICE) return view.source === 'local'
-      return view.source === 'remote' && view.toDevice === selection.deviceId
+      return selection.deviceId === LOCAL_DEVICE && view.source === 'local'
   }
 }
 

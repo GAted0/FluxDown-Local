@@ -17,6 +17,7 @@
 > C7 已补强零云出口计数（通知/设备 PATCH/sync events/sync items）、真实鉴权负向回归、Web cloud API 零请求断言，并禁止关键测试依赖 OR 过滤器。
 > R1 已补强真实 CloudClient 回环对照、观察器可失败分类计数、旧同步/合成账号夹具与 Local Check 逐测试精确入口。
 > R2 已在 Windows 打包验收中增加中文/空格解压根的默认便携路径、隔离 cwd/profile、真实桌面 agent 偏好写入/重启读取证据与失败样例。
+> D1 已移除 Web 云远控方法与 DTO、页面远控行/派发路由，并增加 legacy/clean 浏览器零调用与旧快照兼容断言。
 
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、

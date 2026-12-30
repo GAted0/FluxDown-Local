@@ -60,6 +60,12 @@ const syncControl = ["system.hello", "agent.sync.get", "agent.sync.scope"];
 if (countSyncRpc(syncControl) !== 2) {
   throw new Error("sync RPC counter control failed");
 }
+const countRemoteRpc = (methods) => methods.filter((name) => name.startsWith("agent.remote.")).length;
+const countRemoteCloudApiPaths = (paths) => paths.filter((path) => path.startsWith("/api/v1/tasks/")).length;
+const remoteControl = ["system.hello", "agent.remote.list", "agent.remote.reconnect"];
+if (countRemoteRpc(remoteControl) !== 2) {
+  throw new Error("remote RPC counter control failed");
+}
 let server;
 const rpcFrame = (id, result) => JSON.stringify({ jsonrpc: "2.0", id, result });
 const rpcError = (id, code, message) => JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
@@ -93,6 +99,12 @@ const snapshot = () => ({
           updatedAtUnixMs: null, recentDeliveries: [], recentNextCursor: null,
         },
         sync: { enabled: false, revision: 0, dirtyKeys: [], lastError: null, connected: false },
+        remoteTasks: [{
+          id: "legacy-remote-task", fromDevice: "old-device", toDevice: "legacy-device",
+          url: "http://127.0.0.1/legacy", saveDir: "/tmp", fileName: "legacy.bin",
+          status: "downloading", totalBytes: 1, downloadedBytes: 0, speed: 0,
+          progress: 0, error: null, createdAt: "1", updatedAt: "1",
+        }],
       } : {}),
       daemonConnected: true,
       // This is an AppShell fixture. RPC reducer tests alone do not exercise
@@ -124,7 +136,6 @@ const snapshot = () => ({
       power: { armedDelaySecs: null, countdownRemainingSecs: null },
       cloudDevices: [],
       linkedDevices: [],
-      remoteTasks: [],
       pendingCaptures: [],
       linkPairingRequests: [],
       linkDiscovered: [],
@@ -203,7 +214,8 @@ server = Bun.serve({
       if (method === "system.hello") {
         response = rpcFrame(id, {
           role: "agent", serviceName: "fluxdown-agent", serviceVersion: "0.0.0-local",
-          protocolVersion: 36, instanceId: "ci-agent", capabilities: [],
+          protocolVersion: 36, instanceId: "ci-agent",
+          capabilities: scenario === "legacy" ? ["agent.remoteTasks", "agent.remoteBatch"] : [],
         });
       } else if (method === "system.snapshot") {
         response = rpcFrame(id, snapshot());
@@ -273,6 +285,9 @@ tasks = [fixtureTask()];
 if (("sync" in snapshot().body.snapshot) !== (scenario === "legacy")) {
   throw new Error("snapshot sync field scenario mismatch");
 }
+if (("remoteTasks" in snapshot().body.snapshot) !== (scenario === "legacy")) {
+  throw new Error("snapshot legacy remoteTasks scenario mismatch");
+}
 
 const freePort = () => {
   const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
@@ -318,6 +333,9 @@ function diagnostics() {
     cloudNotifyControl: countCloudNotifyRpc(cloudNotifyControl),
     sync: countSyncRpc(rpcMethods),
     syncControl: countSyncRpc(syncControl),
+    remote: countRemoteRpc(rpcMethods),
+    remoteControl: countRemoteRpc(remoteControl),
+    remoteCloudApiPaths: countRemoteCloudApiPaths(apiPaths),
     cloudApiPaths: apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
       || path.startsWith("/api/v1/sync/") || path === "/api/v1/devices/current").length,
     ui: lastObserved ?? null,
@@ -370,6 +388,8 @@ async function readDownloads(target = "") {
   }
   if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
   if (countSyncRpc(rpcMethods) !== 0) throw new Error("sync RPC observed");
+  if (countRemoteRpc(rpcMethods) !== 0) throw new Error("cloud remote RPC observed");
+  if (countRemoteCloudApiPaths(apiPaths) !== 0) throw new Error("cloud remote HTTP request observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
   }
@@ -574,6 +594,8 @@ try {
   if (webhookUi.errors.length) throw new Error("uncaught browser error");
   if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
   if (countSyncRpc(rpcMethods) !== 0) throw new Error("sync RPC observed");
+  if (countRemoteRpc(rpcMethods) !== 0) throw new Error("cloud remote RPC observed");
+  if (countRemoteCloudApiPaths(apiPaths) !== 0) throw new Error("cloud remote HTTP request observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
   }
@@ -674,6 +696,10 @@ try {
   if (cloudNotify !== 0) throw new Error("cloud notify RPC observed");
   const syncRpc = countSyncRpc(rpcMethods);
   if (syncRpc !== 0) throw new Error("sync RPC observed");
+  const remoteRpc = countRemoteRpc(rpcMethods);
+  if (remoteRpc !== 0) throw new Error("cloud remote RPC observed");
+  const remoteCloudApiPaths = countRemoteCloudApiPaths(apiPaths);
+  if (remoteCloudApiPaths !== 0) throw new Error("cloud remote HTTP request observed");
   const cloudApiPaths = apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
     || path.startsWith("/api/v1/sync/") || path === "/api/v1/devices/current").length;
   if (cloudApiPaths !== 0) throw new Error("cloud notification/sync HTTP request observed");
@@ -683,7 +709,7 @@ try {
     `preview=${previewOk} create_calls=${createCalls} created_visible=${createdVisible}`,
     `before_rows=${downloadUi.beforeRows} after_rows=${downloadUi.afterRows} dialogs=${downloadUi.dialogs}`,
     `local_settings_save_reload=passed`,
-    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 cloud_api_paths=${cloudApiPaths}`,
+    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 remote_rpc=${remoteRpc} remote_control=2 remote_cloud_api_paths=${remoteCloudApiPaths} cloud_api_paths=${cloudApiPaths}`,
     `assistant=${diagnostics().assistant} rpc_ids=${rpcIds.size}`,
   ].join(" ");
   summary.push(report);

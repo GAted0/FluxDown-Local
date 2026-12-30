@@ -12,7 +12,6 @@ import type {
   LinkPairingRequestDto,
   PendingCaptureDto,
   PowerStatusDto,
-  RemoteTaskDto,
   ShellStatusDto,
 } from './agent';
 import type { ErrorReason } from './error';
@@ -67,7 +66,6 @@ export interface AgentSnapshot {
   gateway: GatewayStatusDto;
   cloudDevices: CloudDevice[];
   linkedDevices: LinkDeviceInfo[];
-  remoteTasks: RemoteTaskDto[];
   pendingCaptures: PendingCaptureDto[];
   linkPairingRequests?: LinkPairingRequestDto[];
   linkDiscovered?: LinkDiscoveredPeer[];
@@ -148,7 +146,6 @@ export type AgentEvent =
   | { type: 'linkedDevicesChanged'; data: LinkDeviceInfo[] }
   | { type: 'linkPairingRequestsChanged'; data: LinkPairingRequestDto[] }
   | { type: 'linkDiscoveredChanged'; data: LinkDiscoveredPeer[] }
-  | { type: 'remoteTasksChanged'; data: RemoteTaskDto[] }
   | { type: 'pendingCapturesChanged'; data: PendingCaptureDto[] }
   | { type: 'shellChanged'; data: ShellStatusDto }
   | { type: 'powerChanged'; data: PowerStatusDto }

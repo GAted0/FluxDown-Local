@@ -15,10 +15,9 @@ import { LAST_CATEGORY_MODE_PREF, autoFollowDir, categoryModeFromPreference, cat
 import type { CategoryPickMode } from '../../../lib/categoryRoute'
 import { categoriesFromPreference } from '../model/categories'
 import { exportTaskInfo, taskInfoHeader } from '../model/actions'
-import { cloudPresenceKnown } from '../../../lib/cloud-presence'
 import { describeUploadError } from '../../../lib/rpcErrorText'
 import { ThreadsRiskCallout } from '../../../lib/ThreadsRiskCallout'
-import type { AgentSnapshot, CloudDevice, JsonValue, LinkDeviceInfo, PendingCaptureDto, QueueDto, ResolvePreviewResponse } from '../../../lib/rpc'
+import type { AgentSnapshot, JsonValue, LinkDeviceInfo, PendingCaptureDto, QueueDto, ResolvePreviewResponse } from '../../../lib/rpc'
 import { UserAgentPresetControl } from '../../userAgent/UserAgentPresetControl'
 import { Button, Dialog, DialogFooter, FieldError, FieldHint, FieldLabel, Form, FormField, FormRow, Icon, Input, InputWithAction, OptionGroup, OptionRow, Select, Spinner, Switch, Textarea, toast } from '../../../ui'
 import type { MenuEntry } from '../../../ui'
@@ -50,8 +49,8 @@ import {
   saveDirChoices,
 } from '../../../lib/saveDirHistory'
 import { accountErrorKey } from '../../settings/sections/account/errorText'
-import { buildRemoteTargets, checkRemoteSaveDir, dispatchRoute, dispatchSequentially, LOCAL_TARGET, linkDispatchParams, pathExample, remoteDispatchParams, resolveTargetValue } from './target'
-import type { RemoteTarget } from './target'
+import { buildLinkTargets, checkRemoteSaveDir, dispatchSequentially, LOCAL_TARGET, linkDispatchParams, pathExample, resolveTargetValue } from './target'
+import type { LinkTarget } from './target'
 import { queueLabel } from './utils'
 
 /** resolvePreview 探测超时（对齐桌面端 90s）：超时 / 异常 / 空清单 / error 均静默回退直接建任务。 */
@@ -63,7 +62,6 @@ const MAX_FAILURE_ROWS = 50
 
 const EMPTY_CAPTURES: readonly PendingCaptureDto[] = []
 const EMPTY_QUEUES: readonly QueueDto[] = []
-const EMPTY_CLOUD: readonly CloudDevice[] = []
 const EMPTY_LINKED: readonly LinkDeviceInfo[] = []
 
 interface FormContext {
@@ -99,18 +97,17 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
   const manualProxy = useMemo(() => manualProxyUrl(config), [config])
   const queues = useDaemon((daemon) => [...daemon.queues].sort((a, b) => a.position - b.position), EMPTY_QUEUES, (a, b) => a.length === b.length && a.every((item, index) => item === b[index]))
   const pendingCaptures = useAgent((snapshot) => snapshot.pendingCaptures, EMPTY_CAPTURES)
-  const cloudDevices = useAgent((snapshot) => snapshot.cloudDevices, EMPTY_CLOUD)
   const linkedDevices = useAgent((snapshot) => snapshot.linkedDevices, EMPTY_LINKED)
-  const cloudConnection = useAgent((snapshot) => snapshot.cloudConnection, undefined)
   const localReady = useConnection().phase === 'ready'
-  const cloudReady = cloudPresenceKnown(cloudConnection, localReady)
-  const remoteTargets = useMemo(
-    () => buildRemoteTargets(cloudDevices, linkedDevices, { cloud: cloudReady, local: localReady }),
-    [cloudDevices, linkedDevices, cloudReady, localReady],
+  const linkTargets = useMemo(
+    () => buildLinkTargets(linkedDevices, { local: localReady }),
+    [linkedDevices, localReady],
   )
   const [targetValue, setTargetValue] = useState(session.target ?? LOCAL_TARGET)
-  // 目标设备消失（登出 / 解除配对）时回落到本服务器。
-  const target: RemoteTarget | null = resolveTargetValue(targetValue, remoteTargets)
+  // 仅解析已配对 link 目标；旧云目标/解除配对值保持 stale，禁止静默回落到本机。
+  const target: LinkTarget | null = resolveTargetValue(targetValue, linkTargets)
+  /** 旧云目标、已解除配对或历史选择不可静默改派到本机。 */
+  const staleTarget = targetValue !== LOCAL_TARGET && target === null
   const [remoteSaveDir, setRemoteSaveDir] = useState('')
   const historyEnabled = useAgent((snapshot) => snapshot.preferences.values[SAVE_DIR_HISTORY_ENABLED_PREF] !== false, true)
   const historyValue = useAgent((snapshot) => snapshot.preferences.values[SAVE_DIR_HISTORY_PREF], undefined)
@@ -206,12 +203,12 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
   const allMagnet = count > 0 && entries.every((entry) => isMagnetUrl(entry.url))
   const busy = phase !== 'idle' || busyFiles
   const remoteDirCheck = target ? checkRemoteSaveDir(remoteSaveDir, target.pathStyle) : 'ok'
-  const canSubmit = !busy && !parsed.rangeLimitExceeded && count > 0 && (target ? remoteDirCheck === 'ok' : saveDir.trim() !== '')
+  const canSubmit = !busy && !parsed.rangeLimitExceeded && count > 0 && !staleTarget && (target ? remoteDirCheck === 'ok' : saveDir.trim() !== '')
 
   const firstEntry = entries[0]
   const captureFileName = firstEntry ? captures.find((capture) => capture.url === firstEntry.url)?.fileName.trim() ?? '' : ''
   const explicitFileName = firstEntry?.fileName.trim() || captureFileName
-  const probeUrl = localReady && !target && count === 1 && !explicitFileName && isHttpUrl(firstEntry.url) ? firstEntry.url : ''
+  const probeUrl = localReady && !target && !staleTarget && count === 1 && !explicitFileName && isHttpUrl(firstEntry.url) ? firstEntry.url : ''
   const [fileProbe, setFileProbe] = useState<{ url: string; fileName: string } | null>(null)
   useEffect(() => {
     if (!probeUrl) return
@@ -231,7 +228,7 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
 
   // Task matches take precedence, using the complete host table rather than the visible download rows.
   const tasksLoading = useTasksLoading()
-  const duplicateUrl = localReady && !target && !tasksLoading ? entries[0]?.url : undefined
+  const duplicateUrl = localReady && !target && !staleTarget && !tasksLoading ? entries[0]?.url : undefined
   const duplicateTaskName = useDaemon((daemon) => {
     if (duplicateUrl === undefined) return null
     const task = daemon.tasks.find((item) => item.url === duplicateUrl || item.originUrl === duplicateUrl)
@@ -283,7 +280,7 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
   const lastWrittenDir = useRef<string | null>(null)
   /** 用户直接编辑/浏览选择后明确优先于自动路由，包括目录恰为默认或分类目录。 */
   const saveDirManuallyChosen = useRef(false)
-  const categoryShown = !target
+  const categoryShown = !target && !staleTarget
   const predictedUrl = entries[0]?.url ?? ''
   useEffect(() => {
     if (!categoryShown || categoryModeInitialized.current) return
@@ -398,13 +395,13 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
         pendingTorrentInjections.current.push(injection.torrentFiles)
       }
     }
-    if (parsed.rangeLimitExceeded || target !== null || busy) return
+    if (parsed.rangeLimitExceeded || target !== null || staleTarget || busy) return
     const pending = pendingTorrentInjections.current
     pendingTorrentInjections.current = []
     for (const files of pending) {
       void submitTorrentFiles(files, { saveDir: saveDir.trim(), queueId: context.queueId })
     }
-  }, [session.injections, saveDir, context.queueId, parsed.rangeLimitExceeded, target, busy])
+  }, [session.injections, saveDir, context.queueId, parsed.rangeLimitExceeded, target, staleTarget, busy])
 
   // ── 站点凭据自动回填 ──
   const authDirty = useRef(false)
@@ -533,22 +530,19 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
     })
   }
 
-  /** 逐条下发到云账号设备 / 已配对设备；成功的从文本框移除，失败的保留并逐条显示原因。 */
-  const submitRemote = async (remote: RemoteTarget) => {
+  /** 逐条下发到已配对局域网设备；成功的从文本框移除，失败的保留并逐条显示原因。 */
+  const submitLink = async (remote: LinkTarget) => {
     setNotice(null)
     setFailureOverflow(0)
     setFailures([])
     setPhase('submitting')
-    const route = dispatchRoute(remote)
     const controller = new AbortController()
     remoteAbort.current = controller
     setCancelling(false)
     setProgress({ total: entries.length, done: 0, failed: 0, retry: null })
     const summary = await dispatchSequentially(entries, (entry) => {
       const input = { url: entry.url, fileName: rename || entry.fileName }
-      return route.via === 'cloud'
-        ? rpc.agent.remote.dispatch(remoteDispatchParams(remote.id, input, remoteSaveDir))
-        : rpc.agent.link.dispatch(linkDispatchParams(route.fingerprint, input, remoteSaveDir))
+      return rpc.agent.link.dispatch(linkDispatchParams(remote.fingerprint, input, remoteSaveDir))
     }, controller.signal, (done, failed) => {
       if (remoteAbort.current === controller) setProgress({ total: entries.length, done, failed, retry: null })
     })
@@ -559,8 +553,7 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
       setNotice(t('importCancelled', { added: summary.ok.toLocaleString(), total: entries.length.toLocaleString() }))
     }
     if (summary.failed.length === 0 && summary.unsent.length === 0) {
-      if (route.via === 'link') toast.key('linkDispatchedToDevice', 'success', { device: remote.name })
-      else toast.key(remote.online === false ? 'downloadToDispatchedOffline' : 'downloadToDispatched', 'success', { count: summary.ok, device: remote.name })
+      toast.key('linkDispatchedToDevice', 'success', { device: remote.name })
       closeNewDownload()
       return
     }
@@ -577,9 +570,10 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
   const submit = async (later: boolean, queueOverride?: string) => {
     if (!canSubmit) return
     if (target) {
-      await submitRemote(target)
+      await submitLink(target)
       return
     }
+    if (staleTarget) return
     setFailures([])
     setFailureOverflow(0)
     setNotice(null)
@@ -1008,8 +1002,8 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
             </div>
           </div>
 
-          {/* 下载到：本服务器 / 云账号其他设备 / 已配对设备 */}
-          {remoteTargets.length > 0 ? (
+          {/* 下载到：本服务器 / 已配对局域网设备（云目标已移除，旧 cloud/link 选择不回落本机） */}
+          {linkTargets.length > 0 ? (
             <FormField
               label={t('downloadTo')}
               htmlFor="new-download-target"
@@ -1022,9 +1016,9 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
                 value={target ? target.value : LOCAL_TARGET}
                 options={[
                   { value: LOCAL_TARGET, label: t('webDownloadToServer') },
-                  ...remoteTargets.map((item) => ({
+                  ...linkTargets.map((item) => ({
                     value: item.value,
-                    label: `${item.name} · ${item.kind === 'link' ? `${t('deviceLocalTag')} · ` : ''}${t(item.online === null ? 'devicePresenceUnknown' : item.online ? 'deviceOnline' : 'deviceOffline')}`,
+                    label: `${item.name} · ${t('deviceLocalTag')} · ${t(item.online === null ? 'devicePresenceUnknown' : item.online ? 'deviceOnline' : 'deviceOffline')}`,
                   })),
                 ]}
                 aria-label={t('downloadTo')}
@@ -1032,6 +1026,7 @@ export function NewDownloadDialog({ session }: { session: NewDownloadSession }) 
               />
             </FormField>
           ) : null}
+          {staleTarget ? <FieldError>{t('downloadToOfflineHint')}</FieldError> : null}
 
           {/* 保存目录：本服务器用服务端目录选择器；远端为目标设备路径（空 = 目标默认目录） */}
           {target ? (

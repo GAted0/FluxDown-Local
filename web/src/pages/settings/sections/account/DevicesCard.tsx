@@ -218,9 +218,8 @@ export function DevicesCard({ devices, disabled, connection, maxOnline }: {
     setRefreshing(true)
     setErrorKey(null)
     try {
-      if (!presenceKnown) await rpc.agent.remote.reconnect()
       await rpc.agent.device.list()
-      toast.key(presenceKnown ? 'accountCloudRefreshDone' : 'cloudConnectionRetryStarted', 'success')
+      toast.key('accountCloudRefreshDone', 'success')
     } catch (error) {
       setErrorKey(accountErrorKey(error))
     } finally {

@@ -1,64 +1,41 @@
-// 新建下载「下载到」目标：本服务器 / 云账号其他设备 / 已配对局域网设备的纯规则（校验、下发参数、汇总）。
+// 新建下载「下载到」目标：本服务器 / 已配对局域网设备（仅 link 直连；不读取或路由云设备）。
 
-import { isAbsolutePath } from '../../../lib/rpc'
-import type {
-  CloudDevice,
-  LinkDeviceInfo,
-  LinkDispatchParams,
-  PathStyle,
-  RemoteDispatchParams,
-} from '../../../lib/rpc'
-import { mergeDevices } from '../model/devices'
+import { effectivePathStyle, isAbsolutePath } from '../../../lib/rpc'
+import type { LinkDeviceInfo, LinkDispatchParams, PathStyle } from '../../../lib/rpc'
 
 export const LOCAL_TARGET = 'local'
 
-/**
- * 下拉里的一个远端目标（合并后的设备条目）。`value`：云条目（含挂接直连）= `cloud:<deviceId>`，
- * 独立直连 = `link:<fingerprint>`。
- */
-export interface RemoteTarget {
+/** 下拉里的一个已配对局域网目标。`value = link:<fingerprint>`。 */
+export interface LinkTarget {
   value: string
-  /** `cloud` = 云条目（可能挂接直连）；`link` = 仅直连。 */
-  kind: 'cloud' | 'link'
-  /** cloud = deviceId；link = 指纹。 */
   id: string
   name: string
   online: boolean | null
-  /** 目标自报的默认下载目录；未上报为 null。 */
   defaultSaveDir: string | null
-  /** 目标路径风格；无法判定为 null（此时只能交给 agent 校验）。 */
   pathStyle: PathStyle | null
-  /** 挂接 / 独立的直连指纹；无直连为 null。 */
-  linkFingerprint: string | null
-  linkOnline: boolean | null
+  fingerprint: string
 }
 
-export function buildRemoteTargets(
-  cloudDevices: readonly CloudDevice[],
+export function buildLinkTargets(
   linkedDevices: readonly LinkDeviceInfo[],
-  presence: { cloud: boolean; local: boolean },
-): RemoteTarget[] {
-  return mergeDevices(cloudDevices, linkedDevices, presence).map((entry) => ({
-    ...entry,
-    value: `${entry.kind}:${entry.id}`,
-  }))
+  presence: { local: boolean },
+): LinkTarget[] {
+  return linkedDevices
+    .filter((device) => !device.revoked && device.fingerprint !== '')
+    .map((device) => ({
+      value: `link:${device.fingerprint}`,
+      id: device.fingerprint,
+      name: (device.customName || device.name || device.fingerprint).trim(),
+      online: presence.local ? device.online : null,
+      defaultSaveDir: device.defaultSaveDir?.trim() || null,
+      pathStyle: effectivePathStyle(device),
+      fingerprint: device.fingerprint,
+    }))
 }
 
-/** 持久化 / 外部传入的目标值解析：`link:<fp>` 已挂接到云条目时解析为该云条目。 */
-export function resolveTargetValue(value: string, targets: readonly RemoteTarget[]): RemoteTarget | null {
-  const exact = targets.find((item) => item.value === value)
-  if (exact) return exact
-  if (!value.startsWith('link:')) return null
-  const fingerprint = value.slice('link:'.length)
-  return targets.find((item) => item.kind === 'cloud' && item.linkFingerprint === fingerprint) ?? null
-}
-
-/** 下发路由：独立直连或挂接且直连在线 → 直连一次性投递；否则走云。 */
-export function dispatchRoute(target: RemoteTarget): { via: 'link'; fingerprint: string } | { via: 'cloud' } {
-  if (target.linkFingerprint !== null && (target.kind === 'link' || target.linkOnline === true)) {
-    return { via: 'link', fingerprint: target.linkFingerprint }
-  }
-  return { via: 'cloud' }
+/** 仅解析当前已配对设备；旧云目标或旧挂接值不猜测、不改派到本机。 */
+export function resolveTargetValue(value: string, targets: readonly LinkTarget[]): LinkTarget | null {
+  return targets.find((item) => item.value === value) ?? null
 }
 
 export type SaveDirCheck = 'ok' | 'notAbsolute'
@@ -87,11 +64,6 @@ function optionalFields(input: DispatchInput, saveDir: string): { fileName?: str
   const dir = saveDir.trim()
   if (dir !== '') fields.saveDir = dir
   return fields
-}
-
-/** 目录为空则不带 `saveDir`（= 目标默认目录）。 */
-export function remoteDispatchParams(toDevice: string, input: DispatchInput, saveDir: string): RemoteDispatchParams {
-  return { toDevice, url: input.url, ...optionalFields(input, saveDir) }
 }
 
 export function linkDispatchParams(fingerprint: string, input: DispatchInput, saveDir: string): LinkDispatchParams {

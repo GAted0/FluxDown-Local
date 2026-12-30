@@ -31,7 +31,7 @@ export class SidebarCounts {
   private byCategory = new Map<string, number[]>()
   /** 本地任务按队列。 */
   private byQueue = new Map<string, number>()
-  /** 本机（`LOCAL_DEVICE`）与远程任务的目标设备。 */
+  /** 本机（`LOCAL_DEVICE`）任务数。 */
   private byDevice = new Map<string, number>()
 
   constructor(
@@ -75,8 +75,6 @@ export class SidebarCounts {
     if (view.source === 'local') {
       bump(this.byQueue, view.queueId, delta)
       bump(this.byDevice, LOCAL_DEVICE, delta)
-    } else {
-      bump(this.byDevice, view.toDevice, delta)
     }
   }
 

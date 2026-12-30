@@ -4,20 +4,19 @@
 import { useT } from '../../../../i18n'
 import { useAgent } from '../../../../lib/rpc'
 import { Switch } from '../../../../ui'
-import { mergeDevices } from '../../../downloads/model/devices'
 import { HIDE_TASK_SOURCE_PREF } from '../../../downloads/model/viewPrefs'
 import { PrefSwitchRow, SettingsPage, SettingsRow, SettingsSection, setPref, usePrefRaw } from '../../kit'
 import { usePluginActivityEntries } from '../../../plugins/usePluginContributions'
 import { isHidden } from '../../../../shell/chromeLayout'
 import { setChromeItemHidden, useChromeLayout } from '../../../../shell/chromeStore'
 
-/** `ui.show_sidebar_devices` 三态：未设置 = 登录或有其他设备（云 + 独立直连）时自动显示；开关显示有效值。 */
+/** `ui.show_sidebar_devices` 三态：未设置 = 登录或有已配对局域网设备时自动显示；开关显示有效值。 */
 function SidebarDevicesRow() {
   const t = useT()
   const raw = usePrefRaw('ui.show_sidebar_devices')
   const loggedIn = useAgent((snapshot) => snapshot.session !== null && snapshot.session !== undefined, false)
   const hasOtherDevices = useAgent(
-    (snapshot) => mergeDevices(snapshot.cloudDevices, snapshot.linkedDevices, { cloud: true, local: true }).length > 0,
+    (snapshot) => snapshot.linkedDevices.some((device) => !device.revoked),
     false,
   )
   const checked = typeof raw === 'boolean' ? raw : loggedIn || hasOtherDevices

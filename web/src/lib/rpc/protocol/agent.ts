@@ -248,37 +248,6 @@ export interface PluginFavoriteResultDto {
   count: number;
 }
 
-// ── 跨设备任务 ──
-
-/** 远端任务状态；未识别的值 Rust 端解析为 `unknown`（不接单、不控制）。 */
-export type RemoteTaskStatus =
-  | 'accepted'
-  | 'downloading'
-  | 'paused'
-  | 'completed'
-  | 'failed'
-  | 'canceled'
-  | 'pending'
-  | 'unknown';
-
-export interface RemoteTaskDto {
-  id: string;
-  fromDevice: string;
-  toDevice: string;
-  url: string;
-  saveDir: string | null;
-  fileName: string;
-  status: RemoteTaskStatus;
-  totalBytes: number | null;
-  downloadedBytes: number;
-  speed: number;
-  /** 0..1。 */
-  progress: number;
-  error: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 /** 已配对设备（P2P 互联）对外视图。`platform` 缺失时字段省略。 */
 export interface LinkDeviceInfo {
   fingerprint: string;

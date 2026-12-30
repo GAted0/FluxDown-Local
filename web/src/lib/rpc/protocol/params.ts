@@ -1,9 +1,8 @@
 // 各方法的 params / 非 DTO 结果类型（按 wire 名归类）。
 // daemon 端的 id 参数在服务端带别名（`id` / `taskId` / `queueId` / `groupId` 等价），这里统一用语义名。
 
-import type { PowerAction, PowerLowSpeedCondition, RemoteTaskDto } from './agent';
+import type { PowerAction, PowerLowSpeedCondition } from './agent';
 import type { JsonValue } from './common';
-import type { RpcErrorData } from './error';
 import type { ComponentKind, ComponentStatusDto } from './plugin';
 import type { ServiceHello } from './rpc';
 import type { CreateTaskRequest, DownloadRequest } from './task';
@@ -501,51 +500,6 @@ export interface PowerArmParams {
 
 export interface PowerArmResult {
   armed: boolean;
-}
-
-// ── agent.remote ──
-
-export interface RemoteDispatchParams {
-  /** 目标设备 ID（`CloudDevice.deviceId`）。 */
-  toDevice: string;
-  url: string;
-  fileName?: string;
-  /** 省略 = 目标设备默认目录；给出时须为目标路径风格的绝对路径。 */
-  saveDir?: string;
-}
-
-export interface RemoteDispatchResult {
-  task: RemoteTaskDto;
-}
-
-export interface RemoteCommandParams {
-  taskId: string;
-  action: 'pause' | 'resume' | 'delete' | 'cancel';
-  /** 幂等键；省略时 agent 生成。 */
-  commandId?: string;
-  /** 仅 `delete`：目标设备同时删除已下载文件。 */
-  deleteFiles?: boolean;
-}
-
-/** `agent.remote.commandMany` 单次请求的任务数上限（镜像 `REMOTE_COMMAND_MANY_MAX`），客户端按此分块。 */
-export const REMOTE_COMMAND_MANY_MAX = 1000;
-
-export interface RemoteCommandManyParams {
-  taskIds: string[];
-  action: 'pause' | 'resume' | 'delete' | 'cancel';
-  /** 仅 `delete`：目标设备同时删除已下载文件。 */
-  deleteFiles?: boolean;
-}
-
-export interface RemoteCommandFailure {
-  taskId: string;
-  error: RpcErrorData;
-}
-
-/** `succeeded` 与 `failed` 互斥，合起来覆盖去重后的全部 id。 */
-export interface RemoteCommandManyResult {
-  succeeded: string[];
-  failed: RemoteCommandFailure[];
 }
 
 // ── agent.link ──

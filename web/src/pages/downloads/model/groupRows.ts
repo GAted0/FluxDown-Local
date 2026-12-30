@@ -47,8 +47,7 @@ export function contentBucket(view: DownloadTaskView): BucketInfo | null {
   const label = stem.slice(0, match.index).replace(/^[ ._-]+|[ ._-]+$/g, '')
   if (label === '') return null
   const folded = label.toLowerCase()
-  const key = view.source === 'remote' ? `content:remote:${view.toDevice}\u0000${folded}` : `content:local:${folded}`
-  return { key, label, order: 0 }
+  return { key: `content:local:${folded}`, label, order: 0 }
 }
 
 /** 分组方式的桶标题行。 */

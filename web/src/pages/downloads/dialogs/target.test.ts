@@ -1,37 +1,18 @@
 import { describe, expect, test } from 'bun:test'
-import type { CloudDevice, LinkDeviceInfo } from '../../../lib/rpc'
+import type { LinkDeviceInfo } from '../../../lib/rpc'
 import {
-  buildRemoteTargets,
+  buildLinkTargets,
   checkRemoteSaveDir,
-  dispatchRoute,
   dispatchSequentially,
   linkDispatchParams,
-  remoteDispatchParams,
   resolveTargetValue,
 } from './target'
-import { mergeDevices } from '../model/devices'
 
 function link(over: Partial<LinkDeviceInfo>): LinkDeviceInfo {
   return { fingerprint: 'fp', name: 'Phone', online: true, pairedAt: 0, lastSeenAt: 0, revoked: false, ...over }
 }
 
-function cloud(over: Partial<CloudDevice>): CloudDevice {
-  return {
-    id: 'row',
-    deviceId: 'dev',
-    name: 'n',
-    platform: null,
-    createdAt: '',
-    lastSeenAt: '',
-    lastIp: null,
-    appVersion: null,
-    isOnline: false,
-    isCurrent: false,
-    ...over,
-  }
-}
-
-describe('远端保存目录校验', () => {
+describe('目标保存目录校验', () => {
   test('空目录 = 目标默认目录，任何风格都合法', () => {
     expect(checkRemoteSaveDir('  ', 'windows')).toBe('ok')
     expect(checkRemoteSaveDir('', 'posix')).toBe('ok')
@@ -52,112 +33,40 @@ describe('远端保存目录校验', () => {
   })
 })
 
-describe('下发参数', () => {
+describe('link 下发参数', () => {
   test('空目录省略 saveDir；空文件名省略 fileName', () => {
-    expect(remoteDispatchParams('d', { url: 'http://x/a', fileName: ' ' }, '')).toEqual({ toDevice: 'd', url: 'http://x/a' })
-    expect(remoteDispatchParams('d', { url: 'u', fileName: 'a.bin' }, ' /dl ')).toEqual({
-      toDevice: 'd',
+    expect(linkDispatchParams('fp', { url: 'u' }, '')).toEqual({ fingerprint: 'fp', url: 'u' })
+    expect(linkDispatchParams('fp', { url: 'u', fileName: ' a.bin ' }, ' /dl ')).toEqual({
+      fingerprint: 'fp',
       url: 'u',
       fileName: 'a.bin',
       saveDir: '/dl',
     })
-    expect(linkDispatchParams('fp', { url: 'u' }, '')).toEqual({ fingerprint: 'fp', url: 'u' })
   })
 })
 
-describe('目标列表', () => {
-  test('云设备去掉本机，路径风格未上报时按平台推断', () => {
-    const linked: LinkDeviceInfo[] = [
-      link({ platform: 'android', defaultSaveDir: '/sdcard' }),
-    ]
-    const targets = buildRemoteTargets(
+describe('link 目标列表', () => {
+  test('只列出未撤销的已配对设备，保留路径风格与默认目录', () => {
+    const targets = buildLinkTargets(
       [
-        cloud({ deviceId: 'me', isCurrent: true }),
-        cloud({ deviceId: 'pc', name: 'PC', platform: 'windows', isOnline: true, defaultSaveDir: 'C:\\Dl' }),
-        cloud({ deviceId: 'x', platform: 'weird', pathStyle: 'posix' }),
+        link({ fingerprint: 'android', name: 'Phone', platform: 'android', defaultSaveDir: '/sdcard' }),
+        link({ fingerprint: 'offline', customName: 'NAS', platform: 'linux', online: false }),
+        link({ fingerprint: 'gone', revoked: true }),
       ],
-      linked,
-      { cloud: true, local: true },
+      { local: true },
     )
-    expect(targets.map((target) => target.value)).toEqual(['cloud:pc', 'cloud:x', 'link:fp'])
-    expect([targets[0]?.pathStyle, targets[0]?.defaultSaveDir, targets[0]?.online]).toEqual(['windows', 'C:\\Dl', true])
-    expect(targets[1]?.pathStyle).toBe('posix')
-    expect([targets[2]?.pathStyle, targets[2]?.defaultSaveDir]).toEqual(['posix', '/sdcard'])
+    expect(targets.map((target) => target.value)).toEqual(['link:android', 'link:offline'])
+    expect(targets[0]).toMatchObject({ name: 'Phone', pathStyle: 'posix', defaultSaveDir: '/sdcard', online: true })
+    expect(targets[1]).toMatchObject({ name: 'NAS', online: false })
+    expect(buildLinkTargets([link({})], { local: false }).map((target) => target.online)).toEqual([null])
   })
 
-  test('cloud disconnection hides stale presence without hiding dispatch targets or LAN presence', () => {
-    const linked: LinkDeviceInfo[] = [link({})]
-    const cloudDevices = [cloud({ isOnline: true })]
-    const targets = buildRemoteTargets(cloudDevices, linked, { cloud: false, local: true })
-    expect(targets.map((target) => target.online)).toEqual([null, true])
-    expect(targets.map((target) => target.value)).toEqual(['cloud:dev', 'link:fp'])
-    expect(buildRemoteTargets(cloudDevices, linked, { cloud: false, local: false }).map((target) => target.online))
-      .toEqual([null, null])
-  })
-
-  const presence = { cloud: true, local: true }
-
-  test('cloudDeviceId 命中云条目 → 挂接，不单独成条；显示云名，云优先目录', () => {
-    const cloudDevices = [cloud({ deviceId: 'pc', name: 'PC', isOnline: false })]
-    const linked = [link({ cloudDeviceId: 'pc', online: true, defaultSaveDir: '/x' })]
-    const entries = mergeDevices(cloudDevices, linked, presence)
-    expect(entries).toHaveLength(1)
-    expect(entries[0]).toMatchObject({ id: 'pc', kind: 'cloud', name: 'PC', online: true, linkFingerprint: 'fp', linkOnline: true, defaultSaveDir: '/x' })
-  })
-
-  test('挂接在线组合：任一在线 → 在线；否则任一未知 → 未知；否则离线', () => {
-    const cloudDevices = [cloud({ deviceId: 'pc', name: 'PC', isOnline: false })]
-    const linked = [link({ cloudDeviceId: 'pc', online: false })]
-    expect(mergeDevices(cloudDevices, linked, presence)[0]?.online).toBe(false)
-    expect(mergeDevices(cloudDevices, linked, { cloud: false, local: true })[0]?.online).toBeNull()
-    expect(mergeDevices([cloud({ deviceId: 'pc', name: 'PC', isOnline: true })], linked, { cloud: true, local: false })[0]?.online).toBe(true)
-  })
-
-  test('cloudDeviceId 无对应云条目 / 云条目已挂接 → 独立直连；revoked 排除', () => {
-    const cloudDevices = [cloud({ deviceId: 'pc', name: 'PC' })]
-    const linked = [
-      link({ fingerprint: 'a', name: 'A', cloudDeviceId: 'pc' }),
-      link({ fingerprint: 'b', name: 'B', cloudDeviceId: 'pc' }),
-      link({ fingerprint: 'c', name: 'C', cloudDeviceId: 'zzz' }),
-      link({ fingerprint: 'd', name: 'D', revoked: true }),
-    ]
-    const targets = buildRemoteTargets(cloudDevices, linked, presence)
-    expect(targets.map((target) => target.value)).toEqual(['cloud:pc', 'link:b', 'link:c'])
-    expect(targets[0]?.linkFingerprint).toBe('a')
-  })
-
-  test('合并后整表同名消歧：云 id / 指纹短码', () => {
-    const cloudDevices = [cloud({ deviceId: 'dev-AAAA1111', name: 'PC' })]
-    const linked = [link({ fingerprint: 'fp-bbbb2222', name: ' pc ' }), link({ fingerprint: 'fp-cc', name: '' })]
-    expect(mergeDevices(cloudDevices, linked, presence).map((entry) => entry.name)).toEqual(['PC · 1111', 'pc · 2222', 'fpcc'])
-  })
-
-  test('下发路由：独立直连 / 挂接且直连在线走 link，否则走云', () => {
-    const cloudDevices = [cloud({ deviceId: 'pc', name: 'PC' })]
-    const attachedOnline = buildRemoteTargets(cloudDevices, [link({ cloudDeviceId: 'pc', online: true })], presence)[0]
-    const attachedOffline = buildRemoteTargets(cloudDevices, [link({ cloudDeviceId: 'pc', online: false })], presence)[0]
-    const standalone = buildRemoteTargets([], [link({})], presence)[0]
-    expect(attachedOnline && dispatchRoute(attachedOnline)).toEqual({ via: 'link', fingerprint: 'fp' })
-    expect(attachedOffline && dispatchRoute(attachedOffline)).toEqual({ via: 'cloud' })
-    expect(standalone && dispatchRoute(standalone)).toEqual({ via: 'link', fingerprint: 'fp' })
-  })
-
-  test('持久化 link:<fp> 已挂接 → 解析为云条目', () => {
-    const targets = buildRemoteTargets([cloud({ deviceId: 'pc', name: 'PC' })], [link({ cloudDeviceId: 'pc' })], presence)
-    expect(resolveTargetValue('link:fp', targets)?.value).toBe('cloud:pc')
+  test('旧云目标与缺失 link 值不解析，也不改派到本机或 LAN', () => {
+    const targets = buildLinkTargets([link({ fingerprint: 'fp' })], { local: true })
+    expect(resolveTargetValue('link:fp', targets)?.value).toBe('link:fp')
+    expect(resolveTargetValue('cloud:pc', targets)).toBeNull()
     expect(resolveTargetValue('link:nope', targets)).toBeNull()
-  })
-
-  test('其他设备 = 云条目（含挂接）在前 + 独立直连在后；独立直连保留 kind=link 与指纹 id', () => {
-    const entries = mergeDevices([cloud({ deviceId: 'pc', name: 'PC' })], [link({ cloudDeviceId: 'pc' }), link({ fingerprint: 'solo', name: 'Solo' })], presence)
-    expect(entries.map((entry) => [entry.id, entry.kind])).toEqual([['pc', 'cloud'], ['solo', 'link']])
-    expect(entries[1]).toMatchObject({ linkFingerprint: 'solo', linkOnline: true })
-  })
-
-  test('仅有独立直连、无云设备时也计入其他设备总数；revoked 不计', () => {
-    expect(mergeDevices([], [link({ fingerprint: 'solo' })], presence)).toHaveLength(1)
-    expect(mergeDevices([], [link({ revoked: true })], presence)).toHaveLength(0)
-    expect(mergeDevices([cloud({ deviceId: 'me', isCurrent: true })], [], presence)).toHaveLength(0)
+    expect(resolveTargetValue('local', targets)).toBeNull()
   })
 
   test('dispatches a large range in order without queueing against an in-flight request', async () => {

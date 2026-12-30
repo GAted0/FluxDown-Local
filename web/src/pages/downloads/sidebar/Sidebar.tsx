@@ -23,19 +23,18 @@ import { useT } from '../../../i18n'
 import { categoryIconByKey } from '../../../lib/category-icons'
 import { cn } from '../../../lib/cn'
 import { LATER_QUEUE_ID, MAIN_QUEUE_ID, rpc, useAgent, useConnection, usePref, usePrefBool } from '../../../lib/rpc'
-import { cloudPresenceKnown } from '../../../lib/cloud-presence'
 import type { CustomCategoryDto, LinkDeviceInfo, QueueDto } from '../../../lib/rpc'
 import { ContextMenuArea, Icon, confirmDialog } from '../../../ui'
 import { toastRpcError } from '../../../lib/rpcToast'
 import type { MenuEntry } from '../../../ui'
 import { openNewDownload, openQueueManager } from '../dialogs'
 import { SidebarCounts } from '../model/counts'
-import { mergeDevices } from '../model/devices'
-import type { DeviceEntry } from '../model/devices'
 import { LOCAL_DEVICE, SIDEBAR_SECTION_PREFS, STATUS_FILTERS, sameSelection } from '../model/filters'
 import type { DownloadFilter, DownloadStatusFilter, SidebarSelection } from '../model/filters'
 import { categoryLabel, useDownloads } from '../state'
 import { RenameLinkDialog, confirmRemoveLinkDevice } from '../../settings/sections/account/PairedDevicesCard'
+import { buildLinkTargets } from '../dialogs/target'
+import type { LinkTarget } from '../dialogs/target'
 
 type Section = 'status' | 'queues' | 'devices'
 
@@ -177,10 +176,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const t = useT()
   const navigate = useNavigate()
   const d = useDownloads()
-  const { categories, queues, cloudDevices, linkedDevices, sidebarSelection: current } = d
-  const cloudConnection = useAgent((snapshot) => snapshot.cloudConnection, undefined)
+  const { categories, queues, linkedDevices, sidebarSelection: current } = d
   const localReady = useConnection().phase === 'ready'
-  const cloudReady = cloudPresenceKnown(cloudConnection, localReady)
 
   const [sectionOpen, setSectionOpen] = useState<Record<Section, boolean>>({ status: true, queues: true, devices: true })
   const [expanded, setExpanded] = useState<DownloadStatusFilter | null>('all')
@@ -190,17 +187,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const showCategory = usePrefBool(SIDEBAR_SECTION_PREFS.category, true)
   const loggedIn = useAgent((snapshot) => snapshot.session !== null && snapshot.session !== undefined, false)
   const devicesPref = usePref<unknown>(SIDEBAR_SECTION_PREFS.devices)
-  // 其他设备 = 云其他设备（含挂接直连）+ 独立直连；云条目可选中筛选任务，独立直连只作为「下载到」入口。
-  const otherEntries = useMemo(
-    () => mergeDevices(cloudDevices, linkedDevices, { cloud: cloudReady, local: localReady }),
-    [cloudDevices, linkedDevices, cloudReady, localReady],
-  )
-  const cloudEntries = useMemo(() => otherEntries.filter((entry) => entry.kind === 'cloud'), [otherEntries])
-  const linkEntries = useMemo(() => otherEntries.filter((entry) => entry.kind === 'link'), [otherEntries])
+  // 下载页设备区只保留本机与已配对局域网设备；云账号设备在账号页管理，不再作为任务筛选来源。
+  const linkEntries = useMemo(() => buildLinkTargets(linkedDevices, { local: localReady }), [linkedDevices, localReady])
   const [renamingLink, setRenamingLink] = useState<LinkDeviceInfo | null>(null)
   // 设备区三态：显式设置按值；未设置时登录或有任何其他设备才显示。
   const showDevices =
-    typeof devicesPref === 'boolean' ? devicesPref : loggedIn || otherEntries.length > 0
+    typeof devicesPref === 'boolean' ? devicesPref : loggedIn || linkEntries.length > 0
 
   const categoryEntries = useMemo<CustomCategoryDto[]>(
     () => categories.visible().map((rule) => rule.dto).filter((dto) => dto.builtinType !== 'all'),
@@ -270,20 +262,15 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   const devices: { id: string; label: string; online: boolean | null }[] = [
     { id: LOCAL_DEVICE, label: t('thisDevice'), online: true },
-    ...cloudEntries.map((device) => ({
-      id: device.id,
-      label: device.name,
-      online: device.online,
-    })),
   ]
 
-  const downloadToLink = (device: DeviceEntry) => {
+  const downloadToLink = (device: LinkTarget) => {
     onNavigate?.()
-    openNewDownload({ target: `link:${device.id}` })
+    openNewDownload({ target: device.value })
   }
 
-  const linkMenu = (device: DeviceEntry): MenuEntry[] => {
-    const info = linkedDevices.find((item) => item.fingerprint === device.id)
+  const linkMenu = (device: LinkTarget): MenuEntry[] => {
+    const info = linkedDevices.find((item) => item.fingerprint === device.fingerprint)
     const entries: MenuEntry[] = [
       { type: 'item', key: 'download', label: t('deviceDownloadToThis'), onSelect: () => downloadToLink(device) },
     ]
@@ -450,7 +437,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             )
           })}
           {linkEntries.map((device) => (
-            <ContextMenuArea key={device.id} entries={() => linkMenu(device)} title={device.name}>
+            <ContextMenuArea key={device.fingerprint} entries={() => linkMenu(device)} title={device.name}>
               <NavRow
                 selected={false}
                 label={device.online === null ? `${device.name} · ${t('devicePresenceUnknown')}` : device.name}

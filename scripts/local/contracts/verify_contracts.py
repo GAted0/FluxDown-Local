@@ -230,6 +230,8 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed cloud notify method returned: {name}")
         if name.startswith("agent.sync."):
             issues.append(f"{kind}: removed sync method returned: {name}")
+        if kind == "web" and name.startswith("agent.remote."):
+            issues.append(f"{kind}: removed Web cloud remote method returned: {name}")
     return issues
 
 
@@ -526,6 +528,12 @@ def self_test() -> None:
             "removed sync method returned" in issue
             for issue in client_method_table_issues(kind, sync_source)
         )
+        if kind == "web":
+            remote_source = source + "\n  REMOTE_PROBE: 'agent.remote.list',\n"
+            assert any(
+                "removed Web cloud remote method returned" in issue
+                for issue in client_method_table_issues(kind, remote_source)
+            )
         assert client_method_table_issues(kind, "")
     assert set(CLIENT_METHOD_TABLES) == {"rust", "web"}
     assert not any(

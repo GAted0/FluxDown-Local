@@ -1,10 +1,10 @@
 // 下载页任务行投影（移植 crates/downloads/src/model/mod.rs 的 DownloadTaskView）。
-// 本地任务来自 daemon 快照 + 引擎 taskProgress 的实时速度；远程任务来自 agent.remoteTasks。
+// 本地任务来自 daemon 快照 + 引擎 taskProgress 的实时速度。
 
 import { byteUnit, type FileSizeUnits } from '../../../lib/fileSizeUnits'
 import { fileKindOf } from '../../../lib/icon-pack'
 import type { FileKind } from '../../../lib/icon-pack'
-import type { RemoteTaskDto, TaskDto, TaskRuntimeDto } from '../../../lib/rpc'
+import type { TaskDto, TaskRuntimeDto } from '../../../lib/rpc'
 
 export type TaskState = 'pending' | 'downloading' | 'paused' | 'completed' | 'failed'
 
@@ -33,7 +33,6 @@ export type TaskSource = 'local' | 'remote'
 export type RowKey = string
 
 export const localKey = (taskId: string): RowKey => `l:${taskId}`
-export const remoteKey = (taskId: string): RowKey => `r:${taskId}`
 export const isLocalKey = (key: RowKey): boolean => key.startsWith('l:')
 export const taskIdOfKey = (key: RowKey): string => key.slice(2)
 
@@ -96,10 +95,9 @@ export interface DownloadTaskView {
   nameFold: string
   /** 搜索用的小写「名称 / url / 站点」拼接；'' = 尚未计算（首次搜索时惰性填入，之后每次搜索只做一次 `includes`）。 */
   searchFold: string
-  /** 远程任务目标设备 id（本地任务为空）。 */
+  /** 历史远程字段保留空值；Web 不读取或创建远程任务。 */
   toDevice: string
-  /** 远程任务的云端状态（云端命令是否可用的门控依据）；本地任务为 null。 */
-  remoteStatus: RemoteTaskDto['status'] | null
+  remoteStatus: string | null
   /** 本地任务原始 DTO（详情 / 重新下载需要）；远程任务为 undefined。 */
   dto: TaskDto | undefined
 }
@@ -187,17 +185,6 @@ export function isBrowserOnlyUrl(url: string | null | undefined): boolean {
   return typeof url === 'string' && /^(blob|data):/i.test(url.trim())
 }
 
-const REMOTE_STATUS: Record<RemoteTaskDto['status'], number> = {
-  pending: 0,
-  accepted: 0,
-  downloading: 1,
-  paused: 2,
-  completed: 3,
-  failed: 4,
-  canceled: 4,
-  unknown: 0,
-}
-
 /**
  * 时间戳 → Unix 秒：本地任务是 Unix 秒字符串，远程任务（FluxCloud `DateTime<Utc>`）是 RFC3339；
  * 纯数字串按数值，否则按日期解析，都失败为 0。
@@ -274,56 +261,6 @@ export function buildLocalView(
     toDevice: '',
     remoteStatus: null,
     dto: task,
-  }
-}
-
-export function buildRemoteView(task: RemoteTaskDto): DownloadTaskView {
-  const speed = Math.max(0, task.speed)
-  const base = compute(task.fileName, task.totalBytes ?? 0, task.downloadedBytes, speed)
-  return {
-    key: remoteKey(task.id),
-    source: 'remote',
-    taskId: task.id,
-    queueId: '',
-    name: task.fileName,
-    sizeBytes: base.sizeBytes,
-    downloadedBytes: base.downloaded,
-    speed,
-    uploadSpeed: null,
-    runtime: undefined,
-    runtimeConnected: false,
-    etaSeconds: base.etaSeconds,
-    createdAtSecs: parseTimestampSecs(task.createdAt),
-    completedAtSecs: 0,
-    kind: fileKindOf(task.fileName),
-    protocol: detectProtocol(task.url, task.fileName),
-    progress: base.progress,
-    state: stateOfStatus(REMOTE_STATUS[task.status] ?? 0),
-    metadataPending: task.fileName.trim() === '',
-    url: task.url,
-    originUrl: '',
-    site: urlHost(task.url),
-    referrer: '',
-    saveDir: task.saveDir ?? '',
-    groupId: '',
-    errorMessage: task.error ?? '',
-    fileMissing: false,
-    btSequential: false,
-    btFirstLastPiecesFirst: false,
-    btSuperSeeding: false,
-    requestMethod: '',
-    fileHash: '',
-    seedingStatus: 0,
-    uploadedBytes: 0,
-    boosted: false,
-    preparing: false,
-    queueOrder: 0,
-    queueKey: null,
-    nameFold: task.fileName.toLowerCase(),
-    searchFold: '',
-    toDevice: task.toDevice,
-    remoteStatus: task.status,
-    dto: undefined,
   }
 }
 

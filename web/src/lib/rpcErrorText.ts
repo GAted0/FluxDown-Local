@@ -42,8 +42,6 @@ export function rpcErrorText(error: unknown, t: TFunction): string {
     case 'taskFileClearPending': return t('errReasonTaskFileClearPending')
     case 'browserRequestRequired': return t('taskErrorPostOnlyResume')
     case 'taskRestartTimeout': return t('errReasonTaskRestartTimeout')
-    case 'remoteTaskGone': return t('errReasonRemoteTaskGone')
-    case 'targetDeviceOffline': return t('errReasonTargetDeviceOffline')
     case 'syncInvalidHeaders': return t('errReasonSyncInvalidHeaders')
     case 'syncCredentialRequired': return t('errReasonSyncCredentialRequired')
     case 'syncFeatureMissing': return t('errReasonSyncFeatureMissing')

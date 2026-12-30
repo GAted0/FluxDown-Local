@@ -908,7 +908,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
             ...snapshot,
             session: null,
             cloudDevices: [],
-            remoteTasks: [],
             cloudConnection: { state: 'disconnected' },
           }
         : { ...snapshot, session: event.data }
@@ -932,8 +931,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
       return { ...snapshot, linkPairingRequests: event.data }
     case 'linkDiscoveredChanged':
       return { ...snapshot, linkDiscovered: event.data }
-    case 'remoteTasksChanged':
-      return { ...snapshot, remoteTasks: event.data }
     case 'pendingCapturesChanged':
       return { ...snapshot, pendingCaptures: event.data }
     case 'shellChanged':

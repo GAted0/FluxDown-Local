@@ -15,6 +15,7 @@
 - **Local Check #197 历史证据**：提交 `8557a7bd1704ec8ddede878caf029edbb7bca708` 的 `Local Check` 六项 job 成功，包含 C5 至 C7 累计代码；不将旧结果套用于 R1 新提交。
 - **R1 当前状态**：`local_stack_recovery` 的真实 CloudClient 独立对照、可失败观察器分类计数、旧同步/待发/偏好夹具、合成旧账号重启场景与 Local Check 精确入口已补强；`125332b3e` 的 Local Check #198 因 `cargo fmt` 失败，`1ebea5d3b` 已修正；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 累计通过。
 - **R2 当前状态**：Windows x64 便携 ZIP 的真实中文/空格解压路径、隔离 cwd/用户档案、真实桌面 agent/daemon 启动、偏好写入与重启读取、文件/无回退验收及 media-report 证据校验已实施；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 均成功，Local Build 产出三个保留工件。
+- **D1 当前状态**：Docker 内嵌 Web 的云远控方法导出、DTO、事件/快照字段、下载页远控行与指令路由、云派发目标与重连提示已移除；保留 link 配对/批准/撤销/授权设备、本地任务和队列；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -103,6 +104,14 @@
 - **文件与回退断言**：等待并核对 `portable_data/flux_down.db`、`daemon.token`、`daemon-endpoint.json`、`agent/agent-state.json`、`agent/agent.token`、`agent/gateway-endpoint.json`、`agent/logs/agent.log`；确认 cwd 无新建、隔离用户档案无 FluxDown 数据；偏好 revision 与值跨重启保留，快照无旧 sync 字段；每次子进程有超时/退出/进程树清理，验证不修改 ZIP 哈希。
 - **验收证据/失败样例**：`media-report.json::portable_default_paths` 绑定实际 ZIP SHA-256、`program_version`、`source_sha`、路径/偏好/重启/无回退布尔项；`verify_acceptance.py::windows_portable_path_issues` 校验缺证据、目录错误、哈希不一致、版本/source 不一致及重启次数不足，并新增 self-test 反例。
 - **验证状态**：`a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 均成功；Local Build 三个保留工件已产出。真实 GUI 交互、托盘与声音仍未在这个非交互验收中断言，保持明确未覆盖范围。
+
+## D1 Web 云远控依赖清理（本轮；待 CI 验证）
+
+- **方法表与 DTO**：移除 `web/src/lib/rpc/methods/agent.ts` 的 `remote` 导出、`method.ts` 的 `agent.remote.*` 方法与 `agent.remoteTasks`/`agent.remoteBatch` 能力常量、`protocol/agent.ts` 的 `RemoteTaskDto`/`RemoteTaskStatus`、`params.ts` 的远程参数/命令 DTO、`event.ts` 的 `AgentSnapshot.remoteTasks` 与 `remoteTasksChanged`，以及对应远程错误提示映射；Rust 后端远控定义保留。
+- **页面与存储**：下载页移除远端任务投影、远端命令规划、远端设备筛选、远端目录/队列分组与远程派发；`NewDownloadDialog` 的「下载到」仅保留已配对 link 设备，旧云目标/解除配对值显示提示并禁止静默回落到本机。`DevicesCard` 不再调用 `agent.remote.reconnect`；普通设备列表、配对、批准、撤销、授权设备、普通队列与任务详情保留。
+- **兼容测试**：`apply.test.ts` 新增旧快照含 `remoteTasks`、缺省该字段、旧 `remoteTasksChanged` 事件的正常加载/忽略测试；`target.test.ts` 覆盖 link 目标及旧云目标不解析；`batchPlan.test.ts` 覆盖本地任务规划。`assistant_browser_check.mjs` 增加 `agent.remote.*` RPC 独立计数/对照、远程 HTTP 路径零调用、legacy 快照含旧 `remoteTasks`/clean 缺省字段、legacy 宿主能力存在/clean 缺失时均零调用断言，并保留 clean/legacy 真实点击、登录、分页、一次 createMany 与弹窗关闭。
+- **合同**：`verify_contracts.py` 仅对 Web 方法表拒绝 `agent.remote.*` 回归，不要求 Rust 后端旧远控定义提前全删；Rust `removable_prefixes` 过渡条件保留。
+- **验证状态**：本机未运行构建、测试、格式化或容器；D1 修改的 GitHub Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

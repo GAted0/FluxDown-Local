@@ -51,7 +51,6 @@ import {
   retryFailedInGroup,
   revealTaskFile,
 } from '../model/actions'
-import { remoteCan } from '../model/batchPlan'
 import { canPause, canResumeSeeding, isBrowserOnlyUrl, isSeeding } from '../model/task'
 import type { DownloadTaskView } from '../model/task'
 import { anyActive, anyResumable } from '../model/groupTree'
@@ -74,9 +73,9 @@ interface TaskMenuContext {
 const resumeApplies = (view: DownloadTaskView): boolean =>
   (view.state !== 'completed'
     ? view.state !== 'downloading' && !(view.state === 'failed' && isBrowserOnlyUrl(view.url))
-    : canResumeSeeding(view)) && remoteCan(view, 'resume')
+    : canResumeSeeding(view))
 
-const pauseApplies = (view: DownloadTaskView): boolean => canPause(view) && remoteCan(view, 'pause')
+const pauseApplies = (view: DownloadTaskView): boolean => canPause(view)
 
 /** 「继续」作用的任务全是可恢复做种的已完成任务：菜单项改称「继续做种」（对齐 GPUI `resume_targets_only_seeds`）。 */
 export function resumeTargetsOnlySeeds(views: readonly DownloadTaskView[]): boolean {

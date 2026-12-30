@@ -43,6 +43,9 @@ R2 Windows 默认路径：`build_windows_portable.py::verify_portable_default_pa
 agent/daemon，隔离 cwd 与用户档案并验证 `portable_data`/`agent` 写入、偏好重启读取和无回退；`verify_acceptance.py::windows_portable_path_issues`
 将 ZIP SHA-256、程序版本、source SHA 与路径证据绑定并拒绝缺证据/目录错误/哈希不一致。
 
+D1 Web 云远控过渡：Web 方法表、协议 DTO、快照/事件与下载页不再使用 `agent.remote.*`、`remoteTasks` 或云派发路由；保留
+`agent.link.*`/`daemon.link.*` 与已配对设备；旧快照 `remoteTasks` 与旧 `remoteTasksChanged` 事件按兼容边界忽略；Rust 后端旧定义不提前要求删除。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

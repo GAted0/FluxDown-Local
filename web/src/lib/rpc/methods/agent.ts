@@ -70,12 +70,6 @@ import type {
   LinkPairFinishResponse,
   LinkRenameParams,
   LinkPairingCodeDto,
-  RemoteCommandManyParams,
-  RemoteCommandManyResult,
-  RemoteCommandParams,
-  RemoteDispatchParams,
-  RemoteDispatchResult,
-  RemoteTaskDto,
   ResolvePreviewResponse,
   ResetPasswordParams,
   SendCodeParams,
@@ -188,16 +182,6 @@ const link = {
     call<LinkDispatchResult>(METHOD.AGENT_LINK_DISPATCH, params),
 };
 
-const remote = {
-  list: () => call<RemoteTaskDto[]>(METHOD.AGENT_REMOTE_LIST),
-  reconnect: () => call<{ accepted: boolean }>(METHOD.AGENT_REMOTE_RECONNECT),
-  dispatch: (params: RemoteDispatchParams) =>
-    call<RemoteDispatchResult>(METHOD.AGENT_REMOTE_DISPATCH, params),
-  command: (params: RemoteCommandParams) => call<OkResult>(METHOD.AGENT_REMOTE_COMMAND, params),
-  commandMany: (params: RemoteCommandManyParams) =>
-    call<RemoteCommandManyResult>(METHOD.AGENT_REMOTE_COMMAND_MANY, params),
-};
-
 const plan = {
   /** 公开套餐目录（含下架但仍展示的套餐）。 */
   list: () => call<CloudPlan[]>(METHOD.AGENT_PLAN_LIST),
@@ -284,7 +268,6 @@ export const agent = {
   device,
   preferences,
   link,
-  remote,
   plan,
   order,
   referral,

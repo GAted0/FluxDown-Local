@@ -22,7 +22,6 @@ import type {
 test('cloud connection clears stale self presence and resets on logout', () => {
   const initial = {
     cloudDevices: [{ deviceId: 'self', isCurrent: true, isOnline: true }],
-    remoteTasks: [],
   } as unknown as AgentSnapshot
   const failed = applyAgentEvent(initial, {
     type: 'cloudConnectionChanged',
@@ -312,6 +311,38 @@ describe('apply legacy assistant events', () => {
     const snapshot = { assistant: legacyAssistant, cloudDevices: [], remoteTasks: [] } as unknown as AgentSnapshot
     const next = applyAgentEvent(snapshot, { type: 'sessionChanged', data: { userId: 'u' } as unknown as AgentSessionDto })
     expect((next as unknown as { assistant?: unknown }).assistant).toBe(legacyAssistant)
+  })
+})
+
+describe('legacy cloud remote snapshots', () => {
+  test('old snapshot with remoteTasks loads and applies later events without reviving UI state', () => {
+    const legacy = {
+      daemon: daemon([]),
+      cloudDevices: [],
+      remoteTasks: [{ id: 'r1', fromDevice: 'me', toDevice: 'pc', fileName: 'old.bin', status: 'downloading' }],
+    } as unknown as AgentSnapshot
+    const next = applyAgentEvents(legacy, [
+      { type: 'daemon', data: { type: 'taskChanged', data: task('t1', 1) } },
+      { type: 'cloudConnectionChanged', data: { state: 'connected' } },
+    ])
+    expect(next.daemon.tasks.map((item) => item.taskId)).toEqual(['t1'])
+    expect(next.cloudConnection).toEqual({ state: 'connected' })
+    expect((next as unknown as { remoteTasks?: unknown[] }).remoteTasks).toHaveLength(1)
+  })
+
+  test('snapshot missing remoteTasks loads normally and logout does not add the field', () => {
+    const missing = { daemon: daemon([]), cloudDevices: [] } as unknown as AgentSnapshot
+    const loggedOut = applyAgentEvent(missing, { type: 'sessionChanged', data: null })
+    expect(loggedOut.session).toBeNull()
+    expect((loggedOut as unknown as { remoteTasks?: unknown[] }).remoteTasks).toBeUndefined()
+    const snapshot = applyAgentEvents(missing, [{ type: 'daemon', data: { type: 'taskChanged', data: task('t2', 1) } }])
+    expect(snapshot.daemon.tasks.map((item) => item.taskId)).toEqual(['t2'])
+  })
+
+  test('legacy remoteTasksChanged event is ignored without mutating the snapshot', () => {
+    const initial = { daemon: daemon([]) } as unknown as AgentSnapshot
+    const legacyEvent = { type: 'remoteTasksChanged', data: [{ id: 'r1' }] } as unknown as AgentEvent
+    expect(applyAgentEvent(initial, legacyEvent)).toBe(initial)
   })
 })
 
