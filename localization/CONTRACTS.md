@@ -33,6 +33,9 @@ C6 同步协议/状态合同：`AgentSnapshot.sync`、`AgentEvent::SyncChanged` 
 `rpc_surface_contract.json::sync_schema_removed` 与 `verify_contracts.py::check_sync_schema_removed` 检查活动协议/agent
 源码无回退；`AgentState` 保留 serde 兼容边界（旧同步字段被忽略且无网络重放），休眠 `native/mobile` 旧符号不属本版目标构建。
 
+C7 有效路径补证：`CloudObserver` 明确计数 `/api/v1/sync/events`/`/api/v1/sync/items` 与通知/设备 PATCH 并断言零请求；
+浏览器检查扩展 cloud API 零请求范围；Local Check 关键回归按测试逐个执行，`check_workflows.py` 禁止 OR 选择器合并关键测试。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

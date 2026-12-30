@@ -14,6 +14,7 @@
 > S4 已将 Local Build 收窄为 full 的三项保留产品（Windows x64 便携、Docker amd64/arm64），移除 source/extension 生产与上传，并把元数据/验收报告写入步骤摘要。
 > C5 已移除 `native/agent/src/sync/**`、同步服务装配与 `agent.sync.*` 协议方法，保留旧 RPC 负向回归及本地设置/远控等独立检查。
 > C6 已移除 `AgentSnapshot.sync`、`AgentEvent::SyncChanged` 与云同步 DTO/状态字段，保留本地设置、远控、Web clean/legacy 与旧 RPC 防回归。
+> C7 已补强零云出口计数（通知/设备 PATCH/sync events/sync items）、真实鉴权负向回归、Web cloud API 零请求断言，并禁止关键测试依赖 OR 过滤器。
 
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、

@@ -318,7 +318,8 @@ function diagnostics() {
     cloudNotifyControl: countCloudNotifyRpc(cloudNotifyControl),
     sync: countSyncRpc(rpcMethods),
     syncControl: countSyncRpc(syncControl),
-    cloudApiPaths: apiPaths.filter((path) => path.startsWith("/api/v1/notifications")).length,
+    cloudApiPaths: apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
+      || path.startsWith("/api/v1/sync/") || path === "/api/v1/devices/current").length,
     ui: lastObserved ?? null,
   };
 }
@@ -673,8 +674,9 @@ try {
   if (cloudNotify !== 0) throw new Error("cloud notify RPC observed");
   const syncRpc = countSyncRpc(rpcMethods);
   if (syncRpc !== 0) throw new Error("sync RPC observed");
-  const cloudApiPaths = apiPaths.filter((path) => path.startsWith("/api/v1/notifications")).length;
-  if (cloudApiPaths !== 0) throw new Error("cloud notification HTTP request observed");
+  const cloudApiPaths = apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
+    || path.startsWith("/api/v1/sync/") || path === "/api/v1/devices/current").length;
+  if (cloudApiPaths !== 0) throw new Error("cloud notification/sync HTTP request observed");
   const report = [
     `scenario=${scenario} login=passed task_visible=passed nav_order=${JSON.stringify(observed.navOrder)}`,
     `hello=${hello} snapshot=${snapshots} taskPage=${pages} tasks_pages=${taskPages} ctrl_k=passed meta_k=passed`,

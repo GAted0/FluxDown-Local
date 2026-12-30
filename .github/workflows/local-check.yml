@@ -161,18 +161,32 @@ jobs:
           set -euo pipefail
           cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib \
             -E 'test(removed_assistant_rpcs_over_authenticated_rpc_reject_without_tasks)'
-      - name: Cloud notify removal regressions
+      - name: Cloud notify and sync removal regressions
         shell: bash
         run: |
           set -euo pipefail
-          cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib \
-            -E 'test(removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged) | test(daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy) | test(run_agent_startup_serves_legacy_state_without_cloud_notify_requests)'
+          for test_name in \
+            removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged \
+            daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy \
+            run_agent_startup_serves_legacy_state_without_cloud_notify_requests; do
+            cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib -E "test($test_name)"
+          done
       - name: Local settings write path regressions
         shell: bash
         run: |
           set -euo pipefail
-          cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib \
-            -E 'test(local_preferences_patch_persists_without_sync_pending_and_restores_default) | test(local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure) | test(owner_routing_persists_local_values_without_pending_state) | test(concurrent_local_writes_serialize_and_keep_both_values) | test(persist_failure_rolls_back_state_and_emits_no_event) | test(local_writes_preserve_old_preferences_without_pending_state) | test(log_level_preference_patch_persists_and_projects) | test(log_level_preference_patch_rejects_invalid_value) | test(log_level_preference_patch_does_not_publish_on_write_failure)'
+          for test_name in \
+            local_preferences_patch_persists_without_sync_pending_and_restores_default \
+            local_preferences_patch_rejects_invalid_value_and_rolls_back_on_save_failure \
+            owner_routing_persists_local_values_without_pending_state \
+            concurrent_local_writes_serialize_and_keep_both_values \
+            persist_failure_rolls_back_state_and_emits_no_event \
+            local_writes_preserve_old_preferences_without_pending_state \
+            log_level_preference_patch_persists_and_projects \
+            log_level_preference_patch_rejects_invalid_value \
+            log_level_preference_patch_does_not_publish_on_write_failure; do
+            cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib -E "test($test_name)"
+          done
 
   contract-tests:
     name: P04 protocol and download contract tests

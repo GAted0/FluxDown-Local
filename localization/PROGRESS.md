@@ -10,6 +10,7 @@
 - **C5 当前状态**：配置同步生产装配、同步服务模块、`agent.sync.*` 协议方法与云同步 HTTP 调用已移除；Local Check 已通过（见下），完整 Local Build 仍待 CI 验证。
 - **C5 最新可核验 Actions 证据**：提交 `01b397eb843590c0687426baf10037f0f9173372` 的 `Local Check`（run `52695545027`）成功，Web `syncV2.test.ts`、Rust/合同/共享静态与测试检查通过；C5 实施完成并通过 Local Check。
 - **C6 当前状态**：`AgentSnapshot.sync`、`AgentEvent::SyncChanged`、同步 DTO/参数/状态持久化字段与剩余调用已清理；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
+- **C7 当前状态**：保留目标真实路径、零云请求观察器、鉴权负向回归、Web clean/legacy 与 Local Check 精确测试执行已核对并补证；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -70,6 +71,15 @@
 - **休眠平台**：`native/mobile` 的旧 `SyncChanged`/`SyncStatusDto` 引用按用户要求不重新移植/生成；该目录不在 Windows/Docker 目标构建中，记录为未来上游合并时需同步更新的休眠源码，不计本版编译缺口。
 - **验证状态**：本机未运行构建、测试、格式化或容器；C6 修改的 Actions 结果**待 CI 验证**。
 - **CI 修复**：`ff8b2aa8b` 的 Local Check（run `52703775812`）中 Web、GPUI、Rust 编译、Rust 测试、合同与静态规则均成功，仅 `static` 的 `cargo fmt --all --check` 报出 `local_settings.rs` 断言换行与 `protocol/src/lib.rs` re-export 换行两处差异；`bba90a91e` 已按 rustfmt 形态修正，该修复提交尚未推送到 origin，待同 SHA CI 验证。
+
+## C7 保留目标有效路径与测试证据补证（本轮；待 CI 验证）
+
+- **真实云出口观察器**：`native/agent/tests/local_stack_recovery.rs` 的 `CloudObserver` 新增 `/api/v1/sync/events`、`/api/v1/sync/items` 独立计数与对照请求，保留通知专属端点与 `PATCH /api/v1/devices/current` 计数；启动、改保存目录、回环下载、重启与退出各阶段断言 product/通知/设备 PATCH/sync events/sync items 均为 0。
+- **鉴权/状态回归**：`gateway.rs::removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged` 以真实 `/rpc` 有效凭据覆盖 `agent.cloudNotify.*` 与 `agent.sync.*`，断言 Unsupported、任务/队列/快照不变、错误凭据仍 401、本地 `system.ping` 正常；`run_agent_startup_serves_legacy_state_without_cloud_notify_requests` 保留旧状态零产品请求断言。
+- **Web 真实页面**：`scripts/local/web/assistant_browser_check.mjs` 的 cloud API 零请求检查扩展到 `/api/v1/notifications*`、`/api/v1/sync/*`、`/api/v1/devices/current`；`clean`/`legacy` 两场景继续分别执行页面进入、创建任务、原有行保留、一次 `createMany`、关闭对话框与 assistant/cloudNotify 零调用断言。
+- **Local Check 真实执行**：`.github/workflows/local-check.yml` 将旧通知/同步移除回归与本地设置写路径回归由 OR 过滤器改为逐测试循环执行（每个测试独立 `cargo nextest ... --no-tests=fail`）；`check_workflows.py` 增加禁止关键测试被 OR 过滤器合并的静态检查。
+- **目标边界**：未重新启用扩展、移动端、CLI、其他平台构建；Windows 托管 runner 只提供编译与 GPUI 单测证据，不宣称真实托盘/声音/交互已验证；Docker 的 Debian 13/Web/就绪/无凭证拒绝/卷持久化/媒体/SHA 仍由 Local Build 的真实 Docker 路径验证（当前 SHA 待 CI）；未启动 06-1 第④组。
+- **验证状态**：本机未运行构建、测试、格式化或容器；C7 修改的 Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

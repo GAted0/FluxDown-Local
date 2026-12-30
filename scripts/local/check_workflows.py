@@ -387,6 +387,14 @@ def local_check_scope_issues(doc: dict) -> list[str]:
         for job in jobs.values()
         if isinstance(job, dict)
     )
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        job_text = "\n".join(job_run_texts(job))
+        if re.search(r"test\([^)]*\)\s*\|\s*test\(", job_text):
+            issues.append(
+                f"{job_id}: critical test selector must not collapse multiple tests behind an OR filter"
+            )
     if "--features web-ui" not in all_text:
         issues.append("local-check lost the Docker web-ui compile combination")
     return issues

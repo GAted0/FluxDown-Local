@@ -445,10 +445,18 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     observer
         .control("PATCH", "/api/v1/devices/current?probe=1")
         .await;
-    assert_eq!(observer.control_hits(), 2);
+    observer
+        .control("GET", "/api/v1/sync/events?probe=1")
+        .await;
+    observer
+        .control("PUT", "/api/v1/sync/items?probe=1")
+        .await;
+    assert_eq!(observer.control_hits(), 4);
     assert_eq!(observer.product_hits(), 0);
     assert_eq!(observer.notification_hits(), 0);
     assert_eq!(observer.device_patch_hits(), 0);
+    assert_eq!(observer.sync_events_hits(), 0);
+    assert_eq!(observer.sync_items_hits(), 0);
 
     let root = std::env::temp_dir().join(format!(
         "fluxdown-legacy-cloud-notify-stack-{}-{}",
@@ -511,6 +519,8 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert_eq!(observer.product_hits(), 0);
     assert_eq!(observer.notification_hits(), 0);
     assert_eq!(observer.device_patch_hits(), 0);
+    assert_eq!(observer.sync_events_hits(), 0);
+    assert_eq!(observer.sync_items_hits(), 0);
 
     let files = LoopbackFileServer::start().await;
     let created = rpc_call(
@@ -533,6 +543,8 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert_eq!(observer.product_hits(), 0);
     assert_eq!(observer.notification_hits(), 0);
     assert_eq!(observer.device_patch_hits(), 0);
+    assert_eq!(observer.sync_events_hits(), 0);
+    assert_eq!(observer.sync_items_hits(), 0);
 
     drop(client);
     terminate_child(
@@ -571,6 +583,8 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert_eq!(observer.product_hits(), 0);
     assert_eq!(observer.notification_hits(), 0);
     assert_eq!(observer.device_patch_hits(), 0);
+    assert_eq!(observer.sync_events_hits(), 0);
+    assert_eq!(observer.sync_items_hits(), 0);
 
     drop(restarted);
     terminate_child(
@@ -580,10 +594,12 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     .await;
     stack.agent = None;
     assert!(process_exists(daemon_pid));
-    assert_eq!(observer.control_hits(), 2);
+    assert_eq!(observer.control_hits(), 4);
     assert_eq!(observer.product_hits(), 0);
     assert_eq!(observer.notification_hits(), 0);
     assert_eq!(observer.device_patch_hits(), 0);
+    assert_eq!(observer.sync_events_hits(), 0);
+    assert_eq!(observer.sync_items_hits(), 0);
 
     send_signal(daemon_pid, "TERM");
     wait_for_process_exit(daemon_pid, Duration::from_secs(10)).await;
@@ -1096,6 +1112,8 @@ struct ObserverCounts {
     product: AtomicUsize,
     notification: AtomicUsize,
     device_patch: AtomicUsize,
+    sync_events: AtomicUsize,
+    sync_items: AtomicUsize,
 }
 
 struct CloudObserver {
@@ -1171,6 +1189,14 @@ impl CloudObserver {
     fn device_patch_hits(&self) -> usize {
         self.counts.device_patch.load(Ordering::SeqCst)
     }
+
+    fn sync_events_hits(&self) -> usize {
+        self.counts.sync_events.load(Ordering::SeqCst)
+    }
+
+    fn sync_items_hits(&self) -> usize {
+        self.counts.sync_items.load(Ordering::SeqCst)
+    }
 }
 
 impl Drop for CloudObserver {
@@ -1198,6 +1224,12 @@ async fn serve_cloud_observer(
         }
         if method.eq_ignore_ascii_case("PATCH") && path == "/api/v1/devices/current" {
             counts.device_patch.fetch_add(1, Ordering::SeqCst);
+        }
+        if path == "/api/v1/sync/events" {
+            counts.sync_events.fetch_add(1, Ordering::SeqCst);
+        }
+        if path == "/api/v1/sync/items" {
+            counts.sync_items.fetch_add(1, Ordering::SeqCst);
         }
         if path.starts_with("/api/v1/notifications/") {
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
