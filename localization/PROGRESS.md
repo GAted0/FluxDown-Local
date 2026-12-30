@@ -16,6 +16,7 @@
 - **R1 当前状态**：`local_stack_recovery` 的真实 CloudClient 独立对照、可失败观察器分类计数、旧同步/待发/偏好夹具、合成旧账号重启场景与 Local Check 精确入口已补强；`125332b3e` 的 Local Check #198 因 `cargo fmt` 失败，`1ebea5d3b` 已修正；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 累计通过。
 - **R2 当前状态**：Windows x64 便携 ZIP 的真实中文/空格解压路径、隔离 cwd/用户档案、真实桌面 agent/daemon 启动、偏好写入与重启读取、文件/无回退验收及 media-report 证据校验已实施；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 均成功，Local Build 产出三个保留工件。
 - **D1 当前状态**：Docker 内嵌 Web 的云远控方法导出、DTO、事件/快照字段、下载页远控行与指令路由、云派发目标与重连提示已移除；保留 link 配对/批准/撤销/授权设备、本地任务和队列；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
+- **D2 当前状态**：GPUI 下载页/新建下载已移除云远控目标、云任务行投影与远控命令派发，账号设备刷新不再调用 `agent.remote.reconnect`；保留已配对 LAN 目标、配对/批准/撤销、本地任务与离线下载路径；新增 Windows GPUI 精确测试，尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -112,6 +113,15 @@
 - **兼容测试**：`apply.test.ts` 新增旧快照含 `remoteTasks`、缺省该字段、旧 `remoteTasksChanged` 事件的正常加载/忽略测试；`target.test.ts` 覆盖 link 目标及旧云目标不解析；`batchPlan.test.ts` 覆盖本地任务规划。`assistant_browser_check.mjs` 增加 `agent.remote.*` RPC 独立计数/对照、远程 HTTP 路径零调用、legacy 快照含旧 `remoteTasks`/clean 缺省字段、legacy 宿主能力存在/clean 缺失时均零调用断言，并保留 clean/legacy 真实点击、登录、分页、一次 createMany 与弹窗关闭。
 - **合同**：`verify_contracts.py` 仅对 Web 方法表拒绝 `agent.remote.*` 回归，不要求 Rust 后端旧远控定义提前全删；Rust `removable_prefixes` 过渡条件保留。
 - **验证状态**：本机未运行构建、测试、格式化或容器；D1 修改的 GitHub Actions 结果**待 CI 验证**。
+
+## D2 GPUI 云远控入口清理（本轮；待 CI 验证）
+
+- **新建下载与设备选择**：`crates/downloads/src/pages/new_download.rs` 的 `new_download_targets` 改为 `paired_devices`，仅列出未撤销的已配对 LAN 设备；云账号设备不再出现在下载目标中。旧云目标 / 失效非本机选择设置 `target_unavailable`，显示不可用提示并禁止提交，不静默改投本机。`crates/app/src/windows/new_download.rs` 移除云设备名册/连接订阅，保留离线下载登录态。
+- **GPUI 命令与任务行**：`crates/downloads/src/controller.rs` 移除远端任务字段与投影；`RemoteTasksChanged` 只清理旧行不重放；`crates/app/src/downloads_port.rs` 删除 `agent.remote.dispatch/command/commandMany` 调用与结果转换；`crates/downloads/src/submission.rs` 的旧云目标不再产生命令、不写云目标偏好、不落本地任务；`crates/downloads/src/components/task_table.rs` 远端行不生成菜单/命令、任务操作仅本地；`crates/downloads/src/batch.rs` 移除远程批量合并。
+- **设备与账号**：`crates/downloads/src/model/devices.rs` 新增 `paired_devices`；下载侧栏、设备选择校验与任务代理上下文改用 LAN 配对设备；`crates/account/src/view.rs::refresh_devices` 不再发送 `AGENT_REMOTE_RECONNECT`，仍刷新 `agent.device.list`。
+- **保留的 D3/D4 引用**：协议/后端 `RemoteTaskDto`、`RemoteTaskStatus`、`RemoteTasksChanged`、`agent.remote.*` 定义与 `native/agent/src/remote.rs`、`crates/downloads/src/model/mod.rs::DownloadTaskView::remote`/`remote_can`、`model/dispatch.rs::remote_action_applies`、`Store::remote`/`replace_remote` 与远端 UI 防御分支暂保留，供 D3/D4 同批清理；不得把这些旧行变成 LAN 或本机命令。
+- **Windows GPUI 测试**：新增 `legacy_cloud_target_is_unavailable_and_never_falls_back_to_local`、`paired_targets_exclude_revoked_and_never_include_cloud_devices`、`legacy_remote_rows_never_generate_local_or_remote_commands`、`legacy_remote_tasks_event_is_ignored_without_surfacing_rows`、`legacy_cloud_target_never_dispatches_or_creates_local_tasks`；在 `gpui-check` 使用 `x86_64-pc-windows-msvc`、`fluxdown_ui_downloads --lib`、完整测试路径与 `--exact` 逐项校验，保留原助手/布局/`store::tests::local_settings_writes_do_not_route_through_cloud_sync` 入口与 Perl 环境。
+- **验证状态**：本机未运行构建、测试、格式化或容器；D2 修改的 GitHub Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

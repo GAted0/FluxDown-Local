@@ -288,6 +288,24 @@ jobs:
           one="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_settings --lib store::tests::local_settings_writes_do_not_route_through_cloud_sync -- --exact)"
           printf '%s\n' "$one" | grep -F "running 1 test"
           printf '%s\n' "$one" | grep -F "test store::tests::local_settings_writes_do_not_route_through_cloud_sync ... ok"
+      - name: GPUI download cloud remote removal regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
+          listing="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_downloads --lib -- --list)"
+          for test_name in \
+            pages::new_download::context_tests::legacy_cloud_target_is_unavailable_and_never_falls_back_to_local \
+            pages::new_download::context_tests::paired_targets_exclude_revoked_and_never_include_cloud_devices \
+            components::task_table::tests::legacy_remote_rows_never_generate_local_or_remote_commands \
+            controller::tests::legacy_remote_tasks_event_is_ignored_without_surfacing_rows \
+            submission::tests::legacy_cloud_target_never_dispatches_or_creates_local_tasks \
+            submission::tests::paired_target_uses_link_dispatch_with_explicit_dir; do
+            printf '%s\n' "$listing" | grep -Fx "${test_name}: test"
+            one="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_downloads --lib "$test_name" -- --exact)"
+            printf '%s\n' "$one" | grep -F "running 1 test"
+            printf '%s\n' "$one" | grep -F "test ${test_name} ... ok"
+          done
 
   web:
     name: Web SPA lint, test and build

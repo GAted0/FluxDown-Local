@@ -8,8 +8,8 @@
 use std::{collections::HashSet, rc::Rc, sync::Arc};
 
 use fluxdown_protocol::{
-    AgentEvent, AgentSnapshot, CaptureResolveParams, CloudDevice, DaemonEvent, LinkDeviceInfo,
-    PendingCaptureDto, ServiceEvent, TaskDto,
+    AgentEvent, AgentSnapshot, CaptureResolveParams, DaemonEvent, LinkDeviceInfo, PendingCaptureDto,
+    ServiceEvent, TaskDto,
 };
 use fluxdown_ui_components::toast;
 use fluxdown_ui_downloads::{
@@ -45,9 +45,7 @@ struct CaptureDispatch {
     /// 不带配置 / 队列 / 运行时目录），daemon 连上后需补投影一次。
     provisional: bool,
     handed: HashSet<String>,
-    cloud_devices: Vec<CloudDevice>,
     cloud_user: Option<String>,
-    cloud_connected: bool,
     agent_current: bool,
     linked_devices: Vec<LinkDeviceInfo>,
 }
@@ -57,14 +55,8 @@ impl Global for CaptureDispatch {}
 impl CaptureDispatch {
     fn set_cloud_user(&mut self, user: Option<&str>) {
         if self.cloud_user.as_deref() != user {
-            self.cloud_devices.clear();
-            self.cloud_connected = false;
             self.cloud_user = user.map(str::to_owned);
         }
-    }
-
-    fn set_cloud_connected(&mut self, connected: bool) {
-        self.cloud_connected = self.cloud_user.is_some() && connected;
     }
 }
 
@@ -182,15 +174,13 @@ pub fn install_captures(cx: &mut App) {
     let session = Desktop::global(cx).session.clone();
     let initial = session.read(cx).agent_snapshot().map(|body| {
         (
-            body.cloud_devices.clone(),
             body.linked_devices.clone(),
             body.pending_captures.clone(),
-            body.cloud_connection.state == fluxdown_protocol::CloudConnectionState::Connected,
             body.session.as_ref().map(|session| session.user.id.clone()),
         )
     });
-    if let Some((cloud, linked, pending, connected, user)) = initial {
-        cache_devices(cx, &cloud, &linked, connected, user.as_deref());
+    if let Some((linked, pending, user)) = initial {
+        cache_devices(cx, &linked, user.as_deref());
         sync_captures(cx, &pending);
     }
     cx.subscribe(&session, |_, signal, cx| match signal {
@@ -198,10 +188,7 @@ pub fn install_captures(cx: &mut App) {
             if let Some(body) = agent_body(snapshot) {
                 cache_devices(
                     cx,
-                    &body.cloud_devices,
                     &body.linked_devices,
-                    body.cloud_connection.state
-                        == fluxdown_protocol::CloudConnectionState::Connected,
                     body.session
                         .as_ref()
                         .map(|session| session.user.id.as_str()),
@@ -224,21 +211,8 @@ pub fn install_captures(cx: &mut App) {
                 }
                 sync_duplicate_hint(cx, None);
             }
-            ServiceEvent::Agent(AgentEvent::CloudConnectionChanged(connection)) => {
-                cx.global_mut::<CaptureDispatch>().set_cloud_connected(
-                    connection.state == fluxdown_protocol::CloudConnectionState::Connected,
-                );
-                sync_targets(cx);
-            }
             ServiceEvent::Agent(AgentEvent::PendingCapturesChanged(pending)) => {
                 sync_captures(cx, pending);
-            }
-            ServiceEvent::Agent(AgentEvent::CloudDevicesChanged(devices)) => {
-                let dispatch = cx.global_mut::<CaptureDispatch>();
-                if dispatch.cloud_user.is_some() {
-                    dispatch.cloud_devices.clone_from(devices);
-                }
-                sync_targets(cx);
             }
             ServiceEvent::Agent(AgentEvent::LinkedDevicesChanged(devices)) => {
                 cx.global_mut::<CaptureDispatch>()
@@ -276,22 +250,10 @@ pub fn install_captures(cx: &mut App) {
     .detach();
 }
 
-fn cache_devices(
-    cx: &mut App,
-    cloud: &[CloudDevice],
-    linked: &[LinkDeviceInfo],
-    connected: bool,
-    user: Option<&str>,
-) {
+fn cache_devices(cx: &mut App, linked: &[LinkDeviceInfo], user: Option<&str>) {
     let dispatch = cx.global_mut::<CaptureDispatch>();
     dispatch.set_cloud_user(user);
-    dispatch.set_cloud_connected(connected);
     dispatch.agent_current = true;
-    dispatch.cloud_devices = if user.is_some() {
-        cloud.to_vec()
-    } else {
-        Vec::new()
-    };
     dispatch.linked_devices = linked.to_vec();
 }
 
@@ -383,12 +345,7 @@ pub(crate) fn sync_targets(cx: &mut App) {
         return;
     };
     let form = dispatch.form.as_ref().and_then(WeakEntity::upgrade);
-    let targets = new_download_targets(
-        &dispatch.cloud_devices,
-        &dispatch.linked_devices,
-        dispatch.agent_current && dispatch.cloud_connected,
-        dispatch.agent_current,
-    );
+    let targets = new_download_targets(&dispatch.linked_devices, dispatch.agent_current);
     let (Some(form), Some(handle)) = (form, WindowRegistry::handle(cx, &WindowKey::NewDownload))
     else {
         return;
@@ -780,19 +737,13 @@ mod presence_tests {
     }
 
     #[test]
-    fn logout_and_account_switch_invalidate_presence_before_next_roster() {
+    fn logout_and_account_switch_only_update_offline_availability_user() {
         let mut dispatch = CaptureDispatch::default();
         dispatch.set_cloud_user(Some("account-a"));
-        dispatch.set_cloud_connected(true);
-        assert!(dispatch.cloud_connected);
+        assert_eq!(dispatch.cloud_user.as_deref(), Some("account-a"));
         dispatch.set_cloud_user(None);
-        assert!(!dispatch.cloud_connected);
-        dispatch.set_cloud_connected(true);
-        assert!(!dispatch.cloud_connected);
+        assert_eq!(dispatch.cloud_user, None);
         dispatch.set_cloud_user(Some("account-b"));
-        assert!(!dispatch.cloud_connected);
-        dispatch.set_cloud_connected(true);
-        dispatch.set_cloud_user(Some("account-c"));
-        assert!(!dispatch.cloud_connected);
+        assert_eq!(dispatch.cloud_user.as_deref(), Some("account-b"));
     }
 }

@@ -39,7 +39,7 @@ use crate::{
     },
     model::{
         aria2c::{FieldFill, plan_field_fill},
-        devices::{DeviceEntry, DeviceKind, DispatchTarget, other_devices, resolve_target},
+        devices::{DeviceEntry, DispatchTarget, paired_devices, resolve_target},
         dispatch::{RemoteDirCheck, check_remote_save_dir},
         new_download::{
             BuiltRequests, DEFAULT_HASH_ALGORITHM, DraftOptions, MAX_THREADS, OfflineDraft,
@@ -66,7 +66,7 @@ use crate::{
     },
 };
 use fluxdown_protocol::{
-    AgentSnapshot, CloudDevice, LinkDeviceInfo, PendingCaptureDto, QueueDto, SiteAuthCredentialDto,
+    AgentSnapshot, LinkDeviceInfo, PendingCaptureDto, QueueDto, SiteAuthCredentialDto,
 };
 use fluxdown_ui_components::{
     ControlExt as _, FluxIcon, IconControlExt as _, card, field_error, field_hint, field_label,
@@ -141,6 +141,8 @@ pub struct NewDownloadContext {
     /// 「下载到」可选「云端离线下载」：agent 支持离线下载且已登录 FluxCloud（宿主经
     /// [`NewDownloadView::set_offline_available`] 随会话更新）。
     pub offline_available: bool,
+    /// 旧云远控目标 / 已失效的非本机目标：显示不可用提示并禁止提交，不能静默回落本机。
+    pub target_unavailable: bool,
 }
 
 /// 从 agent 快照投影「新建下载」环境（无主窗口时的外部捕获确认、菜单入口共用规则）。
@@ -153,25 +155,15 @@ pub fn new_download_context_from_snapshot(snapshot: &AgentSnapshot) -> NewDownlo
         &snapshot.daemon.queues,
         None,
         None,
-        new_download_targets(
-            &snapshot.cloud_devices,
-            &snapshot.linked_devices,
-            snapshot.cloud_connection.state == fluxdown_protocol::CloudConnectionState::Connected,
-            true,
-        ),
+        new_download_targets(&snapshot.linked_devices, true),
     )
 }
 
 /// 「下载到」候选设备（云账号其他设备 + 已配对设备；名册里的本机、重复 id 已剔除，同名
 /// 设备已追加短码）。
 #[must_use]
-pub fn new_download_targets(
-    cloud: &[CloudDevice],
-    linked: &[LinkDeviceInfo],
-    cloud_current: bool,
-    service_current: bool,
-) -> Vec<DeviceEntry> {
-    other_devices(cloud, linked, cloud_current, service_current)
+pub fn new_download_targets(linked: &[LinkDeviceInfo], service_current: bool) -> Vec<DeviceEntry> {
+    paired_devices(linked, service_current)
 }
 
 /// 偏好 `remember_last_save_dir` 开启且有记录时沿用上次目录，否则用全局
@@ -228,29 +220,45 @@ pub(crate) fn build_new_download_context(
     let category_save_dir_history = history_enabled
         .then(|| read_category_save_dir_history(preferences.get(CATEGORY_SAVE_DIR_HISTORY_PREF)));
     // 「下载到」初值：侧栏选中设备 > 上次目标记忆（仅 `download.remember_last_target` 开启时，
-    // 缺省关闭）> 本机。`link:<fp>` 已挂接到云条目时解析为该云条目；目标已不存在则回退本机。
+    // 缺省关闭）> 本机。旧云目标或已不存在的非本机选择进入不可用提示，不能静默改投本机。
     let remember_target = preferences
         .get(REMEMBER_LAST_TARGET_PREF)
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
+    let remembered_text = preferences
+        .get(LAST_DOWNLOAD_TARGET_PREF)
+        .and_then(serde_json::Value::as_str);
     let remembered_target = || {
         if !remember_target {
             return None;
         }
-        preferences
-            .get(LAST_DOWNLOAD_TARGET_PREF)
-            .and_then(serde_json::Value::as_str)
+        remembered_text
             .and_then(DispatchTarget::from_pref)
             .and_then(|target| resolve_target(target, &targets))
     };
-    let target = selected_device
+    let selected = selected_device
         .and_then(|id| match id {
             crate::model::SidebarSelection::LOCAL_DEVICE => Some(DispatchTarget::Local),
             crate::model::SidebarSelection::ALL_DEVICES => None,
             id => resolve_target(DispatchTarget::Cloud(id.to_owned()), &targets),
-        })
-        .or_else(remembered_target)
-        .unwrap_or_default();
+        });
+    let selected_unavailable = selected_device.is_some_and(|id| {
+        id != crate::model::SidebarSelection::LOCAL_DEVICE
+            && id != crate::model::SidebarSelection::ALL_DEVICES
+            && selected.is_none()
+    });
+    let remembered_cloud = remembered_text.is_some_and(|value| value.starts_with("cloud:"));
+    let selected_fallback = matches!(
+        selected_device,
+        None | Some(crate::model::SidebarSelection::ALL_DEVICES)
+    );
+    let target_unavailable =
+        selected_unavailable || (selected_fallback && remember_target && remembered_cloud);
+    let target = if target_unavailable {
+        DispatchTarget::Local
+    } else {
+        selected.or_else(remembered_target).unwrap_or_default()
+    };
     let categories = fluxdown_protocol::CustomCategoryDto::from_preference(
         preferences.get(fluxdown_protocol::CUSTOM_CATEGORIES_PREF_KEY),
     );
@@ -283,6 +291,7 @@ pub(crate) fn build_new_download_context(
         targets,
         target,
         offline_available: false,
+        target_unavailable,
     }
 }
 
@@ -1055,6 +1064,9 @@ impl NewDownloadView {
     }
 
     fn can_submit(&self, cx: &App) -> bool {
+        if self.context.target_unavailable {
+            return false;
+        }
         if self.picking
             || self.checking_subfolder
             || self.preview_gate.is_active()
@@ -1285,6 +1297,7 @@ impl NewDownloadView {
             return;
         }
         self.target = target;
+        self.context.target_unavailable = false;
         self.refresh_remote_placeholder(window, cx);
         self.sync_duplicate_hint(window, cx);
         cx.notify();
@@ -1326,6 +1339,7 @@ impl NewDownloadView {
         self.context.targets = targets;
         if self.target != DispatchTarget::Local && self.target_entry().is_none() {
             self.target = DispatchTarget::Local;
+            self.context.target_unavailable = true;
             self.sync_duplicate_hint(window, cx);
         }
         self.refresh_remote_placeholder(window, cx);
@@ -1849,8 +1863,7 @@ impl NewDownloadView {
             NewDownloadSubmission::Remote(RemoteSubmission {
                 target: route.clone(),
                 device_label: entry.label.clone(),
-                target_offline: matches!(route, DispatchTarget::Cloud(_))
-                    && entry.online == Some(false),
+                target_offline: false,
                 items,
                 save_dir,
                 captures,
@@ -2354,7 +2367,7 @@ impl NewDownloadView {
     /// 「下载到」目标选择（页脚左侧）：本机 / 云设备 / 已配对设备；没有其他设备或选了云端离线
     /// 下载时不显示。
     fn render_target_picker(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.offline || self.context.targets.is_empty() {
+        if self.offline || (self.context.targets.is_empty() && !self.context.target_unavailable) {
             return None;
         }
         let mut options = vec![(
@@ -2370,13 +2383,7 @@ impl NewDownloadView {
         );
         let (icon, label) = match self.target_entry() {
             None => (FluxIcon::HardDrive, self.strings.this_device.clone()),
-            Some(entry) => (
-                match entry.kind {
-                    DeviceKind::Cloud => FluxIcon::Cloud,
-                    DeviceKind::Paired => FluxIcon::Network,
-                },
-                SharedString::from(entry.label.clone()),
-            ),
+            Some(entry) => (FluxIcon::Network, SharedString::from(entry.label.clone())),
         };
         let button = Button::new("new-download-target")
             .ghost()
@@ -2430,11 +2437,10 @@ impl NewDownloadView {
 
     /// 远端目标说明：离线 / 在线未知时先提示，再说明只发送链接、文件名与保存目录。
     fn remote_target_hint(&self, entry: &DeviceEntry) -> SharedString {
-        let offline = match (entry.online, entry.kind) {
-            (Some(true), _) => None,
-            (Some(false), DeviceKind::Cloud) => Some(&self.strings.target_offline_hint),
-            (Some(false), DeviceKind::Paired) => Some(&self.strings.target_paired_offline_hint),
-            (None, _) => Some(&self.strings.device_presence_unknown),
+        let offline = match entry.online {
+            Some(true) => None,
+            Some(false) => Some(&self.strings.target_paired_offline_hint),
+            None => Some(&self.strings.device_presence_unknown),
         };
         match offline {
             Some(offline) => {
@@ -2757,6 +2763,9 @@ impl NewDownloadView {
                     .min_w_0()
                     .children(self.render_target_picker(cx)),
             )
+            .when(self.context.target_unavailable, |this| {
+                this.child(field_error(self.strings.target_offline_hint.clone(), cx))
+            })
             .child(
                 Button::new("new-download-cancel")
                     .outline()
@@ -2884,7 +2893,7 @@ mod context_tests {
     fn device(id: &str) -> DeviceEntry {
         DeviceEntry {
             id: id.to_owned(),
-            kind: DeviceKind::Cloud,
+            kind: DeviceKind::Paired,
             link_fingerprint: None,
             link_online: None,
             label: id.to_owned(),
@@ -2943,12 +2952,12 @@ mod context_tests {
     }
 
     /// `last` = 上次目标记忆；`remember` = 记忆开关（`None` = 未设置）；`selected` = 侧栏选中设备。
-    fn target_for(
+    fn context_for(
         last: Option<&str>,
         remember: Option<bool>,
         selected: Option<&str>,
         targets: Vec<DeviceEntry>,
-    ) -> DispatchTarget {
+    ) -> NewDownloadContext {
         let mut preferences = BTreeMap::new();
         if let Some(last) = last {
             preferences.insert(LAST_DOWNLOAD_TARGET_PREF.to_owned(), json!(last));
@@ -2965,18 +2974,26 @@ mod context_tests {
             selected,
             targets,
         )
-        .target
     }
 
-    fn cloud(id: &str) -> DispatchTarget {
-        DispatchTarget::Cloud(id.to_owned())
+    fn target_for(
+        last: Option<&str>,
+        remember: Option<bool>,
+        selected: Option<&str>,
+        targets: Vec<DeviceEntry>,
+    ) -> DispatchTarget {
+        context_for(last, remember, selected, targets).target
+    }
+
+    fn link(id: &str) -> DispatchTarget {
+        DispatchTarget::Paired(id.to_owned())
     }
 
     #[test]
     fn last_target_ignored_unless_remember_enabled() {
         for remember in [None, Some(false)] {
             assert_eq!(
-                target_for(Some("cloud:phone"), remember, None, vec![device("phone")]),
+                target_for(Some("link:phone"), remember, None, vec![device("phone")]),
                 DispatchTarget::Local
             );
         }
@@ -2985,30 +3002,28 @@ mod context_tests {
     #[test]
     fn last_target_restored_when_remember_enabled() {
         assert_eq!(
-            target_for(Some("cloud:phone"), Some(true), None, vec![device("phone")]),
-            cloud("phone")
+            target_for(Some("link:phone"), Some(true), None, vec![device("phone")]),
+            link("phone")
         );
-        // 记录的设备已不在候选里：回退本机。
-        assert_eq!(
-            target_for(
-                Some("cloud:phone"),
-                Some(true),
-                None,
-                vec![device("tablet")]
-            ),
-            DispatchTarget::Local
+        // 记录的设备已不在候选里：安全不可用，不静默改投本机。
+        let stale = context_for(
+            Some("link:phone"),
+            Some(true),
+            None,
+            vec![device("tablet")],
         );
+        assert_eq!(stale.target, DispatchTarget::Local);
+        assert!(stale.target_unavailable);
     }
 
     #[test]
-    fn sidebar_device_overrides_remembered_target_regardless_of_switch() {
-        for remember in [None, Some(false), Some(true)] {
-            let targets = vec![device("dev-a"), device("dev-b")];
-            assert_eq!(
-                target_for(Some("cloud:dev-a"), remember, Some("dev-b"), targets),
-                cloud("dev-b")
-            );
-        }
+    fn legacy_cloud_target_is_unavailable_and_never_falls_back_to_local() {
+        let context = context_for(Some("cloud:phone"), Some(true), None, vec![device("phone")]);
+        assert_eq!(context.target, DispatchTarget::Local);
+        assert!(context.target_unavailable);
+        let selected = context_for(None, None, Some("cloud-device"), vec![device("phone")]);
+        assert_eq!(selected.target, DispatchTarget::Local);
+        assert!(selected.target_unavailable);
     }
 
     #[test]
@@ -3027,18 +3042,22 @@ mod context_tests {
     #[test]
     fn sidebar_all_or_missing_device_falls_back_to_gated_memory() {
         for selected in [crate::model::SidebarSelection::ALL_DEVICES, "gone"] {
-            assert_eq!(
-                target_for(
-                    Some("cloud:dev-a"),
-                    Some(true),
-                    Some(selected),
-                    vec![device("dev-a")]
-                ),
-                cloud("dev-a")
+            let remembered = context_for(
+                Some("link:dev-a"),
+                Some(true),
+                Some(selected),
+                vec![device("dev-a")],
             );
+            if selected == crate::model::SidebarSelection::ALL_DEVICES {
+                assert_eq!(remembered.target, link("dev-a"));
+                assert!(!remembered.target_unavailable);
+            } else {
+                assert_eq!(remembered.target, DispatchTarget::Local);
+                assert!(remembered.target_unavailable);
+            }
             assert_eq!(
                 target_for(
-                    Some("cloud:dev-a"),
+                    Some("link:dev-a"),
                     None,
                     Some(selected),
                     vec![device("dev-a")]
@@ -3050,5 +3069,33 @@ mod context_tests {
                 DispatchTarget::Local
             );
         }
+    }
+
+    #[test]
+    fn paired_targets_exclude_revoked_and_never_include_cloud_devices() {
+        let linked = vec![
+            serde_json::from_value::<LinkDeviceInfo>(json!({
+                "fingerprint": "fp-ok", "name": "LAN", "online": true,
+                "pairedAt": 0, "lastSeenAt": 0, "revoked": false
+            }))
+            .expect("linked"),
+            serde_json::from_value::<LinkDeviceInfo>(json!({
+                "fingerprint": "fp-revoked", "name": "Gone", "online": true,
+                "pairedAt": 0, "lastSeenAt": 0, "revoked": true
+            }))
+            .expect("revoked"),
+        ];
+        let targets = new_download_targets(&linked, true);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].target(), DispatchTarget::Paired("fp-ok".to_owned()));
+        assert!(targets[0].is_standalone_link());
+        assert!(resolve_target(
+            DispatchTarget::Paired("fp-revoked".to_owned()),
+            &targets
+        )
+        .is_none());
+        let local = context_for(None, None, None, targets);
+        assert_eq!(local.target, DispatchTarget::Local);
+        assert!(!local.target_unavailable);
     }
 }

@@ -520,42 +520,21 @@ impl AccountView {
         if self.devices_refreshing || self.host.read(cx).controller.is_stale() {
             return;
         }
-        let reconnect = !self.host.read(cx).controller.cloud_connected();
         let port = self.port(cx);
         self.devices_refreshing = true;
         self.last_error = None;
         self.devices_hold.start(cx);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let result = async {
-                if reconnect {
-                    port.execute(AccountCommand::Device {
-                        method: method::AGENT_REMOTE_RECONNECT,
-                        params: serde_json::json!({}),
-                    })
-                    .await?;
-                }
-                port.execute(AccountCommand::Device {
+            let result = port
+                .execute(AccountCommand::Device {
                     method: method::AGENT_DEVICE_LIST,
                     params: serde_json::json!({}),
                 })
-                .await
-            }
-            .await;
+                .await;
             let Ok(()) = this.update_in(cx, |this, window, cx| {
                 this.devices_refreshing = false;
-                if reconnect && result.is_ok() {
-                    window.push_notification(
-                        toast::success(crate::t(
-                            this.translator.read(cx),
-                            "cloudConnectionRetryStarted",
-                        )),
-                        cx,
-                    );
-                    cx.notify();
-                } else {
-                    this.notify_refresh_result(result.map(|_| ()), window, cx);
-                }
+                this.notify_refresh_result(result.map(|_| ()), window, cx);
             }) else {
                 // 对话框或窗口已释放，停止回写异步结果。
                 return;

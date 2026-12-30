@@ -600,7 +600,7 @@ impl DownloadView {
             controller.queues(),
             selected_queue,
             selected_device,
-            controller.other_devices(),
+            controller.paired_devices(),
         )
     }
 
@@ -1078,12 +1078,7 @@ impl DownloadView {
             }
             SidebarSelection::Device(id)
                 if id != SidebarSelection::LOCAL_DEVICE
-                    && id != SidebarSelection::ALL_DEVICES
-                    && !self
-                        .controller
-                        .other_devices()
-                        .iter()
-                        .any(|device| !device.is_standalone_link() && device.id == *id) =>
+                    && id != SidebarSelection::ALL_DEVICES =>
             {
                 self.selected_item = SidebarSelection::Download(DownloadFilter::ALL);
             }
@@ -1160,7 +1155,7 @@ impl DownloadView {
             .collect();
         let mut devices = HashMap::new();
         let mut device_roots = HashMap::new();
-        for device in self.controller.other_devices() {
+        for device in self.controller.paired_devices() {
             if let Some(root) = device.default_save_dir {
                 device_roots.insert(device.id.clone(), root);
             }

@@ -221,6 +221,33 @@ pub(crate) fn other_devices(
     entries
 }
 
+/// D2 下载页目标名册：只投影已配对且未撤销的局域网设备，不读取或合并云账号设备。
+#[must_use]
+pub(crate) fn paired_devices(linked: &[LinkDeviceInfo], service_current: bool) -> Vec<DeviceEntry> {
+    let mut entries = Vec::new();
+    let mut seen = HashSet::new();
+    for device in linked
+        .iter()
+        .filter(|device| !device.fingerprint.is_empty() && !device.revoked)
+    {
+        if !seen.insert(device.fingerprint.as_str()) {
+            continue;
+        }
+        entries.push(DeviceEntry {
+            id: device.fingerprint.clone(),
+            kind: DeviceKind::Paired,
+            link_fingerprint: None,
+            link_online: None,
+            label: device.name.trim().to_owned(),
+            online: service_current.then_some(device.online),
+            default_save_dir: clean_dir(device.default_save_dir.as_deref()),
+            path_style: paired_style(device),
+        });
+    }
+    disambiguate(&mut entries);
+    entries
+}
+
 /// 把持久化 / 旧选择解析到当前存在的目标：`link:<fp>` 已挂接到云条目时解析为该云条目；
 /// 目标已不存在返回 `None`（调用方回退本机）。
 #[must_use]

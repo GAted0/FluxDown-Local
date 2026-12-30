@@ -837,9 +837,8 @@ impl DownloadView {
         )
     }
 
-    /// 设备区：（有云端其他设备时）全部设备 + 本机 + 账号其他设备（含挂接直连）+ 独立直连设备。
-    /// 云条目可选中作为任务筛选，远程任务按目标设备计数；独立直连设备没有任务视图，点击打开
-    /// 「新建下载」并预选该设备，右键可下发 / 重命名 / 解除配对。在线状态用圆点；同名已消歧。
+    /// D2：下载页设备区只保留本机与已配对局域网设备；云账号设备在账号页管理。
+    /// 直连设备没有任务视图，点击打开「新建下载」并预选该设备，右键可下发 / 重命名 / 解除配对。
     fn render_devices_section(
         &self,
         first: bool,
@@ -851,11 +850,7 @@ impl DownloadView {
         let icon_size = theme.extended().icon.lg;
         let online_color = theme.extended().colors.success;
         let offline_color = theme.extended().colors.text_tertiary;
-        let (standalone, cloud): (Vec<_>, Vec<_>) = self
-            .controller
-            .other_devices()
-            .into_iter()
-            .partition(DeviceEntry::is_standalone_link);
+        let standalone = self.controller.paired_devices();
         let presence = |device: &DeviceEntry| {
             let dot = match device.online {
                 Some(true) => Some(online_color),
@@ -873,24 +868,12 @@ impl DownloadView {
             (label, dot)
         };
         let mut rows: Vec<(String, SharedString, FluxIcon, Option<Hsla>)> = Vec::new();
-        if !cloud.is_empty() {
-            rows.push((
-                SidebarSelection::ALL_DEVICES.to_owned(),
-                self.strings.all_devices.clone(),
-                FluxIcon::Layers,
-                None,
-            ));
-        }
         rows.push((
             SidebarSelection::LOCAL_DEVICE.to_owned(),
             self.strings.this_device.clone(),
             FluxIcon::Cpu,
             None,
         ));
-        rows.extend(cloud.iter().map(|device| {
-            let (label, dot) = presence(device);
-            (device.id.clone(), label, FluxIcon::Globe, dot)
-        }));
         let count = (rows.len() + standalone.len()) as f32;
         let mut items: Vec<AnyElement> = Vec::with_capacity(rows.len() + standalone.len());
         for (id, label, icon, dot) in rows {
@@ -1003,7 +986,7 @@ impl DownloadView {
                 self.controller
                     .preference(section.visibility_pref())
                     .and_then(serde_json::Value::as_bool),
-                self.controller.other_devices().len(),
+                self.controller.paired_devices().len(),
             ),
             _ => self
                 .controller

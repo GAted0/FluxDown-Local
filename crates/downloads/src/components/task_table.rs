@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use fluxdown_protocol::{RemoteCommandAction, RemoteCommandParams, RemoteTaskStatus};
+use fluxdown_protocol::RemoteTaskStatus;
 use fluxdown_ui_components::{
     CheckState, FluxIcon, check_mark, tabular_numbers, tooltip_view, truncated_text,
 };
@@ -615,7 +615,7 @@ pub(crate) fn task_menu_facts_for(store: &TaskStore, key: &RowKey) -> Option<Tas
     let row = store.get(key)?;
     Some(TaskMenuFacts {
         is_local: key.is_local(),
-        controllable: row.remote_status != Some(RemoteTaskStatus::Unknown),
+        controllable: key.is_local(),
         state: row.state,
         preparing: row.preparing,
         boosted: row.boosted,
@@ -1943,13 +1943,6 @@ impl DownloadTableDelegate {
             }
             ViewGroupBy::Type => self.type_bucket(self.categories.category_of(task)),
             ViewGroupBy::Queue => {
-                if task.source == TaskSource::Remote {
-                    return GroupBucket {
-                        key: "queue:remote".to_owned(),
-                        label: strings.remote_tasks.clone(),
-                        order: i64::MAX,
-                    };
-                }
                 let (label, order) = self
                     .queue_names
                     .iter()
@@ -3178,15 +3171,12 @@ impl DownloadTableDelegate {
         }
         let host = self.host.as_ref()?;
         let is_local = task.key.is_local();
+        // D2: 云远控旧行不提供悬停操作；保留的远端行模型只供后端过渡数据使用。
+        if !is_local {
+            return None;
+        }
         let with_detail = !self.prefs.detail_open;
-        let mut actions = row_actions(task, is_local, with_detail)
-            .filter(|action| {
-                is_local
-                    || action
-                        .remote_action()
-                        .is_some_and(|remote| task.remote_can(remote))
-            })
-            .peekable();
+        let mut actions = row_actions(task, is_local, with_detail).peekable();
         actions.peek()?;
         let theme = active_theme(cx);
         let tokens = theme.tokens();
@@ -4358,15 +4348,6 @@ impl RowAction {
         }
     }
 
-    /// 远程任务上对应的云端动作（打开 / 显示 / 详情没有远程对应）。
-    fn remote_action(self) -> Option<RemoteCommandAction> {
-        match self {
-            Self::Pause => Some(RemoteCommandAction::Pause),
-            Self::Resume | Self::Retry => Some(RemoteCommandAction::Resume),
-            Self::Open | Self::Reveal | Self::Detail => None,
-        }
-    }
-
     fn id(self) -> &'static str {
         match self {
             Self::Pause => "download-row-action-pause",
@@ -4411,32 +4392,14 @@ pub(crate) fn row_actions(
         .chain((is_local && with_detail).then_some(RowAction::Detail))
 }
 
-/// 单任务命令：本地任务走 daemon；远程任务只有暂停 / 继续 / 删除经 `agent.remote.command`
-/// 转发，且仅限云端状态允许该动作的任务（状态未知的任务不控制）。打开 / 显示没有本机
+/// 单任务命令：本地任务走 daemon；旧远端行不生成任何命令。打开 / 显示没有本机
 /// 文件、全局命令不属于单任务，返回 `None`。已完成的本地任务只在做种语义下响应：做种中可
 /// 「暂停」（停止做种）、做种已停止 / 达标且产物仍在可「继续」（恢复做种）；其余已完成任务不发
 /// 「继续」：引擎对完成态的 resume 会从头重新下载（#935），批量选择里混入的已完成任务必须跳过。
 fn task_command(row: &DownloadTaskView, action: ToolbarCommand) -> Option<DownloadsCommand> {
     let task_id = row.key.task_id().to_owned();
     if !row.key.is_local() {
-        let remote_action = match action {
-            ToolbarCommand::Resume => RemoteCommandAction::Resume,
-            ToolbarCommand::Pause => RemoteCommandAction::Pause,
-            ToolbarCommand::Delete => RemoteCommandAction::Delete,
-            ToolbarCommand::Open
-            | ToolbarCommand::Reveal
-            | ToolbarCommand::PauseAll
-            | ToolbarCommand::ResumeAll
-            | ToolbarCommand::RetryFailed => return None,
-        };
-        return row
-            .remote_can(remote_action)
-            .then_some(DownloadsCommand::RemoteCommand(RemoteCommandParams {
-                task_id,
-                action: remote_action,
-                command_id: None,
-                delete_files: false,
-            }));
+        return None;
     }
     Some(match action {
         ToolbarCommand::Resume
@@ -5227,8 +5190,7 @@ fn arm_reorder_timer(
 }
 
 impl DownloadView {
-    /// 选中集合 → 命令列表（远程任务生成逐条 `agent.remote.command`，派发前由 `coalesce_commands`
-    /// 把同动作的多条合并为 `agent.remote.commandMany`）。
+    /// 选中集合 → 本地命令列表；旧远端行不生成命令。
     pub(crate) fn commands_for_selection(
         &self,
         action: ToolbarCommand,
@@ -5257,8 +5219,7 @@ impl DownloadView {
         }
     }
 
-    /// 「删除」命令：本地走 daemon（`delete_files` 决定是否删文件）；远程任务经
-    /// `agent.remote.command`（`delete_files` 同样透传给目标设备），状态未知的任务不删。
+    /// 「删除」命令：本地走 daemon（`delete_files` 决定是否删文件）；旧远端行不生成命令。
     pub(crate) fn delete_commands(
         &self,
         keys: &[RowKey],
@@ -5271,19 +5232,9 @@ impl DownloadView {
                 if !delete_files {
                     return task_command(&row, ToolbarCommand::Delete);
                 }
-                if key.is_local() {
-                    return Some(DownloadsCommand::Delete {
-                        task_id: key.task_id().to_owned(),
-                        delete_files,
-                    });
-                }
-                row.remote_can(RemoteCommandAction::Delete).then(|| {
-                    DownloadsCommand::RemoteCommand(RemoteCommandParams {
-                        task_id: key.task_id().to_owned(),
-                        action: RemoteCommandAction::Delete,
-                        command_id: None,
-                        delete_files,
-                    })
+                key.is_local().then(|| DownloadsCommand::Delete {
+                    task_id: key.task_id().to_owned(),
+                    delete_files,
                 })
             })
             .collect()
@@ -5318,8 +5269,8 @@ impl DownloadView {
     }
 
     /// 执行一批命令。本地多任务删除先拆出走分块删除（见 [`crate::deletion`]）；同类多任务
-    /// 的暂停 / 继续 / 删除（本地与远程）先合并成批量 RPC
-    /// （见 [`coalesce_commands`]；远程为 `agent.remote.commandMany`），其余命令按 [`MAX_IN_FLIGHT`] 限制并发；幂等命令被
+    /// 的暂停 / 继续 / 删除先合并成批量 RPC（见 [`coalesce_commands`]），
+    /// 其余命令按 [`MAX_IN_FLIGHT`] 限制并发；幂等命令被
     /// agent 以可重试的 `Unavailable` 拒绝时退避重试。任一失败在页面横幅提示（按错误
     /// `reason` 给出原因，同一批里先失败的错误一直保留，后完成的成功不会冲掉它）。
     /// 单任务「继续」/「重新下载」在命令前登记旧状态、成功后确认开始；
@@ -8153,8 +8104,8 @@ mod tests {
     }
 
     #[test]
-    fn remote_task_commands_carry_typed_params_and_skip_uncontrollable_rows() {
-        use fluxdown_protocol::{RemoteCommandAction, RemoteTaskDto};
+    fn legacy_remote_rows_never_generate_local_or_remote_commands() {
+        use fluxdown_protocol::RemoteTaskDto;
         let row = |status: &str| {
             let dto = serde_json::from_value::<RemoteTaskDto>(serde_json::json!({
                 "id": "r1", "toDevice": "dev-b", "url": "https://example.com/a", "status": status
@@ -8162,24 +8113,17 @@ mod tests {
             .expect("remote task");
             DownloadTaskView::remote(&dto)
         };
-        let Some(DownloadsCommand::RemoteCommand(params)) =
-            task_command(&row("paused"), ToolbarCommand::Resume)
-        else {
-            panic!("paused remote task must resume through remote.command");
-        };
-        assert_eq!(params.task_id, "r1");
-        assert_eq!(params.action, RemoteCommandAction::Resume);
-        assert!(!params.delete_files);
-        // 状态不允许 / 未知 / 无远程对应的动作：不发命令。
-        assert!(task_command(&row("completed"), ToolbarCommand::Pause).is_none());
-        assert!(task_command(&row("paused"), ToolbarCommand::Pause).is_none());
-        assert!(task_command(&row("brandNewState"), ToolbarCommand::Delete).is_none());
-        assert!(task_command(&row("downloading"), ToolbarCommand::Reveal).is_none());
-        assert!(matches!(
-            task_command(&row("completed"), ToolbarCommand::Delete),
-            Some(DownloadsCommand::RemoteCommand(params))
-                if params.action == RemoteCommandAction::Delete
-        ));
+        for status in ["paused", "downloading", "completed", "failed", "unknown"] {
+            for action in [
+                ToolbarCommand::Pause,
+                ToolbarCommand::Resume,
+                ToolbarCommand::Delete,
+                ToolbarCommand::Open,
+                ToolbarCommand::Reveal,
+            ] {
+                assert!(task_command(&row(status), action).is_none(), "{status} must not dispatch");
+            }
+        }
     }
 
     /// #935：批量「继续」不得把已完成的本地任务交给 daemon（引擎对完成态的 resume 会从头重下）；

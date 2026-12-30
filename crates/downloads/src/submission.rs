@@ -22,7 +22,7 @@ use std::{
 use fluxdown_protocol::{
     ApplicationErrorCode, CaptureResolveParams, CategoryRouteDto, CreateTaskItem,
     CreateTaskOutcome, CreateTaskRequest, DaemonCreateTasksParams, DaemonCreateTasksResult,
-    LinkDispatchParams, RemoteDispatchParams, RpcErrorData,
+    LinkDispatchParams, RpcErrorData,
 };
 use fluxdown_ui_i18n::Translator;
 
@@ -254,10 +254,13 @@ impl NewDownloadSubmission {
     fn plan(self) -> SubmissionPlan {
         let mut best_effort = Vec::new();
         best_effort.extend(self.remember_save_dir_command());
-        best_effort.push(DownloadsCommand::SetLocalPreference {
-            key: LAST_DOWNLOAD_TARGET_PREF,
-            value: serde_json::Value::String(self.target().to_pref()),
-        });
+        let target = self.target();
+        if !matches!(target, DispatchTarget::Cloud(_)) {
+            best_effort.push(DownloadsCommand::SetLocalPreference {
+                key: LAST_DOWNLOAD_TARGET_PREF,
+                value: serde_json::Value::String(target.to_pref()),
+            });
+        }
         match self {
             Self::Tasks {
                 common,
@@ -344,14 +347,8 @@ impl NewDownloadSubmission {
                 let commands = items
                     .into_iter()
                     .filter_map(|item| match &target {
-                        DispatchTarget::Cloud(device_id) => {
-                            Some(DownloadsCommand::RemoteDispatch(RemoteDispatchParams {
-                                to_device: device_id.clone(),
-                                url: item.url,
-                                file_name: item.file_name,
-                                save_dir: save_dir.clone(),
-                            }))
-                        }
+                        // D2: 旧云远控目标不产生任何下发命令，也不能回落成本地建任务。
+                        DispatchTarget::Cloud(_) => None,
                         DispatchTarget::Paired(fingerprint) => {
                             Some(DownloadsCommand::LinkDispatch(LinkDispatchParams {
                                 fingerprint: fingerprint.clone(),
@@ -378,7 +375,7 @@ impl NewDownloadSubmission {
                     commands,
                     best_effort,
                     last_category_mode: None,
-                    remote: Some(RemoteInfo {
+                    remote: (!commands.is_empty() || direct).then_some(RemoteInfo {
                         device: device_label,
                         offline: target_offline,
                         direct,
@@ -1042,22 +1039,16 @@ mod tests {
     }
 
     #[test]
-    fn remote_submission_dispatches_each_link_with_target_default_dir_omitted() {
+    fn legacy_cloud_target_never_dispatches_or_creates_local_tasks() {
         let plan = NewDownloadSubmission::Remote(remote(
             DispatchTarget::Cloud("dev-b".to_owned()),
             &["https://a/1", "https://a/2"],
             None,
         ))
         .plan();
-        assert_eq!(plan.commands.len(), 2);
-        for command in &plan.commands {
-            let DownloadsCommand::RemoteDispatch(params) = command else {
-                panic!("cloud target must use remote.dispatch");
-            };
-            assert_eq!(params.to_device, "dev-b");
-            assert_eq!(params.save_dir, None);
-        }
-        // 偏好写入 + 捕获清理都是尽力而为，且没有污染本机保存目录偏好。
+        assert!(plan.commands.is_empty());
+        assert!(plan.remote.is_none());
+        // 偏好写入 + 捕获清理仍不做本机保存目录污染。
         assert!(plan.best_effort.iter().all(|command| !matches!(
             command,
             DownloadsCommand::SetLocalPreference { key, .. } if *key == LAST_SAVE_DIR_PREF
@@ -1070,10 +1061,9 @@ mod tests {
             command,
             DownloadsCommand::CaptureResolve(params) if !params.accepted && params.transaction_id == "cap-1"
         )));
-        assert!(plan.best_effort.iter().any(|command| matches!(
+        assert!(plan.best_effort.iter().all(|command| !matches!(
             command,
-            DownloadsCommand::SetLocalPreference { key, value }
-                if *key == LAST_DOWNLOAD_TARGET_PREF && value == "cloud:dev-b"
+            DownloadsCommand::SetLocalPreference { key, .. } if *key == LAST_DOWNLOAD_TARGET_PREF
         )));
     }
 
@@ -1100,7 +1090,7 @@ mod tests {
         let calls = RefCell::new(Vec::new());
         let report = block_on(run_submission(
             NewDownloadSubmission::Remote(remote(
-                DispatchTarget::Cloud("dev-b".to_owned()),
+                DispatchTarget::Paired("fp1".to_owned()),
                 &["https://a/1", "https://a/2", "https://a/3"],
                 None,
             )),
@@ -1108,7 +1098,7 @@ mod tests {
                 let index = calls.borrow().len();
                 calls
                     .borrow_mut()
-                    .push(matches!(command, DownloadsCommand::RemoteDispatch(_)));
+                    .push(matches!(command, DownloadsCommand::LinkDispatch(_)));
                 Box::pin(async move {
                     if index == 1 {
                         Err(RpcErrorData::new(ApplicationErrorCode::Unavailable, true)
@@ -1137,27 +1127,6 @@ mod tests {
         );
         // 3 条下发 + 目标偏好 + 捕获清理均已执行。
         assert_eq!(calls.borrow().len(), 5);
-        Ok(())
-    }
-
-    #[test]
-    fn all_dispatched_offline_target_mentions_it_will_run_later() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::load_embedded()?;
-        let translator = catalog.translator("en");
-        let mut submission = remote(
-            DispatchTarget::Cloud("dev-b".to_owned()),
-            &["https://a/1"],
-            None,
-        );
-        submission.target_offline = true;
-        let report = block_on(run_submission(
-            NewDownloadSubmission::Remote(submission),
-            |_| Box::pin(async { Ok(DownloadsResult::Unit) }),
-            hooks(),
-        ));
-        let notice = report.notice(&translator);
-        assert!(notice.ok);
-        assert!(notice.message.contains("offline"), "{}", notice.message);
         Ok(())
     }
 
