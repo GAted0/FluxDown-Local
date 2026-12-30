@@ -6,7 +6,7 @@
 - **S1 最新可核验 Actions 证据**：提交 `c4f5abaa57f95041499b43da138d611fb43d7792` 的 `Local Check`（run `52534403142`）全部 7 个 job 成功，包括 `Agent legacy cloud notify stack regression`、`Cloud notify removal regressions`、`P04 contract fixtures and static checks`、Rust/GPUI/Web 共用检查。
 - **S2 最新可核验 Actions 证据**：提交 `65e2442418e4857da09b4025956489f37d4bf5a8` 的 `Local Check`（run `52546578676`）成功，Windows `gpui-check`、静态工作流注册表检查、Rust/合同/Web 共用检查均通过。
 - **S3 最新可核验 Actions 证据**：提交 `88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 `Local Check`（run `52640361549`）成功，Windows 便携构建脚本静态检查、Rust/合同/Web 共用检查通过。
-- **S4 当前状态**：Local Build 已收窄为 full 的三项保留产品（Windows x64 便携、Docker amd64/arm64）；实现尚未提交/未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
+- **S4 最新可核验 Actions 证据**：提交 `bcd6583989de8933d9d4d2e15b7d11faa02e9d46` 的 `Local Check`（run `52653127307`）成功，静态工作流/构建脚本/本地规则与 `verify_acceptance.py --self-test`、Rust/合同/Web 共用检查通过；该 SHA 的完整 `Local Build` 尚未触发/未见结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -38,14 +38,14 @@
 - **验证状态**：`88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 Local Check（run `52640361549`）全部 job `success`；S3 实施完成并通过 CI 验证。S4 已实施待 CI 验证。
 - **CI 修复**：`15ba77e5f` 的 Agent 编译暴露 `diagnostics.rs` 中 `local-portable` 的 NMH 拉起分支返回 `Vec` 而普通分支为 `Option<DiagnosticCheckDto>`；已将本地便携分支改为 `None` 以匹配既有 `checks.extend(Option)` 语义；`88ae4a4f9` 修正后 Local Check 成功。
 
-## S4 Local Build 三产品收窄与工件集合验收（本轮；待 CI 验证）
+## S4 Local Build 三产品收窄与工件集合验收（本轮；Local Check 通过，Local Build 待 CI）
 
 - **Local Build 工作流**：`.github/workflows/local-build.yml` 删除 `source`/`extension` 生产作业、下载、上传、路径与条件；删除 `mode` 输入与 baseline 分支，正式构建固定 `full`；保留 `resolve`/`preflight`/复用 Local Check/Windows x64 便携/Docker amd64+arm64/最终验收；所有保留任务绑定同一 `github.sha`（同仓 PR 为 merge ref）；所有原生 Runner、只读权限和失败传播保留。
 - **工件与摘要**：只上传 `local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；删除 `local-build-meta` 与 `acceptance-report` 额外上传，refs/version 与验收报告写入步骤摘要；验收失败仍写报告、保留非零返回码。
 - **平台入口/预检**：`platform_build.py` 只允许 `windows`/`docker` 与 `full`，preflight 只要求保留脚本与 `verify_acceptance.py`，不再要求 `build_extension.py`/`make_source_bundle.py`；旧脚本保留在树中但不由本版执行。
 - **验收与静态合同**：`verify_acceptance.py` 移除 `check_extension`/`check_source` 调用，增加严格产品集合检查（三项目录、恰好 amd64/arm64、拒绝额外目录/架构），新增 self-test 正常三包与额外扩展/架构负例；保留 `expected_source_sha`/`source_sha` 与媒体工具 `source` 校验；`check_workflows.py` 新增上传/下载名称与路径、矩阵展开、保留 job/needs/runner、步骤摘要与失败处理静态检查及自检；`check_build_scripts.py`/`check_local_rules.py` 更新预检与旧入口防回归。
 - **文档**：同步 `POLICY.md`、`CI.md`、`PROGRESS.md`、`CONTRACTS.md`（如涉及）；保留 LICENSE、对应源码获取入口、同 SHA 构建脚本、第三方说明，不因只交付三项而取消源码可获得性。
-- **验证状态**：本机未运行构建、测试、格式化或容器；S4 修改的 Actions 结果**待 CI 验证**。
+- **验证状态**：`bcd6583989de8933d9d4d2e15b7d11faa02e9d46` 的 `Local Check`（run `52653127307`）成功；本机未运行构建、测试、格式化或容器；完整 `Local Build`（三项真实工件与最终验收）尚未见同 SHA 结果，**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 
