@@ -445,12 +445,8 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     observer
         .control("PATCH", "/api/v1/devices/current?probe=1")
         .await;
-    observer
-        .control("GET", "/api/v1/sync/events?probe=1")
-        .await;
-    observer
-        .control("PUT", "/api/v1/sync/items?probe=1")
-        .await;
+    observer.control("GET", "/api/v1/sync/events?probe=1").await;
+    observer.control("PUT", "/api/v1/sync/items?probe=1").await;
     assert_eq!(observer.control_hits(), 4);
     assert_eq!(observer.product_hits(), 0);
     assert_eq!(observer.notification_hits(), 0);
