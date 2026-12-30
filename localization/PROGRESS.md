@@ -5,6 +5,7 @@
 - **最近可核验的 Actions 证据**：提交 `3987015e9` 的 `Local Build` → `Resolve version and refs` job 失败（exit code 2）。**已确认**该提交的树中不包含 `scripts/local/**`（`git ls-tree -r --name-only HEAD` 无匹配），因此首个 `python3 scripts/local/record_refs.py` 无法打开文件（python 退出码 2）；已用补提交 `d1c4666ad` 补齐脚本。提交 `d1c4666ad` 的 `Local Check` → `static` 在 `check_build_scripts.py` 失败：旧正则把 `docker/server.Dockerfile` 末尾的本地 `HEALTHCHECK ... curl http://127.0.0.1:.../ping` 误判为 URL 下载；已改为仅拒绝非回环主机的 curl/wget URL，回环健康检查允许。提交 `3e8b01b4f` 的 `Local Check` → `rust-tests` → `Engine tests` 失败（`cargo test -p fluxdown_engine --lib` exit 101；日志只给到 cargo 摘要，具体失败测试名尚未提供）。上游 v0.6.14 `rust-test` 用 `cargo nextest` 跑 engine 单测（每个测试独立进程）；已将 `rust-tests` 全部改为 `cargo nextest run --locked --no-tests=pass --lib` 并安装 `taiki-e/install-action@nextest`（上游同款），避免 engine 全局状态单测在 `cargo test` 共享进程并行执行下互相污染。提交 `e2c579d33` 的 `Local Build` → `windows-portable` 在 `record_refs.py` 失败：Windows runner 的 Python 标准输出编码为 cp1252，`print(markdown)` 的中文表头触发 `UnicodeEncodeError`（exit code 1）；已在该脚本 main 开头将 stdout/stderr `reconfigure(encoding="utf-8", errors="replace")`。提交 `287a056ae` 的 `Local Build` → `windows-portable` 在 Windows 构建完成后的报告生成阶段失败：`_common.tool_versions()` 对 `npm`（Windows 上 `shutil.which` 返回 `npm.CMD`）直接 `subprocess.run(["npm", ...])` 抛 `FileNotFoundError`（exit code 1）；已改为使用 `shutil.which` 解析出的完整路径、捕获 `OSError` 并标记不可用、以 UTF-8 解码；`_common` 同时将 stdout/stderr 设为 UTF-8。Windows 构建与解压副本校验本身已通过（`fluxdown_nmh 0.6.14-local`）。修复后的 P03 验证仍**待 CI 验证**，未通过前不得标为成功。
 - **S1 最新可核验 Actions 证据**：提交 `c4f5abaa57f95041499b43da138d611fb43d7792` 的 `Local Check`（run `52534403142`）全部 7 个 job 成功，包括 `Agent legacy cloud notify stack regression`、`Cloud notify removal regressions`、`P04 contract fixtures and static checks`、Rust/GPUI/Web 共用检查。
 - **S2 最新可核验 Actions 证据**：提交 `65e2442418e4857da09b4025956489f37d4bf5a8` 的 `Local Check`（run `52546578676`）成功，Windows `gpui-check`、静态工作流注册表检查、Rust/合同/Web 共用检查均通过。
+- **S3 最新可核验 Actions 证据**：提交 `88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 `Local Check`（run `52640361549`）成功，Windows 便携构建脚本静态检查、Rust/合同/Web 共用检查通过。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2 已完成，S3 已实施待 CI，S4 尚未实施）
@@ -27,14 +28,14 @@
 - **未覆盖（须单列）**：Windows 托管 runner 无交互桌面会话，不能验证真实托盘图标、声音播放/设备切换或人工窗口交互；本卡只验证 Windows 编译、测试与非交互启动断言，不宣称 GUI 交互已验证。
 - **CI 修复**：Windows `gpui-check` 首次运行因 `openssl-src` 调用 Git Bash 自带 `perl` 缺少 `Locale::Maketext::Simple` 失败；`GITHUB_PATH` 方案未改变 Git Bash 的 `perl` 解析，改为在每个 Windows cargo 步骤内显式前置 `/c/Strawberry/perl/bin:/c/Strawberry/c/bin` 到 `PATH`，并在准备步骤验证 `Locale::Maketext::Simple` 可加载；随后 `check_workflows.py` 又把多行 `cargo check ... \` 误判为缺少 `-p`，现先合并 shell 反斜杠续行再校验，并补正反自检；`65e2442418e4857da09b4025956489f37d4bf5a8` 的 Local Check 已通过。
 
-## S3 Windows 便携包与扩展专用入口收窄（本轮；S4 尚未实施）
+## S3 Windows 便携包与扩展专用入口收窄（历史；S4 尚未实施）
 
 - **Windows 包内容**：`build_windows_portable.py` 的 Cargo 包列表改为 `fluxdown_ui_app`/`fluxdown_agent`/`fluxdown_daemon`（启用 `desktop` 与 `local-portable` feature），`MAIN_EXES` 删除扩展 Native Messaging Host，复制/PE/版本资源/报告/解压校验同步去除；`verify_acceptance.py` 删除旧 Host 必选项并增加 `_nmh.exe` 注入负例自检；`check_local_rules.py` 增加包脚本与清单防回归检查。
 - **运行时/界面禁用**：新增 `local-portable` feature：agent 不启动 NMH IPC、不自动注册、不执行 NMH/ComSpec 诊断修复，Windows shell-open 与 Gateway 的扩展安装/状态入口返回 Unsupported；GPUI 设置隐藏扩展引导区，Web 关于页移除扩展商店安装卡片；共享下载接管、通用捕获、任务、RPC、鉴权、端口与本地通知保留。
 - **启动验证**：旧 `fluxdown_nmh --version` 冒烟替换为 `fluxdown-agent --server` 临时目录、无真实凭据、127.0.0.1 临时端口、60 秒超时并回收整个进程树的启动验证；FFmpeg/ffprobe/yt-dlp 既有校验和媒体测试保留。
 - **文档/路径**：`WINDOWS-FILES.md` 移除包内 Host 与 NMH 文件/注册表项，标明本地版移除项，补充便携启动失败临时日志；核实便携数据根仍以主程序 EXE 所在目录的 `portable_data` 为准，未引入调用者工作目录依赖。
-- **验证状态**：本机未运行构建、测试或格式化；S3 修改的 Actions 结果**待 CI 验证**。S4 尚未实施。
-- **CI 修复**：`15ba77e5f` 的 Agent 编译暴露 `diagnostics.rs` 中 `local-portable` 的 NMH 拉起分支返回 `Vec` 而普通分支为 `Option<DiagnosticCheckDto>`；已将本地便携分支改为 `None` 以匹配既有 `checks.extend(Option)` 语义，修复提交待同 SHA CI 验证。
+- **验证状态**：`88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 Local Check（run `52640361549`）全部 job `success`；S3 实施完成并通过 CI 验证。S4 尚未实施。
+- **CI 修复**：`15ba77e5f` 的 Agent 编译暴露 `diagnostics.rs` 中 `local-portable` 的 NMH 拉起分支返回 `Vec` 而普通分支为 `Option<DiagnosticCheckDto>`；已将本地便携分支改为 `None` 以匹配既有 `checks.extend(Option)` 语义；`88ae4a4f9` 修正后 Local Check 成功。
 
 ## 阶段表（P00–P11）
 
