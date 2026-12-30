@@ -154,11 +154,10 @@ fn stable_merge<T: Copy>(previous: &[RowId], sorted: &[(RowId, T)]) -> Vec<(RowI
         .collect()
 }
 
-/// 本地 / 远程两套下标交错映射到同一张位图。
+/// 本地行下标映射到位图。
 fn slot(id: RowId) -> usize {
     match id {
         RowId::Local(ix) => ix * 2,
-        RowId::Remote(ix) => ix * 2 + 1,
     }
 }
 
@@ -176,7 +175,7 @@ mod tests {
     fn ids(rows: &[(RowId, ())]) -> Vec<usize> {
         rows.iter()
             .map(|(id, _)| match id {
-                RowId::Local(ix) | RowId::Remote(ix) => *ix,
+                RowId::Local(ix) => *ix,
             })
             .collect()
     }

@@ -401,8 +401,6 @@ def local_check_scope_issues(doc: dict) -> list[str]:
         "legacy_sync_account_state_preserves_preferences_without_sync_requests",
         "pages::new_download::context_tests::legacy_cloud_target_is_unavailable_and_never_falls_back_to_local",
         "pages::new_download::context_tests::paired_targets_exclude_revoked_and_never_include_cloud_devices",
-        "components::task_table::tests::legacy_remote_rows_never_generate_local_or_remote_commands",
-        "controller::tests::legacy_remote_tasks_event_is_ignored_without_surfacing_rows",
         "submission::tests::legacy_cloud_target_never_dispatches_or_creates_local_tasks",
         "submission::tests::paired_target_uses_link_dispatch_with_explicit_dir",
         "fluxdown_ui_downloads --lib",

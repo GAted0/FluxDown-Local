@@ -68,11 +68,9 @@ pub use agent::{
     PlatformIntegrationDto, PlatformOpenPathParams, PlatformToggleParams,
     PlatformUrlProtocolParams, PluginFavoriteResultDto, PluginFavoriteSetRequest,
     PluginFavoritesDto, PowerAction, PowerArmParams, PowerLowSpeedCondition, PowerStatusDto,
-    PrivatePluginInstallRequest, PrivatePluginListDto, ProfileAvatarSetParams,
-    REMOTE_COMMAND_MANY_MAX, ReleaseNoteDto, RemoteCommandAction, RemoteCommandFailure,
-    RemoteCommandManyParams, RemoteCommandManyResult, RemoteCommandParams, RemoteDispatchParams,
-    RemoteDispatchResult, RemoteTaskDto, RemoteTaskStatus, ShellStatusDto, TrayUnavailableReason,
-    UpdateFailure, UpdateInstallKind, UpdateManualReason, UpdatePhase, UpdateStatusDto,
+    PrivatePluginInstallRequest, PrivatePluginListDto, ProfileAvatarSetParams, ReleaseNoteDto,
+    ShellStatusDto, TrayUnavailableReason, UpdateFailure, UpdateInstallKind, UpdateManualReason,
+    UpdatePhase, UpdateStatusDto,
 };
 pub use cloud_offline::{
     OfflineCreateParams, OfflineCreateResultDto, OfflineFetchParams, OfflineFetchResultDto,

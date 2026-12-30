@@ -84,6 +84,44 @@
     {
       "file": "native/agent/src",
       "tokens": ["notify_feed", "with_notify_feed", "NotifyFeed", "notify.delivery"]
+    },
+    {
+      "file": "native/protocol/src/agent.rs",
+      "tokens": [
+        "RemoteTaskDto",
+        "RemoteTaskStatus",
+        "RemoteDispatchParams",
+        "RemoteDispatchResult",
+        "RemoteCommandAction",
+        "RemoteCommandParams",
+        "RemoteCommandManyParams",
+        "RemoteCommandFailure",
+        "RemoteCommandManyResult",
+        "REMOTE_COMMAND_MANY_MAX"
+      ]
+    },
+    {
+      "file": "native/protocol/src/event.rs",
+      "tokens": ["RemoteTasksChanged", "RemoteTaskDto", "pub remote_tasks"]
+    },
+    {
+      "file": "native/agent/src/state.rs",
+      "tokens": ["remote_bindings", "pub remote_tasks"]
+    },
+    {
+      "file": "crates/downloads/src",
+      "tokens": [
+        "RemoteTaskDto",
+        "RemoteTaskStatus",
+        "RemoteCommandAction",
+        "replace_remote",
+        "RowId::Remote",
+        "RowKey::Remote",
+        "TaskSource::Remote",
+        "remote_status",
+        "to_device",
+        "DownloadTaskView::remote"
+      ]
     }
   ]
 }

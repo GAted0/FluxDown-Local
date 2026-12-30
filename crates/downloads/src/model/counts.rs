@@ -20,9 +20,6 @@ pub(crate) struct SidebarCounts {
     /// 本地任务按队列。
     by_queue: HashMap<String, usize>,
     local: usize,
-    remote: usize,
-    /// 远程任务按目标设备。
-    by_device: HashMap<String, usize>,
 }
 
 impl SidebarCounts {
@@ -55,24 +52,11 @@ impl SidebarCounts {
                 self.by_category.insert(id.to_owned(), buckets);
             }
         });
-        match task.source {
-            TaskSource::Local => {
-                self.local += 1;
-                match self.by_queue.get_mut(&task.queue_id) {
-                    Some(count) => *count += 1,
-                    None => {
-                        self.by_queue.insert(task.queue_id.clone(), 1);
-                    }
-                }
-            }
-            TaskSource::Remote => {
-                self.remote += 1;
-                match self.by_device.get_mut(&task.to_device) {
-                    Some(count) => *count += 1,
-                    None => {
-                        self.by_device.insert(task.to_device.clone(), 1);
-                    }
-                }
+        self.local += 1;
+        match self.by_queue.get_mut(&task.queue_id) {
+            Some(count) => *count += 1,
+            None => {
+                self.by_queue.insert(task.queue_id.clone(), 1);
             }
         }
     }
@@ -99,16 +83,8 @@ impl SidebarCounts {
                 }
             }
         });
-        match task.source {
-            TaskSource::Local => {
-                self.local = self.local.saturating_sub(1);
-                decrement(&mut self.by_queue, &task.queue_id);
-            }
-            TaskSource::Remote => {
-                self.remote = self.remote.saturating_sub(1);
-                decrement(&mut self.by_device, &task.to_device);
-            }
-        }
+        self.local = self.local.saturating_sub(1);
+        decrement(&mut self.by_queue, &task.queue_id);
     }
 
     /// 与 `tasks.filter(|task| filter.matches(task, categories)).count()` 相同。
@@ -134,8 +110,8 @@ impl SidebarCounts {
     pub(crate) fn device(&self, device_id: &str) -> usize {
         match device_id {
             SidebarSelection::LOCAL_DEVICE => self.local,
-            SidebarSelection::ALL_DEVICES => self.local + self.remote,
-            id => self.by_device.get(id).copied().unwrap_or(0),
+            SidebarSelection::ALL_DEVICES => self.local,
+            _ => 0,
         }
     }
 }
@@ -181,13 +157,6 @@ mod tests {
         DownloadTaskView::local(&dto, None, false)
     }
 
-    fn remote(id: usize, device: &str, status: i32) -> DownloadTaskView {
-        let mut view = local(id, "r.bin", status, "main");
-        view.source = TaskSource::Remote;
-        view.to_device = device.to_owned();
-        view
-    }
-
     fn custom(id: &str, mode: &str, extensions: &[&str], pattern: &str) -> CustomCategoryDto {
         CustomCategoryDto {
             id: id.to_owned(),
@@ -227,9 +196,6 @@ mod tests {
                 tasks.push(local(tasks.len(), name, status, queue));
             }
         }
-        tasks.push(remote(900, "dev-a", 1));
-        tasks.push(remote(901, "dev-a", 3));
-        tasks.push(remote(902, "dev-b", 2));
         tasks
     }
 

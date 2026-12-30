@@ -54,6 +54,10 @@ D3 云任务远控生产路径：Agent 不再构造/启动 `RemoteTaskService`�
 cloud remote HTTP/WS 方法与 socket 握手已删除，协议 `ALL_METHODS`/能力移除五个远控方法并列入 `forbidden_prefixes`；
 旧有凭据请求必须明确拒绝。LAN/本地任务正例保留；仅 D4 收尾的协议 DTO/事件/状态与 GPUI 防御存储仍保留。
 
+D4 云远控残留清理：删除 `AgentSnapshot.remote_tasks`、`RemoteTasksChanged` 与远控 DTO/状态/GPUI Remote 行模型；
+旧快照/旧状态含历史字段仍可读但被忽略，`offline_bindings` 保留且账号隔离不回归。真实 /rpc 负例覆盖 5 个旧远控方法，
+R1 observer 对 `/api/v1/tasks/*` REST、events SSE、ws 零请求且可命中控制探针。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

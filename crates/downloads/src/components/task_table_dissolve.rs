@@ -749,9 +749,7 @@ impl RowDissolve {
         let allowed = !state.reduce_motion;
         if !state.requested.is_empty() {
             visit(&mut |task, ix| {
-                let RowKey::Local(task_id) = &task.key else {
-                    return;
-                };
+                let RowKey::Local(task_id) = &task.key;
                 if !state.requested.contains_key(task_id) {
                     return;
                 }

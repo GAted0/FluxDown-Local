@@ -1,6 +1,6 @@
 //! 跨设备下发 / 远程任务控制的纯规则：目标保存目录校验、批量结果汇总、命令适用状态。
 
-use fluxdown_protocol::{PathStyle, RemoteCommandAction, RemoteTaskStatus, RpcErrorData};
+use fluxdown_protocol::{PathStyle, RpcErrorData};
 
 /// 远端保存目录输入的校验结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,25 +70,6 @@ impl DispatchSummary {
     }
 }
 
-/// 远程任务行是否可以执行该动作。云端状态未知（旧客户端不认识的新状态）的任务不控制；
-/// 暂停只适用于未结束且未暂停的任务，继续只适用于已暂停的任务，删除对任何已知状态有效
-/// （云端直接删除记录，目标设备据此删除其本地任务，不要求目标在线）。
-#[must_use]
-pub(crate) fn remote_action_applies(status: RemoteTaskStatus, action: RemoteCommandAction) -> bool {
-    match (status, action) {
-        (RemoteTaskStatus::Unknown, _) => false,
-        (
-            RemoteTaskStatus::Pending | RemoteTaskStatus::Accepted | RemoteTaskStatus::Downloading,
-            RemoteCommandAction::Pause | RemoteCommandAction::Cancel,
-        ) => true,
-        (RemoteTaskStatus::Paused, RemoteCommandAction::Resume | RemoteCommandAction::Cancel) => {
-            true
-        }
-        (_, RemoteCommandAction::Delete) => true,
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use fluxdown_protocol::{ApplicationErrorCode, ErrorReason};
@@ -150,20 +131,4 @@ mod tests {
         assert_eq!(summary.first_error, Some(offline));
     }
 
-    #[test]
-    fn remote_actions_only_apply_to_matching_known_states() {
-        use RemoteCommandAction::{Delete, Pause, Resume};
-        use RemoteTaskStatus::{Completed, Downloading, Paused, Pending, Unknown};
-        assert!(remote_action_applies(Downloading, Pause));
-        assert!(remote_action_applies(Pending, Pause));
-        assert!(!remote_action_applies(Paused, Pause));
-        assert!(remote_action_applies(Paused, Resume));
-        assert!(!remote_action_applies(Completed, Resume));
-        assert!(!remote_action_applies(Completed, Pause));
-        assert!(remote_action_applies(Completed, Delete));
-        // 未知状态一律不可控制，包括删除。
-        for action in [Pause, Resume, Delete] {
-            assert!(!remote_action_applies(Unknown, action));
-        }
-    }
 }

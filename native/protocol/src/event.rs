@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{
     AgentPreferencesDto, AgentSessionDto, CloudDevice, GatewayStatusDto, PendingCaptureDto,
-    PowerStatusDto, RemoteTaskDto, ShellStatusDto,
+    PowerStatusDto, ShellStatusDto,
 };
 use crate::daemon::{
     ComponentStatusDto, DaemonConfigSnapshot, DaemonRuntimeStatsDto, GroupDto, LinkDeviceInfo,
@@ -362,7 +362,6 @@ pub struct AgentSnapshot {
     pub gateway: GatewayStatusDto,
     pub cloud_devices: Vec<CloudDevice>,
     pub linked_devices: Vec<LinkDeviceInfo>,
-    pub remote_tasks: Vec<RemoteTaskDto>,
     pub pending_captures: Vec<PendingCaptureDto>,
     /// 等待本机确认的入站局域网配对请求。
     #[serde(default)]
@@ -394,7 +393,6 @@ impl AgentSnapshot {
             gateway: self.gateway.clone(),
             cloud_devices: self.cloud_devices.clone(),
             linked_devices: self.linked_devices.clone(),
-            remote_tasks: self.remote_tasks.clone(),
             pending_captures: self.pending_captures.clone(),
             link_pairing_requests: self.link_pairing_requests.clone(),
             link_discovered: self.link_discovered.clone(),
@@ -536,7 +534,6 @@ pub enum AgentEvent {
     LinkedDevicesChanged(Vec<LinkDeviceInfo>),
     LinkPairingRequestsChanged(Vec<crate::LinkPairingRequestDto>),
     LinkDiscoveredChanged(Vec<crate::LinkDiscoveredPeer>),
-    RemoteTasksChanged(Vec<RemoteTaskDto>),
     PendingCapturesChanged(Vec<PendingCaptureDto>),
     ShellChanged(ShellStatusDto),
     PowerChanged(PowerStatusDto),
@@ -767,7 +764,6 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
             // 会话结束（登出 / 被撤销）后账号维度的投影随之失效，不留旧账号的设备与任务。
             if snapshot.session.is_none() {
                 snapshot.cloud_devices.clear();
-                snapshot.remote_tasks.clear();
                 snapshot.cloud_connection = crate::CloudConnectionDto::default();
             }
         }
@@ -789,7 +785,6 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
             snapshot.link_pairing_requests.clone_from(requests);
         }
         AgentEvent::LinkDiscoveredChanged(peers) => snapshot.link_discovered.clone_from(peers),
-        AgentEvent::RemoteTasksChanged(tasks) => snapshot.remote_tasks.clone_from(tasks),
         AgentEvent::PendingCapturesChanged(captures) => {
             snapshot.pending_captures.clone_from(captures)
         }
@@ -1249,6 +1244,22 @@ mod tests {
             snapshot.cloud_connection,
             crate::CloudConnectionDto::default()
         );
+    }
+
+    #[test]
+    fn legacy_remote_tasks_snapshot_field_is_ignored_without_changing_shape() {
+        let clean = serde_json::to_value(super::AgentSnapshot::default()).expect("snapshot");
+        assert!(clean.get("remoteTasks").is_none());
+        let mut legacy = clean.clone();
+        legacy["remoteTasks"] = json!([{
+            "id": "r1",
+            "fromDevice": "a",
+            "toDevice": "b",
+            "url": "https://example.com/a"
+        }]);
+        let snapshot: super::AgentSnapshot =
+            serde_json::from_value(legacy).expect("legacy remote snapshot must remain readable");
+        assert_eq!(serde_json::to_value(&snapshot).expect("snapshot"), clean);
     }
 
     #[test]

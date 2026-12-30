@@ -230,7 +230,6 @@ impl Projection {
             | AgentEvent::GatewayChanged(_)
             | AgentEvent::LinkPairingRequestsChanged(_)
             | AgentEvent::LinkDiscoveredChanged(_)
-            | AgentEvent::RemoteTasksChanged(_)
             | AgentEvent::PendingCapturesChanged(_)
             | AgentEvent::ShellChanged(_)
             | AgentEvent::PowerChanged(_)

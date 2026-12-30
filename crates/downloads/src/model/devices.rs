@@ -1,8 +1,7 @@
 //! 侧栏设备区与「下载到」目标共用的设备投影：过滤本机、去重、合并、同名消歧。
 //!
 //! 「其他设备」= 云账号设备（去掉本机；同一台机器的直连记录挂接其上）+ 独立的局域网已配对
-//! 设备（排除对方已解除的）。选择 id 与远程任务的 `to_device` 同一空间：云设备用
-//! `CloudDevice::device_id`，独立已配对设备用指纹。
+//! 设备（排除对方已解除的）。选择 id：云设备用 `CloudDevice::device_id`，独立已配对设备用指纹。
 
 use std::collections::{HashMap, HashSet};
 
@@ -59,7 +58,7 @@ impl DispatchTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceEntry {
     /// 云设备 `device_id`（云条目，含挂接）/ 已配对设备指纹（独立直连条目）；
-    /// 同时是选择 id 与远程任务的 `to_device`。
+    /// 同时是选择 id。
     pub id: String,
     pub kind: DeviceKind,
     /// 挂接到本云条目的直连记录指纹；独立条目与未挂接的云条目为 `None`。

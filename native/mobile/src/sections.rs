@@ -27,8 +27,6 @@ pub const AGENT_CLOUD_CONNECTION: &str = "agent.cloudConnection";
 pub const AGENT_PREFERENCES: &str = "agent.preferences";
 /// `GatewayStatusDto`。
 pub const AGENT_GATEWAY: &str = "agent.gateway";
-/// `Vec<RemoteTaskDto>`。
-pub const AGENT_REMOTE_TASKS: &str = "agent.remoteTasks";
 /// `Vec<PendingCaptureDto>`。
 pub const AGENT_PENDING_CAPTURES: &str = "agent.pendingCaptures";
 /// `Vec<LinkPairingRequestDto>`：等待本机确认的入站局域网配对请求。
@@ -83,7 +81,6 @@ pub(crate) enum Section {
     AgentCloudConnection,
     AgentPreferences,
     AgentGateway,
-    AgentRemoteTasks,
     AgentPendingCaptures,
     AgentLinkPairingRequests,
     AgentLinkDiscovered,
@@ -96,13 +93,12 @@ pub(crate) enum Section {
 }
 
 impl Section {
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::AgentSession,
         Self::AgentSync,
         Self::AgentCloudConnection,
         Self::AgentPreferences,
         Self::AgentGateway,
-        Self::AgentRemoteTasks,
         Self::AgentPendingCaptures,
         Self::AgentLinkPairingRequests,
         Self::AgentLinkDiscovered,
@@ -125,7 +121,6 @@ impl Section {
             Self::AgentCloudConnection => AGENT_CLOUD_CONNECTION,
             Self::AgentPreferences => AGENT_PREFERENCES,
             Self::AgentGateway => AGENT_GATEWAY,
-            Self::AgentRemoteTasks => AGENT_REMOTE_TASKS,
             Self::AgentPendingCaptures => AGENT_PENDING_CAPTURES,
             Self::AgentLinkPairingRequests => AGENT_LINK_PAIRING_REQUESTS,
             Self::AgentLinkDiscovered => AGENT_LINK_DISCOVERED,
@@ -146,7 +141,6 @@ impl Section {
             Self::AgentCloudConnection => to_json(self.key(), &snapshot.cloud_connection),
             Self::AgentPreferences => to_json(self.key(), &snapshot.preferences),
             Self::AgentGateway => to_json(self.key(), &snapshot.gateway),
-            Self::AgentRemoteTasks => to_json(self.key(), &snapshot.remote_tasks),
             Self::AgentPendingCaptures => to_json(self.key(), &snapshot.pending_captures),
             Self::AgentLinkPairingRequests => to_json(self.key(), &snapshot.link_pairing_requests),
             Self::AgentLinkDiscovered => to_json(self.key(), &snapshot.link_discovered),
@@ -184,7 +178,6 @@ pub(crate) fn render_all(snapshot: &AgentSnapshot) -> Vec<String> {
 const SESSION_GROUP: &[Section] = &[
     Section::AgentSession,
     Section::AgentCloudConnection,
-    Section::AgentRemoteTasks,
 ];
 
 /// 事件可能改变的分区。整表替换（`SnapshotReplaced` / `DaemonSnapshotReplaced`）由投影改发
@@ -235,7 +228,6 @@ pub(crate) fn affected(event: &AgentEvent) -> &'static [Section] {
         AgentEvent::CloudConnectionChanged(_) => &[Section::AgentCloudConnection],
         AgentEvent::PreferencesChanged(_) => &[Section::AgentPreferences],
         AgentEvent::GatewayChanged(_) => &[Section::AgentGateway],
-        AgentEvent::RemoteTasksChanged(_) => &[Section::AgentRemoteTasks],
         AgentEvent::PendingCapturesChanged(_) => &[Section::AgentPendingCaptures],
         AgentEvent::LinkPairingRequestsChanged(_) => &[Section::AgentLinkPairingRequests],
         AgentEvent::LinkDiscoveredChanged(_) => &[Section::AgentLinkDiscovered],

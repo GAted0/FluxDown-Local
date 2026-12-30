@@ -4894,7 +4894,7 @@ mod tests {
         let (mut next_id, before_tasks) = socket_task_fingerprint(&mut socket, 2).await;
         let before_outbound = outbound_hits.load(Ordering::SeqCst);
 
-        for (index, (method, params)) in [
+        let removed_methods = [
             ("agent.cloudNotify.get", serde_json::json!({})),
             ("agent.cloudNotify.refresh", serde_json::json!({})),
             (
@@ -4981,10 +4981,9 @@ mod tests {
                 "agent.remote.commandMany",
                 serde_json::json!({ "taskIds": ["r1"], "action": "pause" }),
             ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        ];
+        let removed_count = removed_methods.len();
+        for (index, (method, params)) in removed_methods.into_iter().enumerate() {
             let id = next_id + i64::try_from(index).unwrap_or(i64::MAX);
             let response = socket_request(&mut socket, id, method, params).await;
             let RpcResponse::Failure(failure) = response else {
@@ -4997,7 +4996,7 @@ mod tests {
                 "unexpected rejection for {method}"
             );
         }
-        next_id += 32;
+        next_id += i64::try_from(removed_count).unwrap_or(i64::MAX);
 
         let after_wire = host.wire_snapshot().await;
         let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
@@ -5005,7 +5004,17 @@ mod tests {
         assert_eq!(after_wire["sequence"], before_wire["sequence"]);
         let before_snapshot = &before_wire["body"]["snapshot"];
         let after_snapshot = &after_wire["body"]["snapshot"];
-        for key in ["preferences", "gateway", "session", "cloudDevices"] {
+        assert!(before_snapshot.get("remoteTasks").is_none());
+        assert!(after_snapshot.get("remoteTasks").is_none());
+        for key in [
+            "preferences",
+            "gateway",
+            "session",
+            "cloudDevices",
+            "linkedDevices",
+            "linkPairingRequests",
+            "linkDiscovered",
+        ] {
             assert_eq!(after_snapshot[key], before_snapshot[key], "{key} changed");
         }
         assert_eq!(

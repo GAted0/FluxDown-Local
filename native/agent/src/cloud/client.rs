@@ -1536,7 +1536,7 @@ mod tests {
     use fluxdown_protocol::ErrorReason;
 
     use super::{CloudClient, CloudError};
-    use crate::state::{AgentState, CloudCredentials, StateStore};
+    use crate::state::{AgentState, CloudCredentials, OfflineBinding, StateStore};
 
     #[derive(Clone)]
     struct MockState {
@@ -2793,7 +2793,6 @@ mod tests {
         .await;
         let events = crate::event_hub::AgentEventHub::new(fluxdown_protocol::AgentSnapshot {
             session: Some(session_of("u1")),
-            remote_tasks: vec![serde_json::from_value(json!({"id": "r1"})).expect("task")],
             cloud_devices: vec![
                 serde_json::from_value(json!({"id": "1", "deviceId": "d"})).expect("device"),
             ],
@@ -2802,23 +2801,28 @@ mod tests {
         let client = client.with_events(events.clone());
         {
             let mut state = state.lock().await;
-            state
-                .remote_bindings
-                .insert("r1".to_owned(), "t1".to_owned());
+            state.offline_bindings.insert(
+                "t1".to_owned(),
+                OfflineBinding {
+                    task_id: "off1".to_owned(),
+                    file_idx: 0,
+                    audio_file_idx: None,
+                    domain_id: None,
+                },
+            );
         }
         client.clear_session().await.expect("clear");
         {
             let state = state.lock().await;
             assert!(state.credentials.is_none());
-            assert!(state.remote_bindings.is_empty());
-            // 接单绑定随账号暂存：重新登录同一账号后本机仍认得自己执行的任务。
-            assert_eq!(state.account_stash["u1"].remote_bindings["r1"], "t1");
+            assert!(state.offline_bindings.is_empty());
+            // 离线绑定随账号暂存：重新登录同一账号后仍可续签。
+            assert_eq!(state.account_stash["u1"].offline_bindings["t1"].task_id, "off1");
         }
         let fluxdown_protocol::SnapshotBody::Agent(snapshot) = events.snapshot().body else {
             panic!("agent snapshot expected");
         };
         assert!(snapshot.session.is_none());
-        assert!(snapshot.remote_tasks.is_empty());
         assert!(snapshot.cloud_devices.is_empty());
         drop(client);
         drop(state);

@@ -730,7 +730,6 @@ impl DiagnosticsService {
             "gateway": state.gateway,
             "preferences": state.preferences,
             "linkedDevices": state.linked_devices.len(),
-            "remoteTasks": state.remote_tasks.len(),
             "ipcEndpoint": crate::nmh::ipc_endpoint(),
         })
     }

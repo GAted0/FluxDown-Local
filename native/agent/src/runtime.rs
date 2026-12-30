@@ -2000,6 +2000,9 @@ mod tests {
         let control_hits = Arc::new(AtomicUsize::new(0));
         let product_hits = Arc::new(AtomicUsize::new(0));
         let notification_hits = Arc::new(AtomicUsize::new(0));
+        let remote_rest_hits = Arc::new(AtomicUsize::new(0));
+        let remote_sse_hits = Arc::new(AtomicUsize::new(0));
+        let remote_ws_hits = Arc::new(AtomicUsize::new(0));
         let observer_stop = tokio_util::sync::CancellationToken::new();
         let observer_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -2011,6 +2014,9 @@ mod tests {
         let observer_control_hits = control_hits.clone();
         let observer_product_hits = product_hits.clone();
         let observer_notification_hits = notification_hits.clone();
+        let observer_remote_rest_hits = remote_rest_hits.clone();
+        let observer_remote_sse_hits = remote_sse_hits.clone();
+        let observer_remote_ws_hits = remote_ws_hits.clone();
         let observer_stop_task = observer_stop.clone();
         let observer = tokio::spawn(async move {
             loop {
@@ -2021,6 +2027,9 @@ mod tests {
                         let control_hits = observer_control_hits.clone();
                         let product_hits = observer_product_hits.clone();
                         let notification_hits = observer_notification_hits.clone();
+                        let remote_rest_hits = observer_remote_rest_hits.clone();
+                        let remote_sse_hits = observer_remote_sse_hits.clone();
+                        let remote_ws_hits = observer_remote_ws_hits.clone();
                         tokio::spawn(async move {
                             let mut buffer = vec![0_u8; 4096];
                             let read = stream.read(&mut buffer).await.unwrap_or(0);
@@ -2047,6 +2056,13 @@ mod tests {
                                     notification_hits.fetch_add(1, Ordering::SeqCst);
                                     "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
                                 } else {
+                                    if path == "/api/v1/tasks/events" {
+                                        remote_sse_hits.fetch_add(1, Ordering::SeqCst);
+                                    } else if path == "/api/v1/tasks/ws" {
+                                        remote_ws_hits.fetch_add(1, Ordering::SeqCst);
+                                    } else if path.starts_with("/api/v1/tasks/") {
+                                        remote_rest_hits.fetch_add(1, Ordering::SeqCst);
+                                    }
                                     "HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
                                 }
                             };
@@ -2087,6 +2103,9 @@ mod tests {
         .expect("positive control observed");
         assert_eq!(product_hits.load(Ordering::SeqCst), 0);
         assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
         assert_eq!(super::fluxcloud_base_url(), "http://127.0.0.1:8720");
 
         let root = std::env::temp_dir().join(format!(
@@ -2277,6 +2296,9 @@ mod tests {
         assert!(!run.is_finished(), "idle run_agent must stay running");
         assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
         assert_eq!(product_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
 
         action_tx
             .send(MockDaemonAction::Event(DaemonEvent::TaskNotice(notice(
@@ -2292,6 +2314,9 @@ mod tests {
             .expect("send failed notice");
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
 
         action_tx
             .send(MockDaemonAction::Close)
@@ -2307,6 +2332,9 @@ mod tests {
             "run_agent must survive daemon reconnect"
         );
         assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
 
         drop(action_tx);
         cancel.cancel();
@@ -2321,6 +2349,9 @@ mod tests {
             .expect("mock daemon task panicked");
         assert_eq!(notification_hits.load(Ordering::SeqCst), 0);
         assert_eq!(product_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
         assert_eq!(control_hits.load(Ordering::SeqCst), 1);
 
         observer_stop.cancel();

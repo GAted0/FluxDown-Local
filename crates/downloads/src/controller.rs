@@ -551,7 +551,6 @@ impl DownloadsController {
         self.live_speeds.clear();
         self.local.clone_from(&snapshot.daemon.tasks);
         self.note_loading(&snapshot.daemon);
-        self.store.replace_remote(Vec::new());
         self.cloud_devices.clone_from(&snapshot.cloud_devices);
         self.cloud_connected =
             snapshot.cloud_connection.state == fluxdown_protocol::CloudConnectionState::Connected;
@@ -594,11 +593,6 @@ impl DownloadsController {
                 self.rebuild_all();
                 true
             }
-            // D2: 云远控旧任务不再进入 GPUI 投影；协议变体保留供 D3/D4 后端清理。
-            AgentEvent::RemoteTasksChanged(_) => {
-                self.store.replace_remote(Vec::new());
-                false
-            }
             AgentEvent::CloudDevicesChanged(devices) => {
                 self.cloud_devices.clone_from(devices);
                 true
@@ -608,7 +602,7 @@ impl DownloadsController {
                     connection.state == fluxdown_protocol::CloudConnectionState::Connected;
                 true
             }
-            // 会话结束（登出 / 被撤销）后不再展示旧账号的设备与远程任务。
+            // 会话结束（登出 / 被撤销）后不再展示旧账号的设备。
             AgentEvent::SessionChanged(session) => {
                 self.session_device = session
                     .as_ref()
@@ -1646,10 +1640,6 @@ mod tests {
         controller.apply_daemon_event(&DaemonEvent::Engine(WsServerMsg::TasksSnapshot {
             tasks: rows,
         }));
-        let mut remote = controller.store.local()[0].clone();
-        remote.key = crate::model::RowKey::Remote("remote-failed".into());
-        remote.source = crate::model::TaskSource::Remote;
-        controller.store.replace_remote(vec![remote]);
         let retry_ids = |controller: &DownloadsController| {
             controller
                 .retry_failed_commands()
@@ -2557,21 +2547,4 @@ mod tests {
         assert_eq!(controller.other_devices()[0].online, Some(true));
     }
 
-    fn remote_task(id: &str, from: &str, to: &str) -> fluxdown_protocol::RemoteTaskDto {
-        serde_json::from_value(json!({
-            "id": id, "fromDevice": from, "toDevice": to,
-            "url": "https://example.com/a", "status": "downloading"
-        }))
-        .expect("remote task")
-    }
-
-    #[test]
-    fn legacy_remote_tasks_event_is_ignored_without_surfacing_rows() {
-        let mut controller = DownloadsController::new(Arc::new(NullPort));
-        controller.apply_event(&agent(AgentEvent::RemoteTasksChanged(vec![
-            remote_task("sent", "dev-me", "dev-mac"),
-            remote_task("received", "dev-mac", "dev-me"),
-        ])));
-        assert!(controller.store().remote().is_empty());
-    }
 }

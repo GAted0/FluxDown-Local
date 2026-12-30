@@ -4,7 +4,7 @@ use gpui::{Pixels, SharedString, px};
 
 use super::{DownloadTableDelegate, VisibleRow, groups::Entity, row_at};
 use crate::model::{
-    DownloadTaskView, TaskSource,
+    DownloadTaskView,
     directory_tree::{DirectoryItem, DirectoryKind, DirectoryRow, flatten},
 };
 
@@ -26,33 +26,12 @@ impl DownloadTableDelegate {
     }
 
     fn directory_item(&self, task: &DownloadTaskView) -> DirectoryItem {
-        if task.source == TaskSource::Local {
-            DirectoryItem {
-                path: task.save_dir.clone(),
-                root: self.default_save_dir.clone(),
-                scope: String::new(),
-                scope_label: String::new(),
-                count: 1,
-            }
-        } else {
-            let scope = if task.to_device.is_empty() {
-                "remote".to_owned()
-            } else {
-                task.to_device.clone()
-            };
-            DirectoryItem {
-                path: task.save_dir.clone(),
-                root: self.device_roots.get(&scope).cloned().unwrap_or_default(),
-                scope_label: self.device_names.get(&scope).cloned().unwrap_or_else(|| {
-                    if task.to_device.is_empty() {
-                        self.strings.remote_tasks.to_string()
-                    } else {
-                        scope.clone()
-                    }
-                }),
-                scope,
-                count: 1,
-            }
+        DirectoryItem {
+            path: task.save_dir.clone(),
+            root: self.default_save_dir.clone(),
+            scope: String::new(),
+            scope_label: String::new(),
+            count: 1,
         }
     }
 
@@ -61,12 +40,11 @@ impl DownloadTableDelegate {
         visible: &mut Vec<VisibleRow>,
         entities: &[Entity],
         local: &[DownloadTaskView],
-        remote: &[DownloadTaskView],
     ) {
         let items: Vec<DirectoryItem> = entities
             .iter()
             .map(|entity| match *entity {
-                Entity::Task(id) => row_at(local, remote, id)
+                Entity::Task(id) => row_at(local, id)
                     .map(|task| self.directory_item(task))
                     .unwrap_or_default(),
                 Entity::Group(ix) => {

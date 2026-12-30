@@ -440,6 +440,14 @@ async fn cloud_observer_counts_only_matching_product_methods_and_paths() {
         ("POST", "/api/v1/sync/events?probe=1"),
         ("GET", "/api/v1/sync/items?probe=1"),
         ("GET", "/api/v1/tasks/remote?probe=1"),
+        ("POST", "/api/v1/tasks/dispatch?probe=1"),
+        ("POST", "/api/v1/tasks/commands?probe=1"),
+        ("POST", "/api/v1/tasks/t1/command?probe=1"),
+        ("POST", "/api/v1/tasks/t1/status?probe=1"),
+        ("POST", "/api/v1/tasks/progress?probe=1"),
+        ("POST", "/api/v1/tasks/presence?probe=1"),
+        ("GET", "/api/v1/tasks/events?probe=1"),
+        ("GET", "/api/v1/tasks/ws?probe=1"),
     ] {
         let response = observer.raw_product_request(method, path).await;
         if path.starts_with("/api/v1/notifications/") {
@@ -455,12 +463,15 @@ async fn cloud_observer_counts_only_matching_product_methods_and_paths() {
         }
     }
     assert_eq!(observer.control_hits(), 0);
-    assert_eq!(observer.product_hits(), 9);
+    assert_eq!(observer.product_hits(), 17);
     assert_eq!(observer.notification_hits(), 1);
     assert_eq!(observer.device_patch_hits(), 1);
     assert_eq!(observer.sync_events_hits(), 1);
     assert_eq!(observer.sync_items_hits(), 1);
     assert_eq!(observer.plan_catalog_hits(), 1);
+    assert_eq!(observer.remote_rest_hits(), 7);
+    assert_eq!(observer.remote_sse_hits(), 1);
+    assert_eq!(observer.remote_ws_hits(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -490,6 +501,9 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert_eq!(observer.sync_events_hits(), 0);
     assert_eq!(observer.sync_items_hits(), 0);
     assert_eq!(observer.plan_catalog_hits(), 0);
+    assert_eq!(observer.remote_rest_hits(), 0);
+    assert_eq!(observer.remote_sse_hits(), 0);
+    assert_eq!(observer.remote_ws_hits(), 0);
 
     let root = std::env::temp_dir().join(format!(
         "fluxdown-legacy-cloud-notify-stack-{}-{}",
@@ -1170,6 +1184,14 @@ fn legacy_agent_state_fixture(observer_url: &str, with_account: bool) -> Value {
         "syncPulled": false,
         "syncResetFrom": 4,
         "accountUid": if with_account { Some("legacy-account") } else { None },
+        "remoteTasks": [{ "id": "legacy-remote", "url": "https://example.com/legacy" }],
+        "remoteBindings": { "remote-1": "task-1" },
+        "accountStash": {
+            "legacy-other": {
+                "remoteBindings": { "remote-2": "task-2" },
+                "offlineBindings": {}
+            }
+        },
         "syncStash": {
             "legacy-other": {
                 "revision": 3,
@@ -1434,6 +1456,9 @@ struct ObserverCounts {
     sync_events: AtomicUsize,
     sync_items: AtomicUsize,
     plan_catalog: AtomicUsize,
+    remote_rest: AtomicUsize,
+    remote_sse: AtomicUsize,
+    remote_ws: AtomicUsize,
 }
 
 struct CloudObserver {
@@ -1542,6 +1567,18 @@ impl CloudObserver {
         self.counts.plan_catalog.load(Ordering::SeqCst)
     }
 
+    fn remote_rest_hits(&self) -> usize {
+        self.counts.remote_rest.load(Ordering::SeqCst)
+    }
+
+    fn remote_sse_hits(&self) -> usize {
+        self.counts.remote_sse.load(Ordering::SeqCst)
+    }
+
+    fn remote_ws_hits(&self) -> usize {
+        self.counts.remote_ws.load(Ordering::SeqCst)
+    }
+
     fn assert_only_plan_catalog_product_hits(&self) {
         assert_eq!(
             self.product_hits(),
@@ -1552,6 +1589,9 @@ impl CloudObserver {
         assert_eq!(self.device_patch_hits(), 0);
         assert_eq!(self.sync_events_hits(), 0);
         assert_eq!(self.sync_items_hits(), 0);
+        assert_eq!(self.remote_rest_hits(), 0);
+        assert_eq!(self.remote_sse_hits(), 0);
+        assert_eq!(self.remote_ws_hits(), 0);
     }
 
     fn assert_no_legacy_sync_endpoints(&self) {
@@ -1559,6 +1599,9 @@ impl CloudObserver {
         assert_eq!(self.device_patch_hits(), 0);
         assert_eq!(self.sync_events_hits(), 0);
         assert_eq!(self.sync_items_hits(), 0);
+        assert_eq!(self.remote_rest_hits(), 0);
+        assert_eq!(self.remote_sse_hits(), 0);
+        assert_eq!(self.remote_ws_hits(), 0);
     }
 }
 
@@ -1596,6 +1639,13 @@ async fn serve_cloud_observer(
         }
         if method.eq_ignore_ascii_case("GET") && path == "/api/v1/plans/catalog" {
             counts.plan_catalog.fetch_add(1, Ordering::SeqCst);
+        }
+        if path == "/api/v1/tasks/events" {
+            counts.remote_sse.fetch_add(1, Ordering::SeqCst);
+        } else if path == "/api/v1/tasks/ws" {
+            counts.remote_ws.fetch_add(1, Ordering::SeqCst);
+        } else if path.starts_with("/api/v1/tasks/") {
+            counts.remote_rest.fetch_add(1, Ordering::SeqCst);
         }
         if path.starts_with("/api/v1/notifications/") {
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"

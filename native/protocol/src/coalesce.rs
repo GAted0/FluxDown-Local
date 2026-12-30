@@ -190,7 +190,6 @@ fn touch(frame: &EventFrame) -> Touch<'_> {
             | AgentEvent::LinkedDevicesChanged(_)
             | AgentEvent::LinkPairingRequestsChanged(_)
             | AgentEvent::LinkDiscoveredChanged(_)
-            | AgentEvent::RemoteTasksChanged(_)
             | AgentEvent::PendingCapturesChanged(_)
             | AgentEvent::ShellChanged(_)
             | AgentEvent::PowerChanged(_)
