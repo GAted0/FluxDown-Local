@@ -93,6 +93,7 @@
 - **旧状态夹具**：`seed_legacy_cloud_notify_state` 使用脱敏旧 `cloudNotify`、旧同步状态/脏条目/选择/待发/历史/集合策略和偏好 revision；无账号场景继续全零并断言旧 `sync` 不进入快照、偏好保留。新增 `legacy_sync_account_state_preserves_preferences_without_sync_requests` 合成旧账号 fixture，覆盖启动、无损坏/未整库重置、会话保留、偏好本地写入、两次重启、旧同步字段不重放，并按端点区分通知/设备 PATCH/sync events/sync items 为零。
 - **调试地址与入口**：`cloud/client.rs` 保持 `ENDPOINT_EDITABLE = cfg!(debug_assertions)`，移除测试进程的 `FLUXCLOUD_BASE_URL` 注入；仅在回环观察器与临时目录使用脱敏虚构凭据。Local Check 保留原 `--exact --ignored` 真实 daemon 入口，新增 observer 对照与旧账号测试的独立名称、`running 1 test` 输出校验，`check_workflows.py` 校验这些入口且禁止 OR 合并关键测试。
 - **验证状态**：本机未运行构建、测试、格式化或容器；R1 修改的 Actions 结果**待 CI 验证**。
+- **CI 修复**：`125332b3e` 的 `cargo fmt --all --check` 报出 `local_stack_recovery.rs` 三处断言换行差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

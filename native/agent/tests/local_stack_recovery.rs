@@ -531,7 +531,11 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         json!("yes")
     );
     assert!(initial["body"]["snapshot"].get("sync").is_none());
-    assert_eq!(observer.product_hits(), 0, "startup must not issue product cloud requests");
+    assert_eq!(
+        observer.product_hits(),
+        0,
+        "startup must not issue product cloud requests"
+    );
 
     // Independent control through the loaded agent CloudClient (not a direct socket/control header):
     // `agent.plan.list` is a read-only public endpoint and must use the persisted loopback override.
@@ -542,7 +546,11 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         Some(json!({})),
     )
     .await;
-    assert_eq!(endpoint["result"]["baseUrl"], json!(observer_url), "{endpoint}");
+    assert_eq!(
+        endpoint["result"]["baseUrl"],
+        json!(observer_url),
+        "{endpoint}"
+    );
     let plan_control = rpc_call(
         &mut client,
         91,
@@ -762,7 +770,10 @@ async fn legacy_sync_account_state_preserves_preferences_without_sync_requests()
         .expect("decode persisted legacy sync account state");
         assert!(persisted.get("syncEntries").is_none());
         assert!(persisted.get("syncCollections").is_none());
-        assert_eq!(persisted["preferences"]["values"]["legacy.keep"], json!("yes"));
+        assert_eq!(
+            persisted["preferences"]["values"]["legacy.keep"],
+            json!("yes")
+        );
         observer.assert_no_legacy_sync_endpoints();
     }
 
