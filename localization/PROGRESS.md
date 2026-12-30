@@ -7,7 +7,8 @@
 - **S2 最新可核验 Actions 证据**：提交 `65e2442418e4857da09b4025956489f37d4bf5a8` 的 `Local Check`（run `52546578676`）成功，Windows `gpui-check`、静态工作流注册表检查、Rust/合同/Web 共用检查均通过。
 - **S3 最新可核验 Actions 证据**：提交 `88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 `Local Check`（run `52640361549`）成功，Windows 便携构建脚本静态检查、Rust/合同/Web 共用检查通过。
 - **S4 最新可核验 Actions 证据**：提交 `bcd6583989de8933d9d4d2e15b7d11faa02e9d46` 的 `Local Check`（run `52653127307`）成功，静态工作流/构建脚本/本地规则与 `verify_acceptance.py --self-test`、Rust/合同/Web 共用检查通过；该 SHA 的完整 `Local Build` 尚未触发/未见结果，**待 CI 验证**。
-- **C5 当前状态**：配置同步生产装配、同步服务模块、`agent.sync.*` 协议方法与云同步 HTTP 调用已移除；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
+- **C5 当前状态**：配置同步生产装配、同步服务模块、`agent.sync.*` 协议方法与云同步 HTTP 调用已移除；Local Check 已通过（见下），完整 Local Build 仍待 CI 验证。
+- **C5 最新可核验 Actions 证据**：提交 `01b397eb843590c0687426baf10037f0f9173372` 的 `Local Check`（run `52695545027`）成功，Web `syncV2.test.ts`、Rust/合同/共享静态与测试检查通过；C5 实施完成并通过 Local Check。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -56,8 +57,8 @@
 - **旧状态不重放**：`runtime.rs::run_agent_startup_serves_legacy_state_without_cloud_notify_requests` 在旧状态夹具中加入带脏标记的旧 `syncEntries`/`syncChoices`，断言启动后无同步/通知外联请求；C2 `LocalSettings` 测试继续断言本地写入不产生同步脏键或待发副作用。
 - **合同**：`rpc_surface_contract.json` 将 `agent.sync.` 移入 `forbidden_prefixes`；`outbound_baseline.json` 将 `agent-sync-module` 移入 `removed`，并登记 `sync_events`/`sync_pull`/`sync_push`/`SyncService` 禁止回退 token；`verify_contracts.py` 对 Rust/Web 方法表统一拒绝 `agent.sync.`，补充自检与移除记录断言。
 - **保留**：本地设置、日志级别、图标、revision/回滚/重启持久化、GPUI/Web 本地写入、共享受管功能、远控（`agent.remote.*`）、云认证/账号等非同步云路径与既有通知防回归不变。
-- **验证状态**：本机未运行构建、测试、格式化或容器；C5 修改的 Actions 结果**待 CI 验证**。
-- **CI 修复**：`1d10cc90d` 的 Web `syncV2.test.ts` 仍断言 Rust `agent.sync.*` 方法定义与 `ALL_METHODS` 保留，导致 1 个 Web 单测失败；已迁移为断言 14 个旧方法在 Rust 方法表/`ALL_METHODS`/Web `METHOD` 中均不存在，并保留 `DAEMON_PLUGIN_REMOVALS` 对照，修复提交待同 SHA CI 验证。
+- **验证状态**：`01b397eb843590c0687426baf10037f0f9173372` 的 `Local Check`（run `52695545027`）成功；本机未运行构建、测试、格式化或容器；完整 Local Build 仍待 CI 验证。
+- **CI 修复**：`1d10cc90d` 的 Web `syncV2.test.ts` 仍断言 Rust `agent.sync.*` 方法定义与 `ALL_METHODS` 保留，导致 1 个 Web 单测失败；已迁移为断言 14 个旧方法在 Rust 方法表/`ALL_METHODS`/Web `METHOD` 中均不存在，并保留 `DAEMON_PLUGIN_REMOVALS` 对照；`01b397eb8` 修正后 Local Check 成功。
 
 ## 阶段表（P00–P11）
 
