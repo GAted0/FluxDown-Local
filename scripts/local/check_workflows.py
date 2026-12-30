@@ -395,6 +395,15 @@ def local_check_scope_issues(doc: dict) -> list[str]:
             issues.append(
                 f"{job_id}: critical test selector must not collapse multiple tests behind an OR filter"
             )
+    for token in (
+        "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
+        "cloud_observer_counts_only_matching_product_methods_and_paths",
+        "legacy_sync_account_state_preserves_preferences_without_sync_requests",
+        "FLUXDOWN_TEST_DAEMON_BIN",
+        "--exact --ignored",
+    ):
+        if token not in all_text:
+            issues.append(f"local-check lost retained legacy stack test entry {token!r}")
     if "--features web-ui" not in all_text:
         issues.append("local-check lost the Docker web-ui compile combination")
     return issues

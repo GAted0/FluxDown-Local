@@ -427,6 +427,42 @@ async fn assert_full_quit(scheduled: bool) {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cloud_observer_counts_only_matching_product_methods_and_paths() {
+    let observer = CloudObserver::start().await;
+    for (method, path) in [
+        ("POST", "/api/v1/notifications/events?probe=1"),
+        ("PATCH", "/api/v1/devices/current?probe=1"),
+        ("GET", "/api/v1/sync/events?probe=1"),
+        ("PUT", "/api/v1/sync/items?probe=1"),
+        ("GET", "/api/v1/plans/catalog?probe=1"),
+        ("GET", "/api/v1/devices/current?probe=1"),
+        ("POST", "/api/v1/sync/events?probe=1"),
+        ("GET", "/api/v1/sync/items?probe=1"),
+        ("GET", "/api/v1/tasks/remote?probe=1"),
+    ] {
+        let response = observer.raw_product_request(method, path).await;
+        if path.starts_with("/api/v1/notifications/") {
+            assert!(
+                response.starts_with("HTTP/1.1 200 OK"),
+                "unexpected observer response for {method} {path}: {response}"
+            );
+        } else {
+            assert!(
+                response.starts_with("HTTP/1.1 404 Not Found"),
+                "unexpected observer response for {method} {path}: {response}"
+            );
+        }
+    }
+    assert_eq!(observer.control_hits(), 0);
+    assert_eq!(observer.product_hits(), 9);
+    assert_eq!(observer.notification_hits(), 1);
+    assert_eq!(observer.device_patch_hits(), 1);
+    assert_eq!(observer.sync_events_hits(), 1);
+    assert_eq!(observer.sync_items_hits(), 1);
+    assert_eq!(observer.plan_catalog_hits(), 1);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires FLUXDOWN_TEST_DAEMON_BIN=<absolute fluxdownd path>"]
 async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() {
@@ -453,6 +489,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert_eq!(observer.device_patch_hits(), 0);
     assert_eq!(observer.sync_events_hits(), 0);
     assert_eq!(observer.sync_items_hits(), 0);
+    assert_eq!(observer.plan_catalog_hits(), 0);
 
     let root = std::env::temp_dir().join(format!(
         "fluxdown-legacy-cloud-notify-stack-{}-{}",
@@ -488,6 +525,41 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         !has_corrupt_state_backup(&root),
         "legacy cloudNotify state must load without corrupt-state quarantine"
     );
+    assert_eq!(initial["body"]["snapshot"]["preferences"]["revision"], 5);
+    assert_eq!(
+        initial["body"]["snapshot"]["preferences"]["values"]["legacy.keep"],
+        json!("yes")
+    );
+    assert!(initial["body"]["snapshot"].get("sync").is_none());
+    assert_eq!(observer.product_hits(), 0, "startup must not issue product cloud requests");
+
+    // Independent control through the loaded agent CloudClient (not a direct socket/control header):
+    // `agent.plan.list` is a read-only public endpoint and must use the persisted loopback override.
+    let endpoint = rpc_call(
+        &mut client,
+        90,
+        fluxdown_protocol::method::AGENT_CLOUD_ENDPOINT_GET,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(endpoint["result"]["baseUrl"], json!(observer_url), "{endpoint}");
+    let plan_control = rpc_call(
+        &mut client,
+        91,
+        fluxdown_protocol::method::AGENT_PLAN_LIST,
+        Some(json!({})),
+    )
+    .await;
+    let plan_deadline = Instant::now() + RECOVERY_WAIT;
+    while observer.plan_catalog_hits() == 0 {
+        assert!(
+            Instant::now() < plan_deadline,
+            "agent.plan.list did not reach the loopback observer: {plan_control}"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(observer.plan_catalog_hits(), 1, "{plan_control}");
+    assert_eq!(observer.product_hits(), 1, "{plan_control}");
 
     let changed_dir = root.join("changed-save-dir");
     std::fs::create_dir_all(&changed_dir).expect("create changed save dir");
@@ -512,11 +584,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         daemon_config_value(snapshot, "default_save_dir") == Some(changed_text.as_str())
     })
     .await;
-    assert_eq!(observer.product_hits(), 0);
-    assert_eq!(observer.notification_hits(), 0);
-    assert_eq!(observer.device_patch_hits(), 0);
-    assert_eq!(observer.sync_events_hits(), 0);
-    assert_eq!(observer.sync_items_hits(), 0);
+    observer.assert_only_plan_catalog_product_hits();
 
     let files = LoopbackFileServer::start().await;
     let created = rpc_call(
@@ -536,11 +604,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     let downloaded = wait_for_local_file(&changed_dir.join("local.bin"), TOKEN_WAIT).await;
     assert_local_file(&downloaded);
     tokio::time::sleep(Duration::from_millis(700)).await;
-    assert_eq!(observer.product_hits(), 0);
-    assert_eq!(observer.notification_hits(), 0);
-    assert_eq!(observer.device_patch_hits(), 0);
-    assert_eq!(observer.sync_events_hits(), 0);
-    assert_eq!(observer.sync_items_hits(), 0);
+    observer.assert_only_plan_catalog_product_hits();
 
     drop(client);
     terminate_child(
@@ -572,15 +636,17 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         daemon_config_value(&restored, "default_save_dir"),
         Some(changed_text.as_str())
     );
+    assert_eq!(restored["body"]["snapshot"]["preferences"]["revision"], 5);
+    assert_eq!(
+        restored["body"]["snapshot"]["preferences"]["values"]["legacy.keep"],
+        json!("yes")
+    );
+    assert!(restored["body"]["snapshot"].get("sync").is_none());
     assert_eq!(
         std::fs::read(changed_dir.join("local.bin")).expect("restarted save file"),
         downloaded
     );
-    assert_eq!(observer.product_hits(), 0);
-    assert_eq!(observer.notification_hits(), 0);
-    assert_eq!(observer.device_patch_hits(), 0);
-    assert_eq!(observer.sync_events_hits(), 0);
-    assert_eq!(observer.sync_items_hits(), 0);
+    observer.assert_only_plan_catalog_product_hits();
 
     drop(restarted);
     terminate_child(
@@ -591,11 +657,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     stack.agent = None;
     assert!(process_exists(daemon_pid));
     assert_eq!(observer.control_hits(), 4);
-    assert_eq!(observer.product_hits(), 0);
-    assert_eq!(observer.notification_hits(), 0);
-    assert_eq!(observer.device_patch_hits(), 0);
-    assert_eq!(observer.sync_events_hits(), 0);
-    assert_eq!(observer.sync_items_hits(), 0);
+    observer.assert_only_plan_catalog_product_hits();
 
     send_signal(daemon_pid, "TERM");
     wait_for_process_exit(daemon_pid, Duration::from_secs(10)).await;
@@ -606,6 +668,114 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     let home = short_home(&root);
     if let Err(error) = std::fs::remove_dir_all(&home) {
         tracing::warn!(path = %home.display(), %error, "legacy stack HOME cleanup failed");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires FLUXDOWN_TEST_DAEMON_BIN=<absolute fluxdownd path>"]
+async fn legacy_sync_account_state_preserves_preferences_without_sync_requests() {
+    let daemon_binary = PathBuf::from(
+        std::env::var_os("FLUXDOWN_TEST_DAEMON_BIN").expect("FLUXDOWN_TEST_DAEMON_BIN is required"),
+    );
+    assert!(daemon_binary.is_absolute() && daemon_binary.is_file());
+
+    let observer = CloudObserver::start().await;
+    let root = std::env::temp_dir().join(format!(
+        "fluxdown-legacy-sync-account-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::create_dir_all(&root).expect("create legacy sync account root");
+    let daemon_pid_file = root.join("daemon.pid");
+    let wrapper = create_daemon_wrapper(&root, &daemon_binary, &daemon_pid_file);
+    let daemon_address = reserve_address();
+    let agent_address = reserve_address();
+    let agent_token_file = root.join("agent").join("agent.token");
+    let observer_url = observer.base_url();
+    seed_legacy_sync_account_state(&root, &observer_url);
+    let mut stack = StackGuard::new(daemon_pid_file.clone());
+    let mut expected_revision = 5_u64;
+    let mut daemon_pid = None;
+
+    for restart in 0..3 {
+        stack.agent = Some(spawn_agent(
+            &root,
+            &wrapper,
+            daemon_address,
+            agent_address,
+            &agent_token_file,
+        ));
+        let token = wait_for_token(&agent_token_file, TOKEN_WAIT).await;
+        let mut client = connect_agent(agent_address, &token).await;
+        let base_id = 1 + i64::from(restart) * 100;
+        hello(&mut client, base_id).await;
+        let snapshot = wait_snapshot(&mut client, base_id + 1, RECOVERY_WAIT, |snapshot| {
+            daemon_connected(snapshot)
+                && snapshot["body"]["snapshot"]["preferences"]["revision"]
+                    == json!(expected_revision)
+        })
+        .await;
+        assert!(!has_corrupt_state_backup(&root));
+        assert_eq!(
+            snapshot["body"]["snapshot"]["preferences"]["values"]["legacy.keep"],
+            json!("yes")
+        );
+        assert_eq!(
+            snapshot["body"]["snapshot"]["session"]["user"]["id"],
+            json!("legacy-account")
+        );
+        assert!(snapshot["body"]["snapshot"].get("sync").is_none());
+        observer.assert_no_legacy_sync_endpoints();
+        if restart == 0 {
+            let patched = rpc_call(
+                &mut client,
+                base_id + 2,
+                fluxdown_protocol::method::AGENT_PREFERENCES_PATCH,
+                Some(json!({
+                    "values": { "desktop.app_icon": "builtin:bolt" },
+                    "sync": true
+                })),
+            )
+            .await;
+            assert_eq!(patched["result"]["revision"], 6, "{patched}");
+            wait_snapshot(&mut client, base_id + 3, RECOVERY_WAIT, |snapshot| {
+                snapshot["body"]["snapshot"]["preferences"]["revision"] == 6
+                    && snapshot["body"]["snapshot"]["preferences"]["values"]["desktop.app_icon"]
+                        == json!("builtin:bolt")
+            })
+            .await;
+            expected_revision = 6;
+            daemon_pid = Some(wait_for_daemon_pid(&daemon_pid_file, None, RECOVERY_WAIT).await);
+        }
+        observer.assert_no_legacy_sync_endpoints();
+        drop(client);
+        terminate_child(
+            stack.agent.as_mut().expect("legacy sync account agent"),
+            Duration::from_secs(10),
+        )
+        .await;
+        stack.agent = None;
+        let persisted: Value = serde_json::from_slice(
+            &std::fs::read(root.join("agent").join("agent-state.json"))
+                .expect("read persisted legacy sync account state"),
+        )
+        .expect("decode persisted legacy sync account state");
+        assert!(persisted.get("syncEntries").is_none());
+        assert!(persisted.get("syncCollections").is_none());
+        assert_eq!(persisted["preferences"]["values"]["legacy.keep"], json!("yes"));
+        observer.assert_no_legacy_sync_endpoints();
+    }
+
+    let daemon_pid = daemon_pid.expect("daemon pid from initial sync account start");
+    send_signal(daemon_pid, "TERM");
+    wait_for_process_exit(daemon_pid, Duration::from_secs(10)).await;
+    stack.daemon_cleaned = true;
+    if let Err(error) = std::fs::remove_dir_all(&root) {
+        tracing::warn!(path = %root.display(), %error, "legacy sync account cleanup failed");
+    }
+    let home = short_home(&root);
+    if let Err(error) = std::fs::remove_dir_all(&home) {
+        tracing::warn!(path = %home.display(), %error, "legacy sync account HOME cleanup failed");
     }
 }
 
@@ -723,7 +893,6 @@ fn spawn_agent(
         .env("FLUXDOWN_DAEMON_BIND", daemon_address.to_string())
         .env("FLUXDOWN_DAEMON_URL", format!("ws://{daemon_address}/rpc"))
         .env("FLUXDOWN_AGENT_BIND", agent_address.to_string())
-        .env("FLUXCLOUD_BASE_URL", "http://127.0.0.1:1")
         .env_remove("FLUXDOWN_DATABASE_URL")
         .env_remove("FLUXDOWN_SHUTDOWN_DRY_RUN")
         .stdin(Stdio::null())
@@ -937,25 +1106,168 @@ fn byte_at(offset: u64) -> u8 {
     offset.wrapping_mul(31).wrapping_add(7).to_le_bytes()[0]
 }
 
-fn seed_legacy_cloud_notify_state(root: &Path, observer_url: &str) {
-    let agent_dir = root.join("agent");
-    std::fs::create_dir_all(&agent_dir).expect("create legacy agent state dir");
-    let fixture = json!({
-        "deviceId": "legacy-cloud-notify-device",
-        "deviceName": "Legacy Notify Device",
+fn legacy_agent_state_fixture(observer_url: &str, with_account: bool) -> Value {
+    let mut fixture = json!({
+        "deviceId": if with_account {
+            "legacy-sync-account-device"
+        } else {
+            "legacy-cloud-notify-device"
+        },
+        "deviceName": if with_account {
+            "Legacy Sync Account Device"
+        } else {
+            "Legacy Notify Device"
+        },
         "platform": "linux",
+        "preferences": {
+            "revision": 5,
+            "values": {
+                "appearance.theme_mode": "dark",
+                "desktop.app_icon": "builtin:bolt",
+                "legacy.keep": "yes"
+            }
+        },
         "cloudNotify": {
             "reporting": true,
             "includeUrl": true,
             "includeSaveDir": true
         },
+        "sync": {
+            "enabled": true,
+            "revision": 9,
+            "dirtyKeys": ["appearance.theme_mode"],
+            "lastError": "legacy",
+            "lastErrorReason": null,
+            "connected": true,
+            "halted": false,
+            "lastSyncedAtUnixMs": 123,
+            "localOnlyKeys": [],
+            "outdatedDevices": [],
+            "newerAppVersion": null,
+            "pendingCount": 1
+        },
+        "syncEntries": {
+            "appearance.theme_mode": {
+                "value": "dark",
+                "version": 3,
+                "dirty": true,
+                "deleted": false,
+                "editedAtMs": 123,
+                "lastDevice": "legacy-other"
+            }
+        },
+        "syncPulled": false,
+        "syncResetFrom": 4,
+        "accountUid": if with_account { Some("legacy-account") } else { None },
+        "syncStash": {
+            "legacy-other": {
+                "revision": 3,
+                "entries": {},
+                "pulled": true,
+                "remoteBindings": { "remote-1": "task-1" },
+                "offlineBindings": {},
+                "collections": {}
+            }
+        },
+        "syncUserDisabled": false,
+        "syncChoices": { "appearance.theme_mode": true },
+        "syncAckGeneration": 2,
+        "syncChoicesMigrated": true,
+        "syncDaemonShadow": { "appearance.theme_mode": "dark" },
+        "syncDataEpoch": "legacy-epoch",
+        "collectionPolicies": {
+            "rss.sources": {
+                "incoming": "ask",
+                "deletes": "keep",
+                "rssAutoDownload": false,
+                "syncCredentials": true
+            }
+        },
+        "syncUrlSafe": ["rss.sources:legacy-feed"],
+        "syncCollections": {
+            "members": {
+                "rss.sources:legacy-feed": {
+                    "shadow": {},
+                    "adoptNext": false,
+                    "appliedVersion": 2
+                }
+            },
+            "pending": [
+                {
+                    "id": "pending-legacy",
+                    "kind": "credentials",
+                    "key": "rss.sources:legacy-feed",
+                    "label": "Legacy feed",
+                    "missingFields": ["url"],
+                    "fields": { "name": "Legacy" },
+                    "members": [],
+                    "memberKeys": [],
+                    "outbound": false,
+                    "sourceDevice": "legacy-other",
+                    "wire": { "url": "http://127.0.0.1/legacy" }
+                }
+            ],
+            "history": [
+                {
+                    "id": "history-legacy",
+                    "key": "appearance.theme_mode",
+                    "label": "Theme",
+                    "change": "changed",
+                    "deviceName": "legacy-other",
+                    "atUnixMs": 123,
+                    "revertible": true,
+                    "previous": "light"
+                }
+            ],
+            "dataEpoch": "legacy-epoch",
+            "keepLocal": []
+        },
         "cloudBaseUrlOverride": observer_url
     });
+    if with_account {
+        fixture["credentials"] = json!({
+            "accessToken": "legacy-access-token-not-secret",
+            "refreshToken": "legacy-refresh-token-not-secret",
+            "expiresAtUnix": 4102444800_u64,
+            "issuer": observer_url,
+            "session": {
+                "user": {
+                    "id": "legacy-account",
+                    "email": "legacy@example.invalid",
+                    "lastLoginAt": null,
+                    "originId": null,
+                    "membershipOrdinal": null
+                },
+                "entitlements": {},
+                "currentPlan": null,
+                "device": {
+                    "id": "legacy-row",
+                    "deviceId": "legacy-sync-account-device"
+                },
+                "activeSubscription": null
+            }
+        });
+    }
+    fixture
+}
+
+fn write_legacy_agent_state(root: &Path, observer_url: &str, with_account: bool) {
+    let agent_dir = root.join("agent");
+    std::fs::create_dir_all(&agent_dir).expect("create legacy agent state dir");
+    let fixture = legacy_agent_state_fixture(observer_url, with_account);
     std::fs::write(
         agent_dir.join("agent-state.json"),
         serde_json::to_vec_pretty(&fixture).expect("encode legacy agent state"),
     )
     .expect("write legacy agent state");
+}
+
+fn seed_legacy_cloud_notify_state(root: &Path, observer_url: &str) {
+    write_legacy_agent_state(root, observer_url, false);
+}
+
+fn seed_legacy_sync_account_state(root: &Path, observer_url: &str) {
+    write_legacy_agent_state(root, observer_url, true);
 }
 
 fn has_corrupt_state_backup(root: &Path) -> bool {
@@ -1110,6 +1422,7 @@ struct ObserverCounts {
     device_patch: AtomicUsize,
     sync_events: AtomicUsize,
     sync_items: AtomicUsize,
+    plan_catalog: AtomicUsize,
 }
 
 struct CloudObserver {
@@ -1170,6 +1483,26 @@ impl CloudObserver {
         );
     }
 
+    async fn raw_product_request(&self, method: &str, path: &str) -> String {
+        let mut stream = TcpStream::connect(self.addr)
+            .await
+            .expect("connect cloud observer product probe");
+        let request = format!(
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            self.addr
+        );
+        stream
+            .write_all(request.as_bytes())
+            .await
+            .expect("write cloud observer product probe");
+        let mut response = Vec::new();
+        stream
+            .read_to_end(&mut response)
+            .await
+            .expect("read cloud observer product probe");
+        String::from_utf8_lossy(&response).into_owned()
+    }
+
     fn control_hits(&self) -> usize {
         self.counts.control.load(Ordering::SeqCst)
     }
@@ -1192,6 +1525,29 @@ impl CloudObserver {
 
     fn sync_items_hits(&self) -> usize {
         self.counts.sync_items.load(Ordering::SeqCst)
+    }
+
+    fn plan_catalog_hits(&self) -> usize {
+        self.counts.plan_catalog.load(Ordering::SeqCst)
+    }
+
+    fn assert_only_plan_catalog_product_hits(&self) {
+        assert_eq!(
+            self.product_hits(),
+            self.plan_catalog_hits(),
+            "unexpected product cloud request"
+        );
+        assert_eq!(self.notification_hits(), 0);
+        assert_eq!(self.device_patch_hits(), 0);
+        assert_eq!(self.sync_events_hits(), 0);
+        assert_eq!(self.sync_items_hits(), 0);
+    }
+
+    fn assert_no_legacy_sync_endpoints(&self) {
+        assert_eq!(self.notification_hits(), 0);
+        assert_eq!(self.device_patch_hits(), 0);
+        assert_eq!(self.sync_events_hits(), 0);
+        assert_eq!(self.sync_items_hits(), 0);
     }
 }
 
@@ -1221,11 +1577,14 @@ async fn serve_cloud_observer(
         if method.eq_ignore_ascii_case("PATCH") && path == "/api/v1/devices/current" {
             counts.device_patch.fetch_add(1, Ordering::SeqCst);
         }
-        if path == "/api/v1/sync/events" {
+        if method.eq_ignore_ascii_case("GET") && path == "/api/v1/sync/events" {
             counts.sync_events.fetch_add(1, Ordering::SeqCst);
         }
-        if path == "/api/v1/sync/items" {
+        if method.eq_ignore_ascii_case("PUT") && path == "/api/v1/sync/items" {
             counts.sync_items.fetch_add(1, Ordering::SeqCst);
+        }
+        if method.eq_ignore_ascii_case("GET") && path == "/api/v1/plans/catalog" {
+            counts.plan_catalog.fetch_add(1, Ordering::SeqCst);
         }
         if path.starts_with("/api/v1/notifications/") {
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"

@@ -36,6 +36,9 @@ C6 同步协议/状态合同：`AgentSnapshot.sync`、`AgentEvent::SyncChanged` 
 C7 有效路径补证：`CloudObserver` 明确计数 `/api/v1/sync/events`/`/api/v1/sync/items` 与通知/设备 PATCH 并断言零请求；
 浏览器检查扩展 cloud API 零请求范围；Local Check 关键回归按测试逐个执行，`check_workflows.py` 禁止 OR 选择器合并关键测试。
 
+R1 证据强度：`local_stack_recovery` 增加真实 agent `CloudClient` 的 `agent.plan.list` 只读出口对照与无控制头分类计数单测，
+旧状态夹具覆盖脱敏旧同步/待发/偏好与合成旧账号；Local Check 以独立测试名和 `running 1 test` 校验真实 daemon/旧账号路径。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

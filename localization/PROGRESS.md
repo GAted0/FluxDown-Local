@@ -6,11 +6,14 @@
 - **S1 最新可核验 Actions 证据**：提交 `c4f5abaa57f95041499b43da138d611fb43d7792` 的 `Local Check`（run `52534403142`）全部 7 个 job 成功，包括 `Agent legacy cloud notify stack regression`、`Cloud notify removal regressions`、`P04 contract fixtures and static checks`、Rust/GPUI/Web 共用检查。
 - **S2 最新可核验 Actions 证据**：提交 `65e2442418e4857da09b4025956489f37d4bf5a8` 的 `Local Check`（run `52546578676`）成功，Windows `gpui-check`、静态工作流注册表检查、Rust/合同/Web 共用检查均通过。
 - **S3 最新可核验 Actions 证据**：提交 `88ae4a4f95df71bce67c7a70f2f1ebd3a70b0e8c` 的 `Local Check`（run `52640361549`）成功，Windows 便携构建脚本静态检查、Rust/合同/Web 共用检查通过。
-- **S4 最新可核验 Actions 证据**：提交 `bcd6583989de8933d9d4d2e15b7d11faa02e9d46` 的 `Local Check`（run `52653127307`）成功，静态工作流/构建脚本/本地规则与 `verify_acceptance.py --self-test`、Rust/合同/Web 共用检查通过；该 SHA 的完整 `Local Build` 尚未触发/未见结果，**待 CI 验证**。
+- **S4 最新可核验 Actions 证据**：提交 `bcd6583989de8933d9d4d2e15b7d11faa02e9d46` 的 `Local Check`（run `52653127307`）成功，静态工作流/构建脚本/本地规则与 `verify_acceptance.py --self-test`、Rust/合同/Web 共用检查通过；后续 `Local Build #24` 对 `94f6d1aff46c9f7d43ded14bf38af764596a5210` 成功并产出三个保留工件（历史证据，不对应后续 SHA）。
 - **C5 当前状态**：配置同步生产装配、同步服务模块、`agent.sync.*` 协议方法与云同步 HTTP 调用已移除；Local Check 已通过（见下），完整 Local Build 仍待 CI 验证。
 - **C5 最新可核验 Actions 证据**：提交 `01b397eb843590c0687426baf10037f0f9173372` 的 `Local Check`（run `52695545027`）成功，Web `syncV2.test.ts`、Rust/合同/共享静态与测试检查通过；C5 实施完成并通过 Local Check。
 - **C6 当前状态**：`AgentSnapshot.sync`、`AgentEvent::SyncChanged`、同步 DTO/参数/状态持久化字段与剩余调用已清理；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **C7 最新可核验 Actions 证据**：提交 `8557a7bd1704ec8ddede878caf029edbb7bca708` 的 `Local Check`（run `52709930462`）成功，Rust/Web/GPUI/合同/静态检查与逐测试精确回归通过；完整 Local Build 仍待 CI 验证。
+- **Local Build #24 历史证据**：提交 `94f6d1aff46c9f7d43ded14bf38af764596a5210` 的 `Local Build` 成功，产出三个保留工件 `local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；该结果不对应后续 C5–R1 提交。
+- **Local Check #197 历史证据**：提交 `8557a7bd1704ec8ddede878caf029edbb7bca708` 的 `Local Check` 六项 job 成功，包含 C5 至 C7 累计代码；不将旧结果套用于 R1 新提交。
+- **R1 当前状态**：`local_stack_recovery` 的真实 CloudClient 独立对照、可失败观察器分类计数、旧同步/待发/偏好夹具、合成旧账号重启场景与 Local Check 精确入口已补强；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -82,6 +85,14 @@
 - **验证状态**：`8557a7bd1704ec8ddede878caf029edbb7bca708` 的 `Local Check`（run `52709930462`）成功；本机未运行构建、测试、格式化或容器；完整 Local Build 仍待 CI 验证。
 - **CI 修复**：`check_workflows.py` 新规则发现 `local-check.yml` 的 PAC JS 与 Native download/media 步骤仍使用 OR 过滤器；已一并改为逐测试循环执行，重跑待同 SHA CI 验证。
 - **CI 修复**：`a367b3d67` 的 `cargo fmt --all --check` 报出 `local_stack_recovery.rs` 两处 `observer.control(...)` 链式调用换行差异；已按 rustfmt 形态合并，修复提交待同 SHA CI 验证。
+
+## R1 保留目标证据强度补强（本轮；待 CI 验证）
+
+- **独立应用出口对照**：保留 `CloudObserver::control` 的四条控制头检查；`legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart` 通过真实 agent `CloudClient` 的 `agent.plan.list` 只读公开路径请求同一观察器，先用 `AGENT_CLOUD_ENDPOINT_GET` 断言已装载的 `baseUrl` 为回环地址，再等待 `GET /api/v1/plans/catalog` 计数到达且只计一次，证明不是仅检查配置文件或直接 socket。
+- **可失败分类对照**：新增 `cloud_observer_counts_only_matching_product_methods_and_paths`，用不带控制头的合成 product 请求逐项验证通知、设备 PATCH、sync events/items、plans 路径、错误方法和无关路径不误计；正式进程阶段在启动时先断言 product=0，再用独立 plan 对照后的基线断言 `product_hits == plan_catalog_hits`，不清零覆盖启动请求。
+- **旧状态夹具**：`seed_legacy_cloud_notify_state` 使用脱敏旧 `cloudNotify`、旧同步状态/脏条目/选择/待发/历史/集合策略和偏好 revision；无账号场景继续全零并断言旧 `sync` 不进入快照、偏好保留。新增 `legacy_sync_account_state_preserves_preferences_without_sync_requests` 合成旧账号 fixture，覆盖启动、无损坏/未整库重置、会话保留、偏好本地写入、两次重启、旧同步字段不重放，并按端点区分通知/设备 PATCH/sync events/sync items 为零。
+- **调试地址与入口**：`cloud/client.rs` 保持 `ENDPOINT_EDITABLE = cfg!(debug_assertions)`，移除测试进程的 `FLUXCLOUD_BASE_URL` 注入；仅在回环观察器与临时目录使用脱敏虚构凭据。Local Check 保留原 `--exact --ignored` 真实 daemon 入口，新增 observer 对照与旧账号测试的独立名称、`running 1 test` 输出校验，`check_workflows.py` 校验这些入口且禁止 OR 合并关键测试。
+- **验证状态**：本机未运行构建、测试、格式化或容器；R1 修改的 Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

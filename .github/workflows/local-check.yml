@@ -163,6 +163,18 @@ jobs:
           cargo build --locked -p fluxdown_daemon --bin fluxdownd
           one="$(FLUXDOWN_TEST_DAEMON_BIN="$PWD/target/debug/fluxdownd" cargo test --locked -p fluxdown_agent --test local_stack_recovery legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart -- --exact --ignored)"
           printf '%s\n' "$one" | grep -F "running 1 test"
+      - name: Local stack observer counter controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          one="$(cargo test --locked -p fluxdown_agent --test local_stack_recovery cloud_observer_counts_only_matching_product_methods_and_paths -- --exact)"
+          printf '%s\n' "$one" | grep -F "running 1 test"
+      - name: Legacy sync account state regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          one="$(FLUXDOWN_TEST_DAEMON_BIN="$PWD/target/debug/fluxdownd" cargo test --locked -p fluxdown_agent --test local_stack_recovery legacy_sync_account_state_preserves_preferences_without_sync_requests -- --exact --ignored)"
+          printf '%s\n' "$one" | grep -F "running 1 test"
       - name: Authenticated assistant rejection regression
         shell: bash
         run: |
