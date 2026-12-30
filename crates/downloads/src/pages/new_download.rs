@@ -236,12 +236,11 @@ pub(crate) fn build_new_download_context(
             .and_then(DispatchTarget::from_pref)
             .and_then(|target| resolve_target(target, &targets))
     };
-    let selected = selected_device
-        .and_then(|id| match id {
-            crate::model::SidebarSelection::LOCAL_DEVICE => Some(DispatchTarget::Local),
-            crate::model::SidebarSelection::ALL_DEVICES => None,
-            id => resolve_target(DispatchTarget::Cloud(id.to_owned()), &targets),
-        });
+    let selected = selected_device.and_then(|id| match id {
+        crate::model::SidebarSelection::LOCAL_DEVICE => Some(DispatchTarget::Local),
+        crate::model::SidebarSelection::ALL_DEVICES => None,
+        id => resolve_target(DispatchTarget::Cloud(id.to_owned()), &targets),
+    });
     let selected_unavailable = selected_device.is_some_and(|id| {
         id != crate::model::SidebarSelection::LOCAL_DEVICE
             && id != crate::model::SidebarSelection::ALL_DEVICES
@@ -3006,12 +3005,7 @@ mod context_tests {
             link("phone")
         );
         // 记录的设备已不在候选里：安全不可用，不静默改投本机。
-        let stale = context_for(
-            Some("link:phone"),
-            Some(true),
-            None,
-            vec![device("tablet")],
-        );
+        let stale = context_for(Some("link:phone"), Some(true), None, vec![device("tablet")]);
         assert_eq!(stale.target, DispatchTarget::Local);
         assert!(stale.target_unavailable);
     }
@@ -3087,13 +3081,14 @@ mod context_tests {
         ];
         let targets = new_download_targets(&linked, true);
         assert_eq!(targets.len(), 1);
-        assert_eq!(targets[0].target(), DispatchTarget::Paired("fp-ok".to_owned()));
+        assert_eq!(
+            targets[0].target(),
+            DispatchTarget::Paired("fp-ok".to_owned())
+        );
         assert!(targets[0].is_standalone_link());
-        assert!(resolve_target(
-            DispatchTarget::Paired("fp-revoked".to_owned()),
-            &targets
-        )
-        .is_none());
+        assert!(
+            resolve_target(DispatchTarget::Paired("fp-revoked".to_owned()), &targets).is_none()
+        );
         let local = context_for(None, None, None, targets);
         assert_eq!(local.target, DispatchTarget::Local);
         assert!(!local.target_unavailable);

@@ -1077,8 +1077,7 @@ impl DownloadView {
                 self.selected_item = SidebarSelection::Download(DownloadFilter::status(*status));
             }
             SidebarSelection::Device(id)
-                if id != SidebarSelection::LOCAL_DEVICE
-                    && id != SidebarSelection::ALL_DEVICES =>
+                if id != SidebarSelection::LOCAL_DEVICE && id != SidebarSelection::ALL_DEVICES =>
             {
                 self.selected_item = SidebarSelection::Download(DownloadFilter::ALL);
             }

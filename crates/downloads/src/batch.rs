@@ -74,9 +74,7 @@ pub(crate) fn retry_copy(command: &DownloadsCommand) -> Option<DownloadsCommand>
 enum GroupKind {
     Pause,
     Resume,
-    Delete {
-        delete_files: bool,
-    },
+    Delete { delete_files: bool },
 }
 
 struct Group {
@@ -320,5 +318,4 @@ mod tests {
         );
         assert!(retry_copy(&DownloadsCommand::PauseAll).is_none());
     }
-
 }

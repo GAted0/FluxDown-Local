@@ -122,6 +122,7 @@
 - **保留的 D3/D4 引用**：协议/后端 `RemoteTaskDto`、`RemoteTaskStatus`、`RemoteTasksChanged`、`agent.remote.*` 定义与 `native/agent/src/remote.rs`、`crates/downloads/src/model/mod.rs::DownloadTaskView::remote`/`remote_can`、`model/dispatch.rs::remote_action_applies`、`Store::remote`/`replace_remote` 与远端 UI 防御分支暂保留，供 D3/D4 同批清理；不得把这些旧行变成 LAN 或本机命令。
 - **Windows GPUI 测试**：新增 `legacy_cloud_target_is_unavailable_and_never_falls_back_to_local`、`paired_targets_exclude_revoked_and_never_include_cloud_devices`、`legacy_remote_rows_never_generate_local_or_remote_commands`、`legacy_remote_tasks_event_is_ignored_without_surfacing_rows`、`legacy_cloud_target_never_dispatches_or_creates_local_tasks`；在 `gpui-check` 使用 `x86_64-pc-windows-msvc`、`fluxdown_ui_downloads --lib`、完整测试路径与 `--exact` 逐项校验，保留原助手/布局/`store::tests::local_settings_writes_do_not_route_through_cloud_sync` 入口与 Perl 环境。
 - **验证状态**：本机未运行构建、测试、格式化或容器；D2 修改的 GitHub Actions 结果**待 CI 验证**。
+- **CI 修复**：`5ebd99508` 的编译检查报 `submission.rs` 中 `commands` 先移动后借用；已先记录 `has_commands`，并同步修复 rustfmt 报出的 5 处换行/尾空行差异，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

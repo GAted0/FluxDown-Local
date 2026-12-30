@@ -8121,7 +8121,10 @@ mod tests {
                 ToolbarCommand::Open,
                 ToolbarCommand::Reveal,
             ] {
-                assert!(task_command(&row(status), action).is_none(), "{status} must not dispatch");
+                assert!(
+                    task_command(&row(status), action).is_none(),
+                    "{status} must not dispatch"
+                );
             }
         }
     }

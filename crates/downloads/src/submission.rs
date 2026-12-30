@@ -370,12 +370,13 @@ impl NewDownloadSubmission {
                         request: None,
                     }))
                 }));
+                let has_commands = !commands.is_empty();
                 SubmissionPlan {
                     batch: None,
                     commands,
                     best_effort,
                     last_category_mode: None,
-                    remote: (!commands.is_empty() || direct).then_some(RemoteInfo {
+                    remote: (has_commands || direct).then_some(RemoteInfo {
                         device: device_label,
                         offline: target_offline,
                         direct,

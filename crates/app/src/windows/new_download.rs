@@ -8,8 +8,8 @@
 use std::{collections::HashSet, rc::Rc, sync::Arc};
 
 use fluxdown_protocol::{
-    AgentEvent, AgentSnapshot, CaptureResolveParams, DaemonEvent, LinkDeviceInfo, PendingCaptureDto,
-    ServiceEvent, TaskDto,
+    AgentEvent, AgentSnapshot, CaptureResolveParams, DaemonEvent, LinkDeviceInfo,
+    PendingCaptureDto, ServiceEvent, TaskDto,
 };
 use fluxdown_ui_components::toast;
 use fluxdown_ui_downloads::{
