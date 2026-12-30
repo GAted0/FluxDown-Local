@@ -39,6 +39,10 @@ C7 有效路径补证：`CloudObserver` 明确计数 `/api/v1/sync/events`/`/api
 R1 证据强度：`local_stack_recovery` 增加真实 agent `CloudClient` 的 `agent.plan.list` 只读出口对照与无控制头分类计数单测，
 旧状态夹具覆盖脱敏旧同步/待发/偏好与合成旧账号；Local Check 以独立测试名和 `running 1 test` 校验真实 daemon/旧账号路径。
 
+R2 Windows 默认路径：`build_windows_portable.py::verify_portable_default_paths` 从实际 ZIP 的中文/空格解压根启动正常桌面
+agent/daemon，隔离 cwd 与用户档案并验证 `portable_data`/`agent` 写入、偏好重启读取和无回退；`verify_acceptance.py::windows_portable_path_issues`
+将 ZIP SHA-256、程序版本、source SHA 与路径证据绑定并拒绝缺证据/目录错误/哈希不一致。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

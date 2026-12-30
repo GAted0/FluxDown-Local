@@ -209,6 +209,38 @@ def windows_media_report_issues(report: object, zip_path: Path, expected_sha: st
     return issues
 
 
+def windows_portable_path_issues(
+    evidence: object,
+    zip_path: Path,
+    expected_sha: str,
+    program_version: str,
+) -> list[str]:
+    if not isinstance(evidence, dict):
+        return ["windows: missing portable_default_paths evidence"]
+    issues: list[str] = []
+    if expected_sha and evidence.get("source_sha") != expected_sha:
+        issues.append("windows: portable default-path source_sha mismatch")
+    if not zip_path.is_file() or evidence.get("archive_sha256") != sha256_file(zip_path):
+        issues.append("windows: portable default-path archive_sha256 mismatch")
+    if evidence.get("program_version") != program_version:
+        issues.append("windows: portable default-path program_version mismatch")
+    if evidence.get("verified") is not True:
+        issues.append("windows: portable default-path verification is not true")
+    for flag in (
+        "base_directory_unicode_space",
+        "portable_data_under_exe",
+        "agent_data_under_portable",
+        "preferences_round_trip",
+        "cwd_clean",
+        "isolated_profile_clean",
+    ):
+        if evidence.get(flag) is not True:
+            issues.append(f"windows: portable default-path evidence missing {flag}")
+    if not isinstance(evidence.get("restarts"), int) or evidence.get("restarts", 0) < 2:
+        issues.append("windows: portable default-path evidence missing two starts/restart")
+    return issues
+
+
 def check_windows(out: Path, program_version: str, mode: str, upstream: dict, report: Report) -> None:
     directory = out / "windows"
     if not directory.is_dir():
@@ -245,6 +277,13 @@ def check_windows(out: Path, program_version: str, mode: str, upstream: dict, re
         expected_sha = expected_source_sha()
         if zips and zips[0].is_file():
             for issue in windows_media_report_issues(media_report, zips[0], expected_sha):
+                report.bad(issue)
+            for issue in windows_portable_path_issues(
+                media_report.get("portable_default_paths") if isinstance(media_report, dict) else None,
+                zips[0],
+                expected_sha,
+                program_version,
+            ):
                 report.bad(issue)
     if zips:
         archive = zips[0]
@@ -532,7 +571,41 @@ def self_test() -> int:
                 for name in ("ffmpeg", "ffprobe", "yt-dlp")
             ],
         }
+        report["program_version"] = "0.6.14-local"
+        report["portable_default_paths"] = {
+            "verified": True,
+            "archive_sha256": sha256_file(zpath),
+            "program_version": "0.6.14-local",
+            "source_sha": "a" * 40,
+            "base_directory_unicode_space": True,
+            "portable_data_under_exe": True,
+            "agent_data_under_portable": True,
+            "preferences_round_trip": True,
+            "restarts": 2,
+            "cwd_clean": True,
+            "isolated_profile_clean": True,
+        }
         assert windows_media_report_issues(report, zpath, "a" * 40) == []
+        assert windows_portable_path_issues(
+            report["portable_default_paths"], zpath, "a" * 40, "0.6.14-local"
+        ) == []
+        for mutate in ("missing", "directory", "hash", "version", "source", "restart"):
+            bad_paths = json.loads(json.dumps(report["portable_default_paths"]))
+            if mutate == "missing":
+                bad_paths = None
+            elif mutate == "directory":
+                bad_paths["base_directory_unicode_space"] = False
+            elif mutate == "hash":
+                bad_paths["archive_sha256"] = "0" * 64
+            elif mutate == "version":
+                bad_paths["program_version"] = "0.6.14"
+            elif mutate == "source":
+                bad_paths["source_sha"] = "b" * 40
+            else:
+                bad_paths["restarts"] = 1
+            assert windows_portable_path_issues(
+                bad_paths, zpath, "a" * 40, "0.6.14-local"
+            ), mutate
         assert windows_archive_member_issues({"fluxdown_nmh.exe"})
         assert not windows_archive_member_issues(
             {"fluxdown-desktop.exe", "fluxdown-agent.exe", "fluxdownd.exe", "flux_down.exe"}

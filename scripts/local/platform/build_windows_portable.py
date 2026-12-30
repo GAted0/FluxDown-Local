@@ -10,9 +10,11 @@ the legacy compatibility launcher flux_down.exe, MSVC CRT DLLs, the zero-byte
 from __future__ import annotations
 
 import argparse
+import base64
 import http.server
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -314,6 +316,385 @@ def verify_agent_server_startup(verify_root: Path, env: dict[str, str]) -> None:
         fail(failure)
 
 
+def _protocol_bounds() -> tuple[int, int]:
+    source = (ROOT / "native" / "protocol" / "src" / "rpc.rs").read_text(encoding="utf-8")
+    minimum = re.search(r"pub const MIN_PROTOCOL_VERSION: u32 = (\d+);", source)
+    maximum = re.search(r"pub const PROTOCOL_VERSION: u32 = (\d+);", source)
+    if minimum is None or maximum is None:
+        fail("could not read protocol version bounds for portable default-path smoke")
+    return int(minimum.group(1)), int(maximum.group(1))
+
+
+def _ws_send_frame(sock: socket.socket, opcode: int, payload: bytes) -> None:
+    mask = os.urandom(4)
+    header = bytearray([0x80 | opcode])
+    length = len(payload)
+    if length < 126:
+        header.append(0x80 | length)
+    elif length < 65536:
+        header.append(0x80 | 126)
+        header.extend(struct.pack("!H", length))
+    else:
+        header.append(0x80 | 127)
+        header.extend(struct.pack("!Q", length))
+    header.extend(mask)
+    sock.sendall(bytes(header) + bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload)))
+
+
+def _ws_recv_exact(sock: socket.socket, size: int) -> bytes:
+    data = bytearray()
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise OSError("websocket closed")
+        data.extend(chunk)
+    return bytes(data)
+
+
+def _ws_recv_frame(sock: socket.socket) -> tuple[int, bytes]:
+    first = _ws_recv_exact(sock, 2)
+    opcode = first[0] & 0x0F
+    masked = bool(first[1] & 0x80)
+    length = first[1] & 0x7F
+    if length == 126:
+        length = struct.unpack("!H", _ws_recv_exact(sock, 2))[0]
+    elif length == 127:
+        length = struct.unpack("!Q", _ws_recv_exact(sock, 8))[0]
+    if length > 8 * 1024 * 1024:
+        raise OSError("websocket frame too large")
+    mask = _ws_recv_exact(sock, 4) if masked else b""
+    payload = _ws_recv_exact(sock, length)
+    if masked:
+        payload = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
+    return opcode, payload
+
+
+def _ws_connect(url: str, token: str) -> socket.socket:
+    if not url.startswith("ws://"):
+        raise OSError("gateway endpoint is not a local websocket")
+    host_port, path = url[5:].split("/", 1)
+    host, port_text = host_port.rsplit(":", 1)
+    sock = socket.create_connection((host, int(port_text)), timeout=10.0)
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    request = (
+        f"GET /{path} HTTP/1.1\r\n"
+        f"Host: {host}:{port_text}\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        f"Authorization: Bearer {token}\r\n\r\n"
+    )
+    sock.sendall(request.encode("utf-8"))
+    head = bytearray()
+    while b"\r\n\r\n" not in head:
+        chunk = sock.recv(4096)
+        if not chunk:
+            sock.close()
+            raise OSError("gateway websocket handshake closed")
+        head.extend(chunk)
+        if len(head) > 65536:
+            sock.close()
+            raise OSError("gateway websocket handshake too large")
+    if not bytes(head).startswith(b"HTTP/1.1 101"):
+        sock.close()
+        raise OSError("gateway websocket handshake rejected")
+    return sock
+
+
+def _ws_rpc(sock: socket.socket, request_id: int, method: str, params: object | None) -> dict:
+    _ws_send_frame(
+        sock,
+        1,
+        json.dumps(
+            {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params},
+            ensure_ascii=False,
+        ).encode("utf-8"),
+    )
+    while True:
+        opcode, payload = _ws_recv_frame(sock)
+        if opcode == 0x9:
+            _ws_send_frame(sock, 0xA, payload)
+            continue
+        if opcode == 0x8:
+            raise OSError("gateway websocket closed before RPC response")
+        if opcode != 0x1:
+            continue
+        response = json.loads(payload.decode("utf-8"))
+        if response.get("id") == request_id:
+            return response
+
+
+def _wait_for_path(path: Path, timeout: float, process: subprocess.Popen | None = None) -> None:
+    deadline = time.monotonic() + timeout
+    while not path.is_file():
+        if process is not None and process.poll() is not None:
+            fail(f"portable default-path child exited before {path.name} was created (rc={process.returncode})")
+        if time.monotonic() >= deadline:
+            fail(f"portable default-path child did not create {path.name} in time")
+        time.sleep(0.25)
+
+
+def _terminate_process_tree(process: subprocess.Popen[bytes] | None) -> None:
+    if process is None:
+        return
+    if process.poll() is None:
+        subprocess.run(
+            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            check=False,
+        )
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _portable_child_env(env: dict[str, str], profile_root: Path, temp_root: Path) -> dict[str, str]:
+    child = dict(env)
+    for key in list(child):
+        if key.upper().startswith("FLUXDOWN_"):
+            child.pop(key, None)
+    for key in (
+        "LOCALAPPDATA",
+        "APPDATA",
+        "USERPROFILE",
+        "HOME",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "TEMP",
+        "TMP",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+    ):
+        child.pop(key, None)
+    child.update(
+        {
+            "USERPROFILE": str(profile_root),
+            "HOME": str(profile_root),
+            "LOCALAPPDATA": str(profile_root / "AppData" / "Local"),
+            "APPDATA": str(profile_root / "AppData" / "Roaming"),
+            "TEMP": str(temp_root),
+            "TMP": str(temp_root),
+        }
+    )
+    return child
+
+
+def _wait_portable_gateway(portable_root: Path, process: subprocess.Popen[bytes]) -> socket.socket:
+    endpoint_path = portable_root / "portable_data" / "agent" / "gateway-endpoint.json"
+    token_path = portable_root / "portable_data" / "agent" / "agent.token"
+    deadline = time.monotonic() + 90
+    last_error = "gateway endpoint not published"
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            fail(f"portable desktop agent exited before gateway was ready (rc={process.returncode})")
+        if endpoint_path.is_file() and token_path.is_file():
+            try:
+                endpoint = json.loads(endpoint_path.read_text(encoding="utf-8"))
+                sock = _ws_connect(endpoint["rpcUrl"], token_path.read_text(encoding="utf-8").strip())
+                return sock
+            except (OSError, KeyError, ValueError) as error:
+                last_error = str(error)
+        time.sleep(0.25)
+    fail(f"portable desktop agent gateway did not become ready: {last_error}")
+    raise AssertionError("unreachable")
+
+
+def _snapshot_preferences(sock: socket.socket, request_id: int, expected_revision: int | None = None) -> tuple[dict, dict]:
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        response = _ws_rpc(sock, request_id, "system.snapshot", {})
+        result = response.get("result")
+        if not isinstance(result, dict):
+            request_id += 1
+            continue
+        snapshot = result.get("body", {}).get("snapshot", result.get("snapshot", result))
+        if not isinstance(snapshot, dict):
+            request_id += 1
+            continue
+        preferences = snapshot.get("preferences")
+        if isinstance(preferences, dict):
+            if preferences.get("values", {}).get("desktop.app_icon") == "builtin:bolt":
+                if expected_revision is None or preferences.get("revision") == expected_revision:
+                    return snapshot, preferences
+        request_id += 1
+        time.sleep(0.25)
+    fail("portable desktop preferences were not readable after restart")
+    raise AssertionError("unreachable")
+
+
+def _assert_no_portable_fallback(root: Path, cwd_root: Path, profile_root: Path) -> None:
+    if any(cwd_root.iterdir()):
+        fail("portable default-path startup wrote into the process cwd")
+    for path in profile_root.rglob("*"):
+        lowered = path.name.lower()
+        if path.is_dir() and (lowered in {"portable_data", "fluxdown"} or "fluxdown" in lowered):
+            fail("portable default-path startup created a FluxDown data directory in isolated profile")
+        if not path.is_file():
+            continue
+        if (
+            lowered in {
+                "flux_down.db",
+                "agent-state.json",
+                "agent.token",
+                "daemon.token",
+                "gateway-endpoint.json",
+                "daemon-endpoint.json",
+                "agent.log",
+            }
+            or "fluxdown" in lowered
+        ):
+            fail("portable default-path startup wrote FluxDown data into isolated profile")
+    if (root / "portable_data").exists() and (cwd_root / "portable_data").exists():
+        fail("portable data root resolved to process cwd")
+
+
+def verify_portable_default_paths(
+    zip_path: Path,
+    build_root: Path,
+    program_version: str,
+    source_sha: str,
+    env: dict[str, str],
+) -> dict[str, object]:
+    """Exercise the real desktop agent/daemon default resolution from a packaged ZIP."""
+    archive_sha_before = media_tools.file_sha256(zip_path)
+    portable_parent = build_root / "便携 路径 中文 空格"
+    portable_root = portable_parent / "FluxDown 便携"
+    cwd_root = build_root / "隔离 工作目录 空"
+    profile_root = build_root / "隔离 用户档案"
+    temp_root = profile_root / "Temp"
+    if portable_parent.exists():
+        shutil.rmtree(portable_parent)
+    if cwd_root.exists():
+        shutil.rmtree(cwd_root)
+    if profile_root.exists():
+        shutil.rmtree(profile_root)
+    portable_root.mkdir(parents=True)
+    cwd_root.mkdir(parents=True)
+    (profile_root / "AppData" / "Local").mkdir(parents=True)
+    (profile_root / "AppData" / "Roaming").mkdir(parents=True)
+    temp_root.mkdir(parents=True)
+    with zipfile.ZipFile(zip_path) as archive:
+        archive.extractall(portable_root)
+    if not (portable_root / "portable").is_file() or (portable_root / "portable").stat().st_size != 0:
+        fail("portable default-path extraction lost the zero-byte portable marker")
+    for required in (*MAIN_EXES, LEGACY_LAUNCHER, "msvcp140.dll", "vcruntime140.dll"):
+        if not (portable_root / required).is_file():
+            fail(f"portable default-path extraction missing {required}")
+
+    child_env = _portable_child_env(env, profile_root, temp_root)
+    stderr_path = temp_root / "portable-default-path-agent.stderr.log"
+    process: subprocess.Popen[bytes] | None = None
+    sock: socket.socket | None = None
+    stderr_handle = None
+    evidence: dict[str, object] = {}
+    try:
+        for restart in range(2):
+            stderr_handle = stderr_path.open("a", encoding="utf-8", errors="replace")
+            process = subprocess.Popen(
+                [str(portable_root / "fluxdown-agent.exe")],
+                cwd=str(cwd_root),
+                env=child_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=stderr_handle,
+            )
+            sock = _wait_portable_gateway(portable_root, process)
+            minimum, maximum = _protocol_bounds()
+            hello = _ws_rpc(
+                sock,
+                1,
+                "system.hello",
+                {
+                    "clientName": "portable-default-path-smoke",
+                    "clientVersion": "test",
+                    "minProtocolVersion": minimum,
+                    "maxProtocolVersion": maximum,
+                    "requestedRole": "agent",
+                    "capabilities": ["client.selections"],
+                },
+            )
+            if hello.get("result", {}).get("role") != "agent":
+                fail("portable desktop agent rejected smoke hello")
+            if restart == 0:
+                patch = _ws_rpc(
+                    sock,
+                    2,
+                    "agent.preferences.patch",
+                    {"values": {"desktop.app_icon": "builtin:bolt"}, "sync": False},
+                )
+                revision = patch.get("result", {}).get("revision")
+                if not isinstance(revision, int):
+                    fail("portable desktop preference write did not return a revision")
+                evidence["preference_revision"] = revision
+                _snapshot_preferences(sock, 3, revision)
+                for relative in (
+                    "portable_data/flux_down.db",
+                    "portable_data/daemon.token",
+                    "portable_data/daemon-endpoint.json",
+                    "portable_data/agent/agent-state.json",
+                    "portable_data/agent/agent.token",
+                    "portable_data/agent/gateway-endpoint.json",
+                    "portable_data/agent/logs/agent.log",
+                ):
+                    _wait_for_path(portable_root / relative, 60, process)
+            else:
+                snapshot, preferences = _snapshot_preferences(
+                    sock, 4, evidence.get("preference_revision")
+                )
+                if preferences.get("values", {}).get("desktop.app_icon") != "builtin:bolt":
+                    fail("portable desktop preference did not survive restart")
+                if snapshot.get("sync") is not None:
+                    fail("portable desktop snapshot unexpectedly retained sync state")
+            _assert_no_portable_fallback(portable_root, cwd_root, profile_root)
+            try:
+                sock.close()
+            except OSError:
+                pass
+            sock = None
+            _terminate_process_tree(process)
+            process = None
+            stderr_handle.close()
+            stderr_handle = None
+        if media_tools.file_sha256(zip_path) != archive_sha_before:
+            fail("portable default-path verification modified the ZIP")
+        evidence.update(
+            {
+                "verified": True,
+                "archive_sha256": archive_sha_before,
+                "program_version": program_version,
+                "source_sha": source_sha,
+                "base_directory_unicode_space": True,
+                "portable_data_under_exe": True,
+                "agent_data_under_portable": True,
+                "preferences_round_trip": True,
+                "restarts": 2,
+                "cwd_clean": True,
+                "isolated_profile_clean": True,
+            }
+        )
+        return evidence
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        _terminate_process_tree(process)
+        if stderr_handle is not None:
+            stderr_handle.close()
+        for path in (portable_parent, cwd_root, profile_root):
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def verify_extracted(
     zip_path: Path,
     verify_root: Path,
@@ -533,11 +914,16 @@ def main() -> int:
     names = verify_extracted(
         zip_path, build_root / "extracted", program_version, env, ffmpeg_sha, ffprobe_sha
     )
+    source_sha = common.git_output("rev-parse", "HEAD").strip()
+    portable_path_evidence = verify_portable_default_paths(
+        zip_path, build_root, program_version, source_sha, env
+    )
     media_report = {
         "platform": "windows-x64",
-        "source_sha": common.git_output("rev-parse", "HEAD").strip(),
+        "source_sha": source_sha,
         "program_version": program_version,
         "archive_sha256": media_tools.file_sha256(zip_path),
+        "portable_default_paths": portable_path_evidence,
         "tools": [
             {"name": "ffmpeg", "path": "bin/ffmpeg.exe", "version": "9.1", "sha256": ffmpeg_sha, "architecture": "x64", "source": "GyanD/codexffmpeg 9.1"},
             {"name": "ffprobe", "path": "bin/ffprobe.exe", "version": "9.1", "sha256": ffprobe_sha, "architecture": "x64", "source": "GyanD/codexffmpeg 9.1"},
@@ -554,9 +940,9 @@ def main() -> int:
         f"- Build command: `cargo build --locked --release --target x86_64-pc-windows-msvc -p fluxdown_ui_app -p fluxdown_agent -p fluxdown_daemon --features {BUILD_FEATURES} --bins`",
         "- Env: `FLUXDOWN_APP_VERSION` set to program version; official cloud/analytics variables removed from the build environment.",
         "- Installer/Inno Setup/MSI/MSIX: not built, not packaged.",
-        "- Verification: extracted copy file list, zero-byte `portable`, PE x64 machine for 4 EXEs, version resource strings for 3 main EXEs, `fluxdown-agent --server` controlled loopback startup smoke with temp data directories (no bundled NMH).",
+        "- Verification: extracted copy file list, zero-byte `portable`, PE x64 machine for 4 EXEs, version resource strings for 3 main EXEs, `fluxdown-agent --server` controlled loopback startup smoke with temp data directories (no bundled NMH), and real desktop-agent default-path smoke from a Chinese/space extraction root with isolated cwd/profile, preference write and restart read.",
         "- Bundled media tool: `bin/yt-dlp.exe` 2026.12.12 (fixed SHA-256, GPG-verified official SHA2-256SUMS, PE x64, extracted `--version` and isolated local HTTP parse).",
-        "- Offline runtime note: MSVC CRT DLLs are bundled; GUI apps are not launched in CI; the agent server smoke uses loopback only and temp data directories.",
+        "- Offline runtime note: MSVC CRT DLLs are bundled; `fluxdown-desktop.exe` GUI is not launched in CI; the normal desktop agent default-path smoke uses loopback and isolated temporary directories; the server smoke uses loopback only.",
     ]
     common.write_build_report(
         out_dir / "BUILD-REPORT.md",
