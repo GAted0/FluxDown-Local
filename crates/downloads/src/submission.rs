@@ -344,7 +344,7 @@ impl NewDownloadSubmission {
                     captures,
                 } = remote;
                 let direct = matches!(target, DispatchTarget::Paired(_));
-                let commands = items
+                let commands: Vec<DownloadsCommand> = items
                     .into_iter()
                     .filter_map(|item| match &target {
                         // D2: 旧云远控目标不产生任何下发命令，也不能回落成本地建任务。
