@@ -17,8 +17,8 @@
 - **R2 当前状态**：Windows x64 便携 ZIP 的真实中文/空格解压路径、隔离 cwd/用户档案、真实桌面 agent/daemon 启动、偏好写入与重启读取、文件/无回退验收及 media-report 证据校验已实施；提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb` 的 Local Check #199 与 Local Build #25 均成功，Local Build 产出三个保留工件。
 - **D1 当前状态**：Docker 内嵌 Web 的云远控方法导出、DTO、事件/快照字段、下载页远控行与指令路由、云派发目标与重连提示已移除；保留 link 配对/批准/撤销/授权设备、本地任务和队列；已包含在提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 累计验证中。
 - **D2 当前状态**：GPUI 下载页/新建下载已移除云远控目标、云任务行投影与远控命令派发，账号设备刷新不再调用 `agent.remote.reconnect`；保留已配对 LAN 目标、配对/批准/撤销、本地任务与离线下载路径；提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 成功，包含 Windows GPUI 精确测试；Local Build 未见同 SHA 结果，**待 CI 验证**。
-- **D3 当前状态**：云任务远控生产路径已拆除：`remote` 模块、`RemoteTaskService` 启动/回收、Gateway remote 分发与能力、cloud remote HTTP/WS 端点、协议 `agent.remote.*` 方法与能力已移除；旧 5 个远控方法列入凭据拒绝回归，LAN/本地快照正例保留；尚未看到对应 SHA 的 Actions 结果，**待 CI 验证**。
-- **D4 当前状态**：协议 `AgentSnapshot.remote_tasks`/`RemoteTasksChanged`/远控 DTO/命令、`AgentState`/`AccountRuntimeData` 的 remote 元数据、GPUI 远控行/模型/Store 残留已移除；旧快照/旧状态含历史字段可读且不恢复远控；R1 observer 增加远控 REST/WS/SSE 零请求断言与可命中反向探测；待 CI 验证。
+- **D3 当前状态**：云任务远控生产路径已拆除：`remote` 模块、`RemoteTaskService` 启动/回收、Gateway remote 分发与能力、cloud remote HTTP/WS 端点、协议 `agent.remote.*` 方法与能力已移除；旧 5 个远控方法列入凭据拒绝回归，LAN/本地快照正例保留；已包含在提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 累计验证中。
+- **D4 当前状态**：协议 `AgentSnapshot.remote_tasks`/`RemoteTasksChanged`/远控 DTO/命令、`AgentState`/`AccountRuntimeData` 的 remote 元数据、GPUI 远控行/模型/Store 残留已移除；旧快照/旧状态含历史字段可读且不恢复远控；R1 observer 增加远控 REST/WS/SSE 零请求断言与可命中反向探测；提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -146,7 +146,7 @@
 - **GPUI 旧消费点**：删除下载模型/Store/controller/task table 的 `Remote` 行键、来源、`remote_status`/`to_device`、`DownloadTaskView::remote`/`remote_can`、`replace_remote`/`Store::remote`、旧 `RemoteTasksChanged` 分支及旧远控行测试；保留配对 LAN 目标、`paired_devices`、本地任务与旧云目标不回落行为。
 - **验收/R1**：真实 `/rpc` 拒绝测试保留全部 27 个旧 cloudNotify/sync 用例并扩展 5 个 `agent.remote.*`，请求 ID 按实际列表长度递增，比较任务/队列/偏好/会话/序列/LAN 绑定/出站计数；observer 新增远控 REST 7 路径、SSE `/api/v1/tasks/events`、WS `/api/v1/tasks/ws` 计数与可命中反向探测，并在新配置/合成旧账号/重启/关闭断言为零；LAN 正例保留真实配对/授权/撤销/设备下发链路。
 - **合同与工作流**：`outbound_baseline.json` 新增协议/状态/GPUI 远控残留 forbidden tokens；`test_evidence.json` 更新已删除 GPUI 远控测试并登记新协议/状态/observer 证据；Local Check GPUI 精确测试列表移除已删除的旧远控行/事件测试。
-- **验证状态**：本机未运行构建、测试、格式化或容器；D4 修改的 GitHub Actions 结果**待 CI 验证**。
+- **验证状态**：提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 成功（覆盖 Rust 格式、合同/工作流、Rust 编译、protocol/API/Agent/Engine/Daemon/Web/Local stack/GPUI 测试）；本机未运行构建、测试、格式化或容器；同 SHA 的 Local Build 尚未见结果，仍**待 CI 验证**。
 - **CI 修复**：`19894834e` 的 `cargo fmt --all --check` 报出 D4 修改中的 `selection_bar.rs`、`task_table_groups.rs`、`controller.rs`、`model/dispatch.rs`、`cloud/client.rs`、`gateway.rs`、`state.rs` 与 `native/mobile/src/sections.rs` 换行/尾空行差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
