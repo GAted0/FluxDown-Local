@@ -250,17 +250,9 @@ impl DownloadTableDelegate {
     }
 
     /// 成员中数量最多的分类；并列取字节合计大者，再并列取分类规则靠前者。
-    fn dominant_category(
-        &self,
-        group: &GroupRow,
-        local: &[DownloadTaskView],
-    ) -> String {
+    fn dominant_category(&self, group: &GroupRow, local: &[DownloadTaskView]) -> String {
         let mut tally: HashMap<&str, (usize, u64)> = HashMap::new();
-        for task in group
-            .members
-            .iter()
-            .filter_map(|id| row_at(local, *id))
-        {
+        for task in group.members.iter().filter_map(|id| row_at(local, *id)) {
             let entry = tally.entry(self.categories.category_of(task)).or_default();
             entry.0 += 1;
             entry.1 += task.size_bytes;
@@ -295,10 +287,7 @@ impl DownloadTableDelegate {
             let Some(meta) = self.groups.get(&group.id) else {
                 continue;
             };
-            let members = group
-                .members
-                .iter()
-                .filter_map(|id| row_at(&local, *id));
+            let members = group.members.iter().filter_map(|id| row_at(&local, *id));
             group.aggregate = GroupAggregate::of(members.clone());
             group.view = group_sort_view(&group.id, meta, &group.aggregate, members);
         }

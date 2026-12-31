@@ -752,12 +752,16 @@ mod tests {
     fn account_switch_isolates_offline_state() {
         let mut state = AgentState::default();
         assert!(state.bind_account(Some("user-a")));
-        state.offline_bindings.insert("t1".to_owned(), offline_binding("a1"));
+        state
+            .offline_bindings
+            .insert("t1".to_owned(), offline_binding("a1"));
 
         // 切到账号 B：A 的绑定暂存，当前绑定清空。
         assert!(state.bind_account(Some("user-b")));
         assert!(state.offline_bindings.is_empty());
-        state.offline_bindings.insert("tb".to_owned(), offline_binding("b1"));
+        state
+            .offline_bindings
+            .insert("tb".to_owned(), offline_binding("b1"));
 
         // 登出后再登录 A：恢复 A 的离线绑定，B 的绑定不串号。
         assert!(state.bind_account(None));
@@ -795,7 +799,10 @@ mod tests {
         let state: AgentState =
             serde_json::from_value(legacy.clone()).expect("legacy state must load");
         assert_eq!(state.offline_bindings["t2"].task_id, "off2");
-        assert_eq!(state.account_stash["u1"].offline_bindings["t1"].task_id, "off1");
+        assert_eq!(
+            state.account_stash["u1"].offline_bindings["t1"].task_id,
+            "off1"
+        );
         let serialized = serde_json::to_value(&state).expect("state serializes");
         assert!(serialized.get("remoteTasks").is_none());
         assert!(serialized.get("remoteBindings").is_none());

@@ -254,9 +254,7 @@ impl TaskCleanup {
             Self::Finished => {
                 row.key.is_local() && row.state == TaskState::Completed && !row.is_seeding()
             }
-            Self::InvalidSelection => {
-                row.state == TaskState::Failed || row.is_file_missing()
-            }
+            Self::InvalidSelection => row.state == TaskState::Failed || row.is_file_missing(),
             Self::UnfinishedSelection => {
                 row.key.is_local() && matches!(row.state, TaskState::Paused | TaskState::Failed)
             }

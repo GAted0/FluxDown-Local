@@ -2546,5 +2546,4 @@ mod tests {
         controller.replace_snapshot(&snapshot);
         assert_eq!(controller.other_devices()[0].online, Some(true));
     }
-
 }

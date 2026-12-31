@@ -130,5 +130,4 @@ mod tests {
         assert!(summary.has_failure());
         assert_eq!(summary.first_error, Some(offline));
     }
-
 }

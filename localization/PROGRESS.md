@@ -147,6 +147,7 @@
 - **验收/R1**：真实 `/rpc` 拒绝测试保留全部 27 个旧 cloudNotify/sync 用例并扩展 5 个 `agent.remote.*`，请求 ID 按实际列表长度递增，比较任务/队列/偏好/会话/序列/LAN 绑定/出站计数；observer 新增远控 REST 7 路径、SSE `/api/v1/tasks/events`、WS `/api/v1/tasks/ws` 计数与可命中反向探测，并在新配置/合成旧账号/重启/关闭断言为零；LAN 正例保留真实配对/授权/撤销/设备下发链路。
 - **合同与工作流**：`outbound_baseline.json` 新增协议/状态/GPUI 远控残留 forbidden tokens；`test_evidence.json` 更新已删除 GPUI 远控测试并登记新协议/状态/observer 证据；Local Check GPUI 精确测试列表移除已删除的旧远控行/事件测试。
 - **验证状态**：本机未运行构建、测试、格式化或容器；D4 修改的 GitHub Actions 结果**待 CI 验证**。
+- **CI 修复**：`19894834e` 的 `cargo fmt --all --check` 报出 D4 修改中的 `selection_bar.rs`、`task_table_groups.rs`、`controller.rs`、`model/dispatch.rs`、`cloud/client.rs`、`gateway.rs`、`state.rs` 与 `native/mobile/src/sections.rs` 换行/尾空行差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

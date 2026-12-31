@@ -175,10 +175,7 @@ pub(crate) fn render_all(snapshot: &AgentSnapshot) -> Vec<String> {
         .collect()
 }
 
-const SESSION_GROUP: &[Section] = &[
-    Section::AgentSession,
-    Section::AgentCloudConnection,
-];
+const SESSION_GROUP: &[Section] = &[Section::AgentSession, Section::AgentCloudConnection];
 
 /// 事件可能改变的分区。整表替换（`SnapshotReplaced` / `DaemonSnapshotReplaced`）由投影改发
 /// 完整 `Snapshot` 信号，这里不列出。

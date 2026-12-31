@@ -2817,7 +2817,10 @@ mod tests {
             assert!(state.credentials.is_none());
             assert!(state.offline_bindings.is_empty());
             // 离线绑定随账号暂存：重新登录同一账号后仍可续签。
-            assert_eq!(state.account_stash["u1"].offline_bindings["t1"].task_id, "off1");
+            assert_eq!(
+                state.account_stash["u1"].offline_bindings["t1"].task_id,
+                "off1"
+            );
         }
         let fluxdown_protocol::SnapshotBody::Agent(snapshot) = events.snapshot().body else {
             panic!("agent snapshot expected");

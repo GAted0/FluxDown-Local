@@ -4960,13 +4960,16 @@ mod tests {
                 "agent.sync.dismissPending",
                 serde_json::json!({ "id": "p1" }),
             ),
-            ("agent.sync.overwriteCloud", serde_json::json!({ "dryRun": false })),
-            ("agent.sync.restoreFromCloud", serde_json::json!({ "dryRun": false })),
-            ("agent.sync.history", serde_json::json!({})),
             (
-                "agent.sync.revert",
-                serde_json::json!({ "id": "h1" }),
+                "agent.sync.overwriteCloud",
+                serde_json::json!({ "dryRun": false }),
             ),
+            (
+                "agent.sync.restoreFromCloud",
+                serde_json::json!({ "dryRun": false }),
+            ),
+            ("agent.sync.history", serde_json::json!({})),
+            ("agent.sync.revert", serde_json::json!({ "id": "h1" })),
             ("agent.remote.reconnect", serde_json::json!({})),
             ("agent.remote.list", serde_json::json!({})),
             (
