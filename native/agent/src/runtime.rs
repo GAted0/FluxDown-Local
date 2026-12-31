@@ -2003,6 +2003,7 @@ mod tests {
         let remote_rest_hits = Arc::new(AtomicUsize::new(0));
         let remote_sse_hits = Arc::new(AtomicUsize::new(0));
         let remote_ws_hits = Arc::new(AtomicUsize::new(0));
+        let offline_hits = Arc::new(AtomicUsize::new(0));
         let observer_stop = tokio_util::sync::CancellationToken::new();
         let observer_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -2017,6 +2018,7 @@ mod tests {
         let observer_remote_rest_hits = remote_rest_hits.clone();
         let observer_remote_sse_hits = remote_sse_hits.clone();
         let observer_remote_ws_hits = remote_ws_hits.clone();
+        let observer_offline_hits = offline_hits.clone();
         let observer_stop_task = observer_stop.clone();
         let observer = tokio::spawn(async move {
             loop {
@@ -2030,6 +2032,7 @@ mod tests {
                         let remote_rest_hits = observer_remote_rest_hits.clone();
                         let remote_sse_hits = observer_remote_sse_hits.clone();
                         let remote_ws_hits = observer_remote_ws_hits.clone();
+                        let offline_hits = observer_offline_hits.clone();
                         tokio::spawn(async move {
                             let mut buffer = vec![0_u8; 4096];
                             let read = stream.read(&mut buffer).await.unwrap_or(0);
@@ -2062,6 +2065,9 @@ mod tests {
                                         remote_ws_hits.fetch_add(1, Ordering::SeqCst);
                                     } else if path.starts_with("/api/v1/tasks/") {
                                         remote_rest_hits.fetch_add(1, Ordering::SeqCst);
+                                    }
+                                    if path.starts_with("/api/v1/offline/") {
+                                        offline_hits.fetch_add(1, Ordering::SeqCst);
                                     }
                                     "HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
                                 }
@@ -2106,6 +2112,7 @@ mod tests {
         assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(offline_hits.load(Ordering::SeqCst), 0);
         assert_eq!(super::fluxcloud_base_url(), "http://127.0.0.1:8720");
 
         let root = std::env::temp_dir().join(format!(
@@ -2299,6 +2306,7 @@ mod tests {
         assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(offline_hits.load(Ordering::SeqCst), 0);
 
         action_tx
             .send(MockDaemonAction::Event(DaemonEvent::TaskNotice(notice(
@@ -2317,6 +2325,7 @@ mod tests {
         assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(offline_hits.load(Ordering::SeqCst), 0);
 
         action_tx
             .send(MockDaemonAction::Close)
@@ -2335,6 +2344,7 @@ mod tests {
         assert_eq!(remote_rest_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(offline_hits.load(Ordering::SeqCst), 0);
 
         drop(action_tx);
         cancel.cancel();

@@ -42,12 +42,12 @@ use crate::{
         devices::{DeviceEntry, DispatchTarget, paired_devices, resolve_target},
         dispatch::{RemoteDirCheck, check_remote_save_dir},
         new_download::{
-            BuiltRequests, DEFAULT_HASH_ALGORITHM, DraftOptions, MAX_THREADS, OfflineDraft,
-            ProxyChoice, SubfolderError, ThreadChoice, UA_PRESET_CUSTOM, UA_PRESET_DEFAULT,
-            UrlEntry, append_entries, build_offline_items, build_requests, capture_entry,
-            captured_referrer, check_subfolder, checksum_spec, compose_request, custom_segments,
-            detect_ua_preset, manual_proxy_url, parse_entries, parse_manual_input,
-            retain_literal_urls, suggested_subfolder, ua_preset_value,
+            BuiltRequests, DEFAULT_HASH_ALGORITHM, DraftOptions, MAX_THREADS, ProxyChoice,
+            SubfolderError, ThreadChoice, UA_PRESET_CUSTOM, UA_PRESET_DEFAULT, UrlEntry,
+            append_entries, build_requests, capture_entry, captured_referrer, check_subfolder,
+            checksum_spec, compose_request, custom_segments, detect_ua_preset, manual_proxy_url,
+            parse_entries, parse_manual_input, retain_literal_urls, suggested_subfolder,
+            ua_preset_value,
         },
         save_dir_category::{
             CategoryMode, NewDownloadCategory, category_mode_preference, category_options,
@@ -61,16 +61,15 @@ use crate::{
     },
     strings::NewDownloadStrings,
     submission::{
-        CapturedTask, NewDownloadSubmission, OfflineItem, RemoteItem, RemoteSubmission,
-        TorrentFileOptions,
+        CapturedTask, NewDownloadSubmission, RemoteItem, RemoteSubmission, TorrentFileOptions,
     },
 };
 use fluxdown_protocol::{
     AgentSnapshot, LinkDeviceInfo, PendingCaptureDto, QueueDto, SiteAuthCredentialDto,
 };
 use fluxdown_ui_components::{
-    ControlExt as _, FluxIcon, IconControlExt as _, card, field_error, field_hint, field_label,
-    form, form_field, input_with_action, option_row, segmented_tabs, tooltip_view,
+    ControlExt as _, FluxIcon, IconControlExt as _, field_error, field_hint, field_label, form,
+    form_field, input_with_action, option_row, tooltip_view,
 };
 use fluxdown_ui_i18n::Translator;
 use fluxdown_ui_theme::{Pane, active_theme};
@@ -138,9 +137,6 @@ pub struct NewDownloadContext {
     /// 「下载到」初值：侧栏当前选中的设备 > 上次的目标（须开启 `download.remember_last_target`）>
     /// 本机（目标已不存在则回退）。
     pub target: DispatchTarget,
-    /// 「下载到」可选「云端离线下载」：agent 支持离线下载且已登录 FluxCloud（宿主经
-    /// [`NewDownloadView::set_offline_available`] 随会话更新）。
-    pub offline_available: bool,
     /// 旧云远控目标 / 已失效的非本机目标：显示不可用提示并禁止提交，不能静默回落本机。
     pub target_unavailable: bool,
 }
@@ -289,7 +285,6 @@ pub(crate) fn build_new_download_context(
         initial_urls: Vec::new(),
         targets,
         target,
-        offline_available: false,
         target_unavailable,
     }
 }
@@ -305,50 +300,6 @@ fn custom_threads_text(segments: i32) -> String {
 
 /// 新建下载对话框的提交回调。
 pub type NewDownloadSubmit = Rc<dyn Fn(NewDownloadSubmission, &mut Window, &mut App)>;
-
-/// 「下载到 → 云端离线下载」的提交回调：逐条链接（单条时带用户改过的文件名；http(s) 链接带取源
-/// 请求上下文与外部捕获事务），由宿主交给离线下载能力新建云端任务。
-pub type NewDownloadOfflineSubmit = Rc<dyn Fn(Vec<OfflineItem>, &mut Window, &mut App)>;
-
-/// 云端离线下载接受的链接形状：http(s) 直链（不含 HLS / DASH 分段清单）与磁力（与离线下载页
-/// 输入框同一规则；能否真正下载由云端判定）。
-fn offline_link_supported(url: &str) -> bool {
-    let has_prefix = |prefix: &str| {
-        url.get(..prefix.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
-    };
-    if has_prefix("magnet:") {
-        return true;
-    }
-    let Some(rest) = ["http://", "https://"]
-        .into_iter()
-        .find(|prefix| has_prefix(prefix))
-        .and_then(|prefix| url.get(prefix.len()..))
-    else {
-        return false;
-    };
-    !is_segmented_manifest_path(rest)
-}
-
-/// `scheme://` 之后的部分：主机之后的路径（忽略查询串与片段，大小写不敏感）以 `.m3u8` / `.m3u` /
-/// `.mpd` 结尾，是云端取不到完整文件的分段流清单。
-fn is_segmented_manifest_path(after_scheme: &str) -> bool {
-    const SUFFIXES: [&str; 3] = [".m3u8", ".m3u", ".mpd"];
-    // `?` / `#` 排在第一个 `/` 之前说明没有路径。
-    let Some(tail) = after_scheme
-        .find(['/', '?', '#'])
-        .and_then(|at| after_scheme.get(at..))
-    else {
-        return false;
-    };
-    let path = tail.split(['?', '#']).next().unwrap_or_default().as_bytes();
-    SUFFIXES.iter().any(|suffix| {
-        path.len()
-            .checked_sub(suffix.len())
-            .and_then(|start| path.get(start..))
-            .is_some_and(|end| end.eq_ignore_ascii_case(suffix.as_bytes()))
-    })
-}
 
 struct HeaderRow {
     id: usize,
@@ -423,9 +374,6 @@ pub struct NewDownloadView {
     picking: bool,
     /// 「下载到」当前目标；非本机时必然存在于 `context.targets`（设备消失即回退本机）。
     target: DispatchTarget,
-    /// 下载方式选了云端离线下载（此时 `target` 保留设备选择，切回直接下载时沿用）。
-    offline: bool,
-    on_offline_submit: Option<NewDownloadOfflineSubmit>,
     /// 远端保存目录（与本机 `save_dir` 各自保留，来回切换目标不互相覆盖）；
     /// 空 = 使用目标设备默认目录。
     remote_save_dir: Entity<InputState>,
@@ -565,8 +513,6 @@ impl NewDownloadView {
             header_seq: 0,
             picking: false,
             target,
-            offline: false,
-            on_offline_submit: None,
             remote_save_dir,
             save_dir_menu_open: false,
             save_dir_bounds: Rc::default(),
@@ -585,37 +531,6 @@ impl NewDownloadView {
         }
         this.subscribe_inputs(&translator, window, cx);
         this
-    }
-
-    /// 接上「云端离线下载」的提交回调；没接时「下载到」里不出现该项。
-    #[must_use]
-    pub fn with_offline_submit(mut self, on_offline_submit: NewDownloadOfflineSubmit) -> Self {
-        self.on_offline_submit = Some(on_offline_submit);
-        self
-    }
-
-    fn offline_available(&self) -> bool {
-        self.context.offline_available && self.on_offline_submit.is_some()
-    }
-
-    /// 宿主推送离线下载可用性（登录 / 登出、agent 能力变化）；不可用时已选的离线回退到设备目标。
-    pub fn set_offline_available(
-        &mut self,
-        available: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.context.offline_available == available {
-            return;
-        }
-        self.context.offline_available = available;
-        if !available && self.offline {
-            self.offline = false;
-            self.sync_duplicate_hint(window, cx);
-            // 回到直连：离线期间没有探测，按当前链接补上。
-            self.sync_probe(window, cx);
-        }
-        cx.notify();
     }
 
     fn input(
@@ -1013,7 +928,7 @@ impl NewDownloadView {
     }
 
     /// 取走仍未确认的外部捕获（宿主在视图释放时忽略它们，agent 不留悬挂事务）。已随下发或
-    /// 云端离线下载处理的捕获已从表单摘出，不在其中。
+    /// 已由下发处理并从表单摘出的捕获不在其中。
     pub fn take_captures(&mut self) -> Vec<PendingCaptureDto> {
         std::mem::take(&mut self.captures)
     }
@@ -1044,17 +959,9 @@ impl NewDownloadView {
         }
     }
 
-    /// 不在本机建任务：下发到其他设备，或交给云端离线下载。
+    /// 不在本机建任务：下发到其他已配对设备。
     fn is_remote(&self) -> bool {
-        self.offline || self.target_entry().is_some()
-    }
-
-    /// 离线下载时云端接不了的链接数（ftp、ed2k、thunder 等）。
-    fn offline_unsupported_count(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|entry| !offline_link_supported(&entry.url))
-            .count()
+        self.target_entry().is_some()
     }
 
     /// 远端保存目录输入按目标路径风格的校验。
@@ -1075,9 +982,6 @@ impl NewDownloadView {
         {
             return false;
         }
-        if self.offline {
-            return self.offline_available() && self.offline_unsupported_count() == 0;
-        }
         match self.target_entry() {
             Some(entry) => self.remote_dir_check(entry, cx) != RemoteDirCheck::Invalid,
             None => !self.save_dir.read(cx).value().trim().is_empty(),
@@ -1085,7 +989,7 @@ impl NewDownloadView {
     }
 
     fn media_target_url(&self) -> Option<String> {
-        if self.is_remote() || self.offline || self.entries.len() != 1 {
+        if self.is_remote() || self.entries.len() != 1 {
             return None;
         }
         self.entries.first().map(|entry| entry.url.clone())
@@ -1298,19 +1202,6 @@ impl NewDownloadView {
         self.target = target;
         self.context.target_unavailable = false;
         self.refresh_remote_placeholder(window, cx);
-        self.sync_duplicate_hint(window, cx);
-        cx.notify();
-    }
-
-    /// 切换下载方式：云端离线下载，或回到「下载到」当前设备直接下载（设备选择保留）。
-    fn set_offline(&mut self, offline: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.offline == offline || (offline && !self.offline_available()) {
-            return;
-        }
-        self.offline = offline;
-        self.save_dir_menu_open = false;
-        // 离线下载不在本机探测链接；切回直连时按当前链接重新探测。
-        self.sync_probe(window, cx);
         self.sync_duplicate_hint(window, cx);
         cx.notify();
     }
@@ -1560,13 +1451,7 @@ impl NewDownloadView {
         if !self.can_submit(cx) {
             return;
         }
-        // 云端离线与远端目标都没有队列 / 稍后下载：只有立即开始一条路径。
-        if self.offline {
-            if !later && queue_override.is_none() {
-                self.submit_offline(window, cx);
-            }
-            return;
-        }
+        // 远端目标没有队列 / 稍后下载：只有立即开始一条路径。
         if let Some(entry) = self.target_entry().cloned() {
             if !later && queue_override.is_none() {
                 self.submit_remote(&entry, window, cx);
@@ -1888,32 +1773,6 @@ impl NewDownloadView {
                 },
             })
             .collect()
-    }
-
-    /// 交给云端离线下载。http(s) 条目带上表单的取源请求上下文，并把各自的外部捕获事务从表单
-    /// 摘出配对（`capture_id`，由离线下载结束事务，窗口释放时不再被忽略）；其余条目的捕获留在
-    /// 表单里，随释放一并忽略。
-    fn submit_offline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(on_offline_submit) = self.on_offline_submit.clone() else {
-            return;
-        };
-        let draft = self.offline_draft(cx);
-        let items = build_offline_items(&self.entries, &mut self.captures, &draft);
-        on_offline_submit(items, window, cx);
-        window.remove_window();
-    }
-
-    /// 离线下载只取高级选项里对云端取源有意义的部分（UA / 来源页 / Cookie / 请求头 / HTTP 认证）。
-    fn offline_draft(&self, cx: &App) -> OfflineDraft {
-        OfflineDraft {
-            user_agent: self.user_agent.read(cx).value().trim().to_owned(),
-            referrer: self.referrer.read(cx).value().trim().to_owned(),
-            cookies: self.cookie.read(cx).value().trim().to_owned(),
-            headers: self.header_map(cx).into_iter().collect(),
-            http_user: self.http_user.read(cx).value().trim().to_owned(),
-            http_password: self.http_password.read(cx).value().to_string(),
-            rename: self.rename_value(cx),
-        }
     }
 
     fn pick_save_dir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2278,7 +2137,6 @@ impl NewDownloadView {
                     .control(cx)
                     .disabled(
                         self.is_remote()
-                            || self.offline
                             || count != 1
                             || self.media.status == MediaResolveStatus::Loading,
                     )
@@ -2348,10 +2206,6 @@ impl NewDownloadView {
                 has_text && count == 0 && !self.ranges.limit_exceeded,
                 |this| this.child(field_error(self.strings.no_valid_url.clone(), cx)),
             )
-            .when(
-                self.offline && count > 0 && self.offline_unsupported_count() > 0,
-                |this| this.child(field_error(self.strings.offline_unsupported.clone(), cx)),
-            )
             // 单条链接的重复提示在文件卡片里。
             .children(
                 (count > 1)
@@ -2363,10 +2217,9 @@ impl NewDownloadView {
             })
     }
 
-    /// 「下载到」目标选择（页脚左侧）：本机 / 云设备 / 已配对设备；没有其他设备或选了云端离线
-    /// 下载时不显示。
+    /// 「下载到」目标选择（页脚左侧）：本机 / 已配对设备；没有其他设备时不显示。
     fn render_target_picker(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.offline || (self.context.targets.is_empty() && !self.context.target_unavailable) {
+        if self.context.targets.is_empty() && !self.context.target_unavailable {
             return None;
         }
         let mut options = vec![(
@@ -2410,30 +2263,6 @@ impl NewDownloadView {
         )
     }
 
-    /// 下载方式（迅雷式一步切换）：直接下载 / 云端离线下载；离线不可用时不显示。
-    fn render_mode_switch(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.offline_available() {
-            return None;
-        }
-        let this = cx.weak_entity();
-        Some(h_flex().min_w_0().justify_end().child(segmented_tabs(
-            "new-download-mode",
-            [
-                self.strings.direct_download.clone(),
-                self.strings.offline_target.clone(),
-            ],
-            usize::from(self.offline),
-            move |index, window, cx| {
-                let Ok(()) = this.update(cx, |this, cx| this.set_offline(index == 1, window, cx))
-                else {
-                    // 视图已释放，结束这次回调而不再更新状态。
-                    return;
-                };
-            },
-            cx,
-        )))
-    }
-
     /// 远端目标说明：离线 / 在线未知时先提示，再说明只发送链接、文件名与保存目录。
     fn remote_target_hint(&self, entry: &DeviceEntry) -> SharedString {
         let offline = match entry.online {
@@ -2468,70 +2297,23 @@ impl NewDownloadView {
         )
     }
 
-    /// 保存字段外壳：标签行左侧「保存目录」，离线可用时右侧是「直接下载 / 云端离线下载」
-    /// 分段切换（迅雷式一步切换，与「下载链接」标签行右侧的导入按钮同一排布）。
+    /// 保存字段外壳。
     fn save_field(
         &self,
         control: impl IntoElement,
         hint: Option<SharedString>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let Some(switch) = self.render_mode_switch(cx) else {
-            return form_field(self.strings.save_dir.clone(), control, hint, cx);
-        };
-        let spacing = active_theme(cx).tokens().spacing;
-        v_flex()
-            .w_full()
-            .min_w_0()
-            .gap(spacing.xs + spacing.xxs)
-            .child(
-                h_flex()
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .gap(spacing.md)
-                    .child(field_label(self.strings.save_dir.clone(), cx).flex_none())
-                    .child(switch),
-            )
-            .child(control)
-            .when_some(hint, |this, hint| this.child(field_hint(hint, cx)))
+        form_field(self.strings.save_dir.clone(), control, hint, cx)
     }
 
-    /// 保存目录：分类下拉 + 路径组合框 + 浏览（纯图标）；远端目标只有路径输入与目标说明；
-    /// 云端离线只有去向说明卡片。
+    /// 保存目录：分类下拉 + 路径组合框 + 浏览（纯图标）；远端目标只有路径输入与目标说明。
     fn render_save_dir(&self, cx: &mut Context<Self>) -> Div {
         let browse = Button::new("new-download-browse")
             .outline()
             .icon(FluxIcon::FolderOpen)
             .control_icon(cx)
             .tooltip(self.strings.browse.clone());
-        if self.offline {
-            // 文件落在 FluxCloud，没有保存目录可选；说明去向与取回方式。
-            let theme = active_theme(cx);
-            let tokens = theme.tokens().clone();
-            let extended = theme.extended().clone();
-            let control = theme.density().control;
-            let notice = card(cx).bg(extended.colors.chrome).child(
-                h_flex()
-                    .min_h(control)
-                    .items_center()
-                    .gap(tokens.spacing.sm)
-                    .px(tokens.spacing.md)
-                    .py(tokens.spacing.sm)
-                    .child(
-                        Icon::new(FluxIcon::CloudCog)
-                            .flex_none()
-                            .size(extended.icon.md)
-                            .text_color(tokens.colors.muted_foreground),
-                    )
-                    .child(
-                        field_hint(self.strings.offline_hint.clone(), cx)
-                            .flex_1()
-                            .min_w_0(),
-                    ),
-            );
-            return self.save_field(notice, None, cx);
-        }
         if let Some(entry) = self.target_entry() {
             let invalid = self.remote_dir_check(entry, cx) == RemoteDirCheck::Invalid;
             let control = input_with_action(
@@ -2732,9 +2514,7 @@ impl NewDownloadView {
             .child(self.render_urls(cx))
             .children(self.render_file_card(window, cx))
             .child(self.render_save_dir(cx))
-            .children(
-                (self.offline || self.target_entry().is_none()).then(|| self.render_advanced(cx)),
-            )
+            .children(self.target_entry().is_none().then(|| self.render_advanced(cx)))
     }
 
     fn render_footer(&self, cx: &mut Context<Self>) -> Div {
@@ -2773,18 +2553,11 @@ impl NewDownloadView {
                     .on_click(|_, window, _| window.remove_window()),
             )
             .children(if self.is_remote() {
-                // 下发与云端离线只有「立即开始」：没有队列，也没有稍后下载。
-                let (id, label) = if self.offline {
-                    (
-                        "new-download-start-offline",
-                        self.strings.offline_submit.clone(),
-                    )
-                } else {
-                    (
-                        "new-download-start-remote",
-                        self.strings.format_start(self.entries.len()),
-                    )
-                };
+                // 下发只有「立即开始」：没有队列，也没有稍后下载。
+                let (id, label) = (
+                    "new-download-start-remote",
+                    self.strings.format_start(self.entries.len()),
+                );
                 vec![
                     Button::new(id)
                         .primary()
@@ -2899,54 +2672,6 @@ mod context_tests {
             online: Some(true),
             default_save_dir: None,
             path_style: None,
-        }
-    }
-
-    #[test]
-    fn offline_accepts_only_http_and_magnet_links() {
-        for url in [
-            "https://example.com/a.iso",
-            "HTTP://EXAMPLE.COM/a",
-            "magnet:?xt=urn:btih:ABCDEF",
-        ] {
-            assert!(offline_link_supported(url), "{url}");
-        }
-        for url in [
-            "ftp://example.com/a.iso",
-            "ed2k://|file|a.iso|1|ABC|/",
-            "thunder://QUFodHRw",
-            "htt",
-            "下载://中文",
-        ] {
-            assert!(!offline_link_supported(url), "{url}");
-        }
-    }
-
-    #[test]
-    fn offline_rejects_segmented_stream_manifests_by_path_suffix() {
-        for url in [
-            "https://v.example.com/live/index.m3u8",
-            "http://v.example.com/a/LIST.M3U",
-            "https://v.example.com/a/manifest.MPD",
-            "https://v.example.com/a.m3u8?token=abc&exp=1",
-            "https://v.example.com/a.mpd#t=10",
-            "https://v.example.com/视频/列表.m3u8",
-        ] {
-            assert!(!offline_link_supported(url), "{url}");
-        }
-        let long_query = format!("https://v.example.com/a.m3u8?{}", "q=é&".repeat(50_000));
-        assert!(!offline_link_supported(&long_query));
-        // 后缀只出现在查询串、片段、主机名里，或只是文件名的一部分：照常受理。
-        for url in [
-            "https://v.example.com/a.mp4?file=b.m3u8",
-            "https://v.example.com/a.mp4#b.mpd",
-            "https://stream.m3u8",
-            "https://v.example.com?x=/a.m3u8",
-            "https://v.example.com/a.m3u8.zip",
-            "https://v.example.com/a.mpdx",
-            "magnet:?xt=urn:btih:ABCDEF&dn=a.m3u8",
-        ] {
-            assert!(offline_link_supported(url), "{url}");
         }
     }
 

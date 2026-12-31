@@ -17,10 +17,8 @@ use crate::app::Desktop;
 const DOWNLOADS_ID: &str = "downloads";
 const RSS_ID: &str = "rss";
 const WEBHOOKS_ID: &str = "webhooks";
-const OFFLINE_ID: &str = "offline";
 pub(crate) const DOWNLOADS_ROUTE: RouteId = RouteId::new(DOWNLOADS_ID);
 pub(crate) const RSS_ROUTE: RouteId = RouteId::new(RSS_ID);
-pub(crate) const OFFLINE_ROUTE: RouteId = RouteId::new(OFFLINE_ID);
 pub(crate) const WEBHOOKS_ROUTE: RouteId = RouteId::new(WEBHOOKS_ID);
 
 /// chrome 条目，按自上而下顺序（路由在上，动作在下）。
@@ -31,17 +29,15 @@ pub(crate) const WEBHOOKS_ROUTE: RouteId = RouteId::new(WEBHOOKS_ID);
 pub(crate) enum ActivityEntry {
     Downloads,
     Rss,
-    Offline,
     Webhooks,
     Account,
     Settings,
 }
 
 impl ActivityEntry {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Downloads,
         Self::Rss,
-        Self::Offline,
         Self::Webhooks,
         Self::Account,
         Self::Settings,
@@ -52,7 +48,6 @@ impl ActivityEntry {
         match self {
             Self::Downloads => "activity-downloads",
             Self::Rss => "activity-rss",
-            Self::Offline => "activity-offline",
             Self::Webhooks => "activity-webhooks",
             Self::Account => "activity-account",
             Self::Settings => "activity-settings",
@@ -65,7 +60,6 @@ impl ActivityEntry {
         match self {
             Self::Downloads => DOWNLOADS_ID,
             Self::Rss => RSS_ID,
-            Self::Offline => OFFLINE_ID,
             Self::Webhooks => WEBHOOKS_ID,
             Self::Account => "account",
             Self::Settings => "settings",
@@ -77,7 +71,6 @@ impl ActivityEntry {
         match self {
             Self::Downloads => fluxdown_ui_i18n::keys::MOBILE_NAV_DOWNLOADS,
             Self::Rss => "sidebarRss",
-            Self::Offline => "offlineNavTitle",
             Self::Webhooks => "pushNavTitle",
             Self::Account => "settingsCatAccount",
             Self::Settings => fluxdown_ui_i18n::keys::SETTINGS,
@@ -89,7 +82,6 @@ impl ActivityEntry {
         match self {
             Self::Downloads => Some(DOWNLOADS_ROUTE),
             Self::Rss => Some(RSS_ROUTE),
-            Self::Offline => Some(OFFLINE_ROUTE),
             Self::Webhooks => Some(WEBHOOKS_ROUTE),
             Self::Account | Self::Settings => None,
         }
@@ -104,11 +96,6 @@ impl ActivityEntry {
                 title_key: "showActivityRss",
                 desc_key: "showActivityRssDesc",
             }),
-            Self::Offline => Some(ActivityBarToggle::Pref {
-                pref_key: "ui.show_activity_offline",
-                title_key: "showActivityOffline",
-                desc_key: "showActivityOfflineDesc",
-            }),
             Self::Webhooks => Some(ActivityBarToggle::Pref {
                 pref_key: "ui.show_activity_webhooks",
                 title_key: "showActivityWebhooks",
@@ -122,13 +109,6 @@ impl ActivityEntry {
         }
     }
 
-    /// 云端门控与 agent 能力决定对应条目是否可用（活动栏与设置开关）。
-    fn available(self, desktop: &Desktop) -> bool {
-        match self {
-            Self::Offline => desktop.offline_supported,
-            Self::Downloads | Self::Rss | Self::Webhooks | Self::Account | Self::Settings => true,
-        }
-    }
     /// 对应的云同步可见性偏好键；`None` = 无对应偏好。
     pub(crate) fn pref_key(self) -> Option<&'static str> {
         match self.toggle() {
@@ -160,39 +140,11 @@ pub(crate) fn sync_settings_activity_bar(cx: &mut App) {
 
 /// 设置页「界面入口」分区的开关行：内置可用入口在前，插件动态活动页在后。
 pub(crate) fn toggles(cx: &App) -> Vec<ActivityBarToggle> {
-    let desktop = Desktop::global(cx);
     ActivityEntry::ALL
         .into_iter()
-        .filter(|entry| entry.available(desktop))
         .filter_map(ActivityEntry::toggle)
         .chain(crate::plugin_contributions::activity_toggles(cx))
         .collect()
-}
-
-/// 把离线下载可用性投影到活动栏、当前打开的窗口及命令面板。
-pub(crate) fn set_offline_supported(cx: &mut App, supported: bool) {
-    let desktop = Desktop::global_mut(cx);
-    if desktop.offline_supported == supported {
-        return;
-    }
-    desktop.offline_supported = supported;
-    if let Some(offline) = desktop.main_offline.as_ref().and_then(WeakEntity::upgrade) {
-        offline.update(cx, |offline, cx| offline.set_feature_visible(supported, cx));
-    }
-    crate::windows::new_download::sync_targets(cx);
-    sync_settings_activity_bar(cx);
-    if !supported {
-        crate::command_palette::close_open_palettes(cx);
-    }
-    let Some(shell) = Desktop::global(cx)
-        .main_shell
-        .as_ref()
-        .and_then(WeakEntity::upgrade)
-    else {
-        return;
-    };
-    let preferences = Desktop::preferences(cx).clone();
-    shell.update(cx, |shell, cx| apply_visibility(shell, &preferences, cx));
 }
 
 /// 偏好 → 活动栏可选入口可见性；幂等，窗口创建与每次偏好快照/事件都走这里。
@@ -205,9 +157,7 @@ pub(crate) fn apply_visibility(
         let Some(pref_key) = entry.pref_key() else {
             continue;
         };
-        let visibility = if !entry.available(Desktop::global(cx)) {
-            fluxdown_ui_shell::EntryVisibility::Unavailable
-        } else if preferences
+        let visibility = if preferences
             .get(pref_key)
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(true)

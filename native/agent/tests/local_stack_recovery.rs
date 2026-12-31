@@ -448,6 +448,7 @@ async fn cloud_observer_counts_only_matching_product_methods_and_paths() {
         ("POST", "/api/v1/tasks/presence?probe=1"),
         ("GET", "/api/v1/tasks/events?probe=1"),
         ("GET", "/api/v1/tasks/ws?probe=1"),
+        ("GET", "/api/v1/offline/visibility?probe=1"),
     ] {
         let response = observer.raw_product_request(method, path).await;
         if path.starts_with("/api/v1/notifications/") {
@@ -463,7 +464,7 @@ async fn cloud_observer_counts_only_matching_product_methods_and_paths() {
         }
     }
     assert_eq!(observer.control_hits(), 0);
-    assert_eq!(observer.product_hits(), 17);
+    assert_eq!(observer.product_hits(), 18);
     assert_eq!(observer.notification_hits(), 1);
     assert_eq!(observer.device_patch_hits(), 1);
     assert_eq!(observer.sync_events_hits(), 1);
@@ -472,6 +473,7 @@ async fn cloud_observer_counts_only_matching_product_methods_and_paths() {
     assert_eq!(observer.remote_rest_hits(), 7);
     assert_eq!(observer.remote_sse_hits(), 1);
     assert_eq!(observer.remote_ws_hits(), 1);
+    assert_eq!(observer.offline_hits(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -504,6 +506,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert_eq!(observer.remote_rest_hits(), 0);
     assert_eq!(observer.remote_sse_hits(), 0);
     assert_eq!(observer.remote_ws_hits(), 0);
+    assert_eq!(observer.offline_hits(), 0);
 
     let root = std::env::temp_dir().join(format!(
         "fluxdown-legacy-cloud-notify-stack-{}-{}",
@@ -625,6 +628,39 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert!(!task_id.is_empty());
     let downloaded = wait_for_local_file(&changed_dir.join("local.bin"), TOKEN_WAIT).await;
     assert_local_file(&downloaded);
+    let paused = rpc_call(
+        &mut client,
+        103,
+        fluxdown_protocol::method::DAEMON_TASK_CREATE,
+        Some(json!({
+            "request": {
+                "url": files.url("paused.bin"),
+                "fileName": "paused.bin",
+                "startPaused": true
+            }
+        })),
+    )
+    .await;
+    let paused_id = paused["result"]["taskId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("paused local task create failed: {paused}"))
+        .to_owned();
+    rpc_call(
+        &mut client,
+        104,
+        fluxdown_protocol::method::DAEMON_TASK_PAUSE,
+        Some(json!({ "taskId": paused_id })),
+    )
+    .await;
+    rpc_call(
+        &mut client,
+        105,
+        fluxdown_protocol::method::DAEMON_TASK_RESUME,
+        Some(json!({ "taskId": paused_id })),
+    )
+    .await;
+    let paused_downloaded = wait_for_local_file(&changed_dir.join("paused.bin"), TOKEN_WAIT).await;
+    assert_local_file(&paused_downloaded);
     tokio::time::sleep(Duration::from_millis(700)).await;
     observer.assert_only_plan_catalog_product_hits();
 
@@ -667,6 +703,10 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     assert_eq!(
         std::fs::read(changed_dir.join("local.bin")).expect("restarted save file"),
         downloaded
+    );
+    assert_eq!(
+        std::fs::read(changed_dir.join("paused.bin")).expect("restarted paused save file"),
+        paused_downloaded
     );
     observer.assert_only_plan_catalog_product_hits();
 
@@ -1459,6 +1499,7 @@ struct ObserverCounts {
     remote_rest: AtomicUsize,
     remote_sse: AtomicUsize,
     remote_ws: AtomicUsize,
+    offline: AtomicUsize,
 }
 
 struct CloudObserver {
@@ -1579,6 +1620,10 @@ impl CloudObserver {
         self.counts.remote_ws.load(Ordering::SeqCst)
     }
 
+    fn offline_hits(&self) -> usize {
+        self.counts.offline.load(Ordering::SeqCst)
+    }
+
     fn assert_only_plan_catalog_product_hits(&self) {
         assert_eq!(
             self.product_hits(),
@@ -1592,6 +1637,7 @@ impl CloudObserver {
         assert_eq!(self.remote_rest_hits(), 0);
         assert_eq!(self.remote_sse_hits(), 0);
         assert_eq!(self.remote_ws_hits(), 0);
+        assert_eq!(self.offline_hits(), 0);
     }
 
     fn assert_no_legacy_sync_endpoints(&self) {
@@ -1602,6 +1648,7 @@ impl CloudObserver {
         assert_eq!(self.remote_rest_hits(), 0);
         assert_eq!(self.remote_sse_hits(), 0);
         assert_eq!(self.remote_ws_hits(), 0);
+        assert_eq!(self.offline_hits(), 0);
     }
 }
 
@@ -1646,6 +1693,9 @@ async fn serve_cloud_observer(
             counts.remote_ws.fetch_add(1, Ordering::SeqCst);
         } else if path.starts_with("/api/v1/tasks/") {
             counts.remote_rest.fetch_add(1, Ordering::SeqCst);
+        }
+        if path.starts_with("/api/v1/offline/") {
+            counts.offline.fetch_add(1, Ordering::SeqCst);
         }
         if path.starts_with("/api/v1/notifications/") {
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"

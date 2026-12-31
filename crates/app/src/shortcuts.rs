@@ -74,41 +74,6 @@ const ACTIONS: &[ActionBinding] = &[
     download_list("cycle_sort", || Box::new(dl::CycleSort)),
 ];
 
-/// 跟随某个目录快捷键键位、只在更窄键位上下文生效的附属动作：不进目录、不单独可编辑。
-///
-/// 无上下文的绑定按「最深层」参与优先级比较，单写 `AssistantView` 会输给全局的新建下载
-/// （焦点在输入框时 `Input` 更深）。`AssistantView > !AssistantView` 让附属绑定在面板内任意
-/// 深度都按最深层匹配，同深度时后装入者胜出（附属绑定紧跟原绑定装入）。
-///
-/// 离线下载页的全选 / 清空选择 / 删除选中沿用下载列表同名快捷键的键位；两页键位上下文互斥，
-/// 原绑定只在下载页生效。
-const FOLLOWERS: &[(&str, ActionBinding)] = &[
-    (
-        "select_all",
-        ActionBinding {
-            id: "offline_select_all",
-            context: Some(fluxdown_ui_offline::commands::KEY_CONTEXT),
-            make: || Box::new(fluxdown_ui_offline::commands::SelectAllTasks),
-        },
-    ),
-    (
-        "clear_selection",
-        ActionBinding {
-            id: "offline_clear_selection",
-            context: Some(fluxdown_ui_offline::commands::KEY_CONTEXT),
-            make: || Box::new(fluxdown_ui_offline::commands::ClearSelection),
-        },
-    ),
-    (
-        "delete_selected",
-        ActionBinding {
-            id: "offline_delete_selected",
-            context: Some(fluxdown_ui_offline::commands::KEY_CONTEXT),
-            make: || Box::new(fluxdown_ui_offline::commands::DeleteSelected),
-        },
-    ),
-];
-
 fn action_binding(id: &str) -> Option<&'static ActionBinding> {
     ACTIONS.iter().find(|binding| binding.id == id)
 }
@@ -203,18 +168,12 @@ fn sync(store: &Entity<SettingsStore>, translator: &Entity<Translator>, cx: &mut
             match trigger {
                 ShortcutTrigger::Chord(chord) => {
                     let keystroke = chord_keystroke(chord);
-                    let followers = FOLLOWERS
-                        .iter()
-                        .filter(|(id, _)| *id == entry.spec.id)
-                        .map(|(_, follower)| follower);
-                    for target in std::iter::once(binding).chain(followers) {
-                        match build_binding(target, &keystroke, cx) {
-                            Ok(key_binding) => bindings.push(key_binding),
-                            Err(error) => log::warn!(
-                                "skipping shortcut `{}` = `{keystroke}`: {error}",
-                                target.id
-                            ),
-                        }
+                    match build_binding(binding, &keystroke, cx) {
+                        Ok(key_binding) => bindings.push(key_binding),
+                        Err(error) => log::warn!(
+                            "skipping shortcut `{}` = `{keystroke}`: {error}",
+                            binding.id
+                        ),
                     }
                 }
                 ShortcutTrigger::DoubleTap(modifier) => {
@@ -227,7 +186,6 @@ fn sync(store: &Entity<SettingsStore>, translator: &Entity<Translator>, cx: &mut
     // 只替换受管动作的绑定；其他 crate（gpui-component、命令面板、对话框）的绑定原样保留。
     let managed: Vec<&'static str> = ACTIONS
         .iter()
-        .chain(FOLLOWERS.iter().map(|(_, follower)| follower))
         .map(|binding| (binding.make)().name())
         .collect();
     let keymap = cx.key_bindings();

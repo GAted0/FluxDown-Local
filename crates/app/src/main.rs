@@ -25,7 +25,6 @@ mod legacy_themes;
 mod lifecycle;
 mod logging;
 mod menus;
-mod offline_visibility;
 mod plugin_contributions;
 mod plugin_notices;
 #[cfg(windows)]

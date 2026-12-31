@@ -80,12 +80,7 @@ pub(crate) struct Desktop {
     pub account_host: Entity<AccountHost>,
     /// 主窗口内的下载页（主窗口关闭后失效）。
     pub main_downloads: Option<WeakEntity<DownloadView>>,
-    /// 主窗口内的离线下载页（主窗口关闭后失效）：新建下载窗口「下载到 → 云端离线下载」经它新建。
-    pub main_offline: Option<WeakEntity<fluxdown_ui_offline::OfflineView>>,
     pub main_shell: Option<WeakEntity<ShellView>>,
-    /// 当前 agent 支持离线下载且云端对本构建开放入口。变化只经
-    /// [`crate::activity::set_offline_supported`] 写入。
-    pub offline_supported: bool,
     /// 设置窗口内的设置页（窗口关闭后失效）：命令面板据此定位设置项。
     pub settings_view: Option<WeakEntity<SettingsView>>,
     /// 最新运行时统计（关窗 / 退出提示用）。
@@ -283,9 +278,7 @@ pub(crate) fn run() -> Result<RunOutcome, AppError> {
             settings_store,
             account_host,
             main_downloads: None,
-            main_offline: None,
             main_shell: None,
-            offline_supported: false,
             settings_view: None,
             runtime_stats: DaemonRuntimeStatsDto::default(),
             shell: ShellStatusDto::default(),
@@ -295,7 +288,6 @@ pub(crate) fn run() -> Result<RunOutcome, AppError> {
         // 会话 → 运行时统计 / 外壳状态折叠进 Desktop。偏好不在此处理：`SettingsStore` 已订阅同一
         // 会话并叠加本地未回执编辑，外观与语言只从它投影（见 `observe_preferences`）。
         observe_preferences(cx);
-        crate::offline_visibility::bind(&session, cx);
         after_first_snapshot(cx, crate::legacy_themes::migrate);
         cx.subscribe(&session, |_, signal, cx| match signal {
             SessionSignal::Snapshot(snapshot) => {

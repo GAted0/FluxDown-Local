@@ -294,6 +294,25 @@
       ]
     },
     {
+      "id": "cloud-offline-gui-removed",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "crates/app/src/chrome_layout.rs",
+          "functions": [
+            "legacy_assistant_entries_are_dropped_without_losing_other_chrome_items"
+          ]
+        },
+        {
+          "file": "native/agent/tests/local_stack_recovery.rs",
+          "functions": [
+            "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
+            "cloud_observer_counts_only_matching_product_methods_and_paths"
+          ]
+        }
+      ]
+    },
+    {
       "id": "local-settings-write-path",
       "level": "unit",
       "targets": [

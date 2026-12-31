@@ -3,8 +3,7 @@
 //!
 //! 布局存设备本地偏好 [`CHROME_LAYOUT_PREF`]（不在云同步目录，不随账号同步），含各条目的
 //! 摆放与隐藏；Web 各自存在浏览器本地，两端互不影响。条目 id 与 Web
-//! `web/src/shell/chromeCatalog.ts` 一致（下载页顶栏控件 `search` / `viewMenu` 为桌面专属；离线下载
-//! `offline` 在 Web 页面实现前只在桌面端）。
+//! `web/src/shell/chromeCatalog.ts` 一致（下载页顶栏控件 `search` / `viewMenu` 为桌面专属）。
 
 use std::collections::BTreeMap;
 
@@ -31,7 +30,6 @@ pub(crate) fn catalog() -> Vec<ChromeItemSpec> {
         let (zone, families) = match entry {
             ActivityEntry::Downloads
             | ActivityEntry::Rss
-            | ActivityEntry::Offline
             | ActivityEntry::Webhooks => (ChromeZone::RailTop, ChromeFamilies::ALL),
             // 账户头像是固定 32px 的自绘视图，高于状态栏。
             ActivityEntry::Account => (ChromeZone::RailBottom, ChromeFamilies::RAIL_TITLE),
@@ -198,8 +196,9 @@ mod tests {
         let items = catalog();
         let ids: Vec<String> = items.iter().map(|item| item.id.to_string()).collect();
         assert!(
-            !ids.iter()
-                .any(|id| id == "assistant" || id == "assistantPanel")
+            !ids.iter().any(|id| {
+                id == "assistant" || id == "assistantPanel" || id == "offline"
+            })
         );
         for kept in [
             "downloads",
@@ -214,13 +213,14 @@ mod tests {
             );
         }
         let stored = json!({
-            "railTop": ["rss", "assistantPanel", "assistant", "downloads"],
+            "railTop": ["rss", "assistantPanel", "offline", "assistant", "downloads"],
             "statusTrailing": ["downloadLimit", "assistantPanel", "appVersion"],
-            "hidden": ["assistantPanel", "diskFree"],
+            "hidden": ["assistantPanel", "offline", "diskFree"],
         });
         let layout = ChromeLayout::from_value(Some(&stored), &items);
         assert_eq!(layout.zone_of("assistantPanel"), None);
         assert_eq!(layout.zone_of("assistant"), None);
+        assert_eq!(layout.zone_of("offline"), None);
         assert_eq!(layout.zone_of("downloads"), Some(ChromeZone::RailTop));
         assert_eq!(layout.zone_of("settings"), Some(ChromeZone::RailBottom));
         assert_eq!(
@@ -237,5 +237,6 @@ mod tests {
         );
         assert!(layout.is_hidden("diskFree"));
         assert!(!layout.is_hidden("assistantPanel"));
+        assert!(!layout.is_hidden("offline"));
     }
 }

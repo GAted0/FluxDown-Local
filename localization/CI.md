@@ -21,6 +21,7 @@
 > D2 已移除 GPUI 云远控目标/任务行/命令和账号重连调用，保留 LAN 配对入口，并在 Windows gpui-check 增加精确 `fluxdown_ui_downloads --lib` 回归。
 > D3 已拆除云任务远控生产装配、Gateway 分发、cloud remote API/WS 握手与协议方法/能力，保留 LAN 与本地下载；合同增加 forbidden 前缀及目录等强扫描。
 > D4 已清理云远控剩余协议 DTO/事件/旧状态/GPUI 行模型，R1 observer 增加远控 REST/WS/SSE 零请求与反向探测；Local Check 移除已删除旧测试名。
+> E1 已移除 GPUI 云离线页面、导航/快捷键/布局入口、新建下载混合模式及 `agent.offline.visibility` 轮询，Web 无此功能；依赖移除后需由 Local Maintenance `lock` 生成 Cargo.lock 最小差异。
 
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、

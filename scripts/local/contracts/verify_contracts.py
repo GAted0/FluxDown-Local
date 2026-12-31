@@ -426,6 +426,49 @@ def check_gpui_sync_removed() -> int:
     return checked
 
 
+def check_gpui_offline_removed() -> int:
+    removed = [
+        "crates/offline/Cargo.toml",
+        "crates/app/src/offline_visibility.rs",
+    ]
+    for rel in removed:
+        if (ROOT / rel).exists():
+            fail(f"GPUI cloud offline removal incomplete, file still exists: {rel}")
+    app_manifest = read("crates/app/Cargo.toml")
+    if "fluxdown_ui_offline" in app_manifest:
+        fail("GPUI cloud offline dependency returned in crates/app/Cargo.toml")
+    markers = [
+        "fluxdown_ui_offline",
+        "OfflineView",
+        "AgentOfflinePort",
+        "offline_visibility",
+        "offline_available",
+        "build_offline_items",
+        "OfflineDraft",
+        "OfflineItem",
+        "with_offline_submit",
+        "set_offline_available",
+        "ActivityEntry::Offline",
+        "downloadToCloudOffline",
+    ]
+    checked = 0
+    for base in ["crates/app/src", "crates/downloads/src"]:
+        for path in (ROOT / base).rglob("*.rs"):
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for marker in markers:
+                if marker in text:
+                    fail(
+                        "GPUI cloud offline marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+                checked += 1
+    print(
+        f"OK  GPUI cloud offline UI removed: files_absent={len(removed)} "
+        f"markers_checked={checked}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -604,6 +647,7 @@ def main() -> int:
     check_mcp_removed()
     check_p06_outbound()
     check_gpui_sync_removed()
+    check_gpui_offline_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

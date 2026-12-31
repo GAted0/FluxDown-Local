@@ -58,6 +58,10 @@ D4 云远控残留清理：删除 `AgentSnapshot.remote_tasks`、`RemoteTasksCha
 旧快照/旧状态含历史字段仍可读但被忽略，`offline_bindings` 保留且账号隔离不回归。真实 /rpc 负例覆盖 5 个旧远控方法，
 R1 observer 对 `/api/v1/tasks/*` REST、events SSE、ws 零请求且可命中控制探针。
 
+E1 GPUI 云离线：`fluxdown_ui_offline` 页面与依赖已移除；`ActivityEntry::Offline`/旧 layout 条目、
+命令面板/快捷键和新建下载云离线模式不再存在；`agent.offline.*` 不再由 GPUI 轮询或提交；
+本地任务创建/暂停/恢复/重启与配对 LAN 下发保留，旧 `/api/v1/offline/*` 请求由 observer 计数为零。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；
