@@ -393,7 +393,6 @@ pub const AGENT_PRIVATE_PLUGIN_LIST: &str = "agent.privatePlugin.list";
 /// daemon blob → `daemon.plugin.installPrivate`。
 pub const AGENT_PRIVATE_PLUGIN_INSTALL: &str = "agent.privatePlugin.install";
 
-
 pub const AGENT_PLATFORM_OPEN_TASK: &str = "agent.platform.openTask";
 pub const AGENT_PLATFORM_REVEAL_TASK: &str = "agent.platform.revealTask";
 /// `PlatformCopyTaskFilesParams` → `{ "ok": true }`：把已完成任务的产物以文件形式写入 agent 所在主机的

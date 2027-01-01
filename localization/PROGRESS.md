@@ -170,6 +170,7 @@
 - **防回归/测试**：`gateway.rs` 有效凭据拒绝列表扩展 7 个 `agent.offline.*` 方法（含直接 `agent.offline.visibility` 路径），按实际列表长度生成请求 ID，继续比较队列/任务/偏好/会话/序列/LAN 绑定/出站；hello 能力断言不含 `agent.offline`；`state.rs` 旧字段忽略测试；`local_stack_recovery.rs` 合成旧账号加入旧 `offlineBindings`，observer 的 `/api/v1/offline/*` 计数在启动/重启/退出路径为零；真实本地创建/暂停/恢复/重启正例保留。
 - **合同/文档**：`outbound_baseline.json` 迁入 offline 模块/协议/节点 removed 与 offline 代码标记；`verify_contracts.py` 新增 `check_cloud_offline_backend_removed`；`test_evidence.json` 新增 `cloud-offline-backend-removed`。
 - **验证状态**：本机未运行构建、测试、格式化或容器；E2 修改的 GitHub Actions 结果**待 CI 验证**。
+- **CI 修复**：`e2da6377a` 的 `cargo fmt --all --check` 报出 `capture.rs`、`cloud/api.rs`、`gateway.rs` 与 `protocol/src/method.rs` 换行/尾空行差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

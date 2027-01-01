@@ -4923,7 +4923,10 @@ mod tests {
             ("agent.offline.list", serde_json::json!({})),
             ("agent.offline.create", serde_json::json!({})),
             ("agent.offline.get", serde_json::json!({ "taskId": "o1" })),
-            ("agent.offline.delete", serde_json::json!({ "taskId": "o1" })),
+            (
+                "agent.offline.delete",
+                serde_json::json!({ "taskId": "o1" }),
+            ),
             ("agent.offline.fetch", serde_json::json!({ "taskId": "o1" })),
         ];
         let removed_count = removed_methods.len();
@@ -5272,7 +5275,9 @@ mod tests {
             capability == fluxdown_protocol::method::CAPABILITY_AGENT_GATEWAY
         }));
         assert!(
-            !capabilities.iter().any(|capability| capability == "agent.offline"),
+            !capabilities
+                .iter()
+                .any(|capability| capability == "agent.offline"),
             "removed cloud offline capability must not be advertised"
         );
         let response = without_link

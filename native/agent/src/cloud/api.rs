@@ -399,7 +399,6 @@ impl CloudApi {
             .authenticated_epoch(method, path, body, self.request_epoch())
             .await
     }
-
 }
 
 /// `GET /plugins/favorites/counts` 响应。

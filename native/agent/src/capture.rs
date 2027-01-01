@@ -647,10 +647,7 @@ impl CaptureService {
         self.take_pending(transaction_id).await
     }
 
-    async fn take_pending(
-        &self,
-        transaction_id: &str,
-    ) -> Result<CaptureTransaction, CaptureError> {
+    async fn take_pending(&self, transaction_id: &str) -> Result<CaptureTransaction, CaptureError> {
         let transaction = {
             let mut pending = self.pending.lock().await;
             let index = pending
@@ -670,7 +667,6 @@ impl CaptureService {
         self.publish().await;
         Ok(transaction)
     }
-
 }
 
 /// 捕获请求 → UI 可见摘要：只暴露头名与是否带 Cookie，不含任何值。
