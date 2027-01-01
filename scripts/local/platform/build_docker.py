@@ -397,8 +397,8 @@ def main() -> int:
             image_ref,
             "-c",
             "test -x /app/fluxdown-agent && test -x /app/fluxdownd && test -d /data && "
-            "test ! -e /app/fluxdown && test ! -e /app/fluxdown-cli && "
-            "test ! -e /app/fluxdown-nmh && test ! -e /app/fluxdown_offline_worker && echo OK",
+            "test \"$(find /app -maxdepth 1 -type f -printf '%f\\n' | sort | tr '\\n' ' ')\" "
+            "= 'fluxdown-agent fluxdownd ' && echo OK",
         ]
     )
     common.run(
