@@ -233,13 +233,14 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed sync method returned: {name}")
         if name.startswith("agent.remote."):
             issues.append(f"{kind}: removed cloud remote method returned: {name}")
+        if name.startswith("agent.device."):
+            issues.append(f"{kind}: removed cloud device method returned: {name}")
         if kind == "web" and (
             name == "agent.session.get"
             or name.startswith(
                 (
                     "agent.auth.",
                     "agent.profile.",
-                    "agent.device.",
                     "agent.plan.",
                     "agent.order.",
                     "agent.referral.",
@@ -699,6 +700,75 @@ def check_web_cloud_account_removed() -> int:
     return checked
 
 
+CLOUD_DEVICE_REMOVED_MARKERS = [
+    "CloudDevice",
+    "CloudDevicesChanged",
+    "cloud_devices_from_value",
+    "AGENT_DEVICE_LIST",
+    "AGENT_DEVICE_RENAME",
+    "AGENT_DEVICE_DELETE",
+    "AGENT_DEVICE_DISCONNECT",
+]
+
+
+def check_cloud_device_api_removed() -> int:
+    for rel, markers in {
+        "native/protocol/src/agent.rs": ["CloudDevice", "effective_path_style"],
+        "native/protocol/src/event.rs": ["cloud_devices", "CloudDevicesChanged", "CloudDevice"],
+        "native/protocol/src/method.rs": [
+            "AGENT_DEVICE_LIST",
+            "AGENT_DEVICE_RENAME",
+            "AGENT_DEVICE_DELETE",
+            "AGENT_DEVICE_DISCONNECT",
+        ],
+        "native/agent/src/gateway.rs": [
+            "device_list(",
+            "device_rename(",
+            "device_delete(",
+            "device_disconnect(",
+            "cloud_devices_from_value",
+            "CloudDevicesChanged",
+        ],
+        "native/agent/src/cloud/api.rs": [
+            "fn devices(",
+            "fn rename_device(",
+            "fn delete_device(",
+            "fn disconnect_device(",
+        ],
+        "crates/downloads/src/model/devices.rs": ["CloudDevice", "other_devices("],
+        "crates/settings/src/store.rs": ["cloud_devices", "CloudDevicesChanged"],
+        "web/src/lib/rpc/protocol/event.ts": ["cloudDevices", "cloudDevicesChanged"],
+        "web/src/lib/rpc/protocol/agent.ts": ["CloudDevice"],
+        "web/src/lib/rpc/apply.ts": ["cloudDevices", "cloudDevicesChanged"],
+    }.items():
+        text = read(rel)
+        for marker in markers:
+            if marker in text:
+                fail(f"cloud device API marker returned: {rel} :: {marker}")
+    for base in ["native/agent/src", "native/protocol/src", "crates/downloads/src", "crates/settings/src", "web/src"]:
+        for path in sorted((ROOT / base).rglob("*")):
+            if path.suffix not in {".rs", ".ts", ".tsx"} or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            for marker in CLOUD_DEVICE_REMOVED_MARKERS:
+                if marker in text:
+                    fail(
+                        "cloud device API marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+    for rel, marker in [
+        ("native/protocol/src/method.rs", "CAPABILITY_AGENT_DEVICE_LINK"),
+        ("native/protocol/src/agent.rs", "pub struct SessionDeviceDto"),
+        ("native/agent/src/gateway.rs", "AGENT_LINK_"),
+        ("native/agent/src/cloud/api.rs", "fn profile("),
+        ("web/src/lib/rpc/protocol/agent.ts", "SessionDeviceDto"),
+    ]:
+        if marker not in read(rel):
+            fail(f"cloud device removal lost local/retained marker: {rel} :: {marker}")
+    print("OK  cloud device API removed; LAN pairing and local device identity retained")
+    return 1
+
+
 GPUI_ACCOUNT_MARKERS = [
     "AccountRailButton",
     "open_plan_purchase",
@@ -828,6 +898,12 @@ def self_test() -> None:
         "forbidden protocol method prefix returned" in issue
         and "agent.remote.list" in issue
         for issue in protocol_method_issues(restored_remote, policy)
+    )
+    restored_device = [*baseline, "agent.device.list"]
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.device.list" in issue
+        for issue in protocol_method_issues(restored_device, policy)
     )
     outbound = load_fixture("outbound_baseline.json")
     assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
@@ -982,6 +1058,7 @@ def main() -> int:
     check_product_build_scope()
     check_web_cloud_account_removed()
     check_gpui_cloud_account_removed()
+    check_cloud_device_api_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

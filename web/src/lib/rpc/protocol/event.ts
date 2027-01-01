@@ -4,7 +4,6 @@ import type {
   AgentPreferencesDto,
   AgentSessionDto,
   CloudConnectionDto,
-  CloudDevice,
   GameModeStatusDto,
   GatewayStatusDto,
   LinkDeviceInfo,
@@ -64,7 +63,6 @@ export interface AgentSnapshot {
   cloudConnection?: CloudConnectionDto;
   preferences: AgentPreferencesDto;
   gateway: GatewayStatusDto;
-  cloudDevices: CloudDevice[];
   linkedDevices: LinkDeviceInfo[];
   pendingCaptures: PendingCaptureDto[];
   linkPairingRequests?: LinkPairingRequestDto[];
@@ -142,7 +140,6 @@ export type AgentEvent =
   | { type: 'cloudConnectionChanged'; data: CloudConnectionDto }
   | { type: 'preferencesChanged'; data: AgentPreferencesDto }
   | { type: 'gatewayChanged'; data: GatewayStatusDto }
-  | { type: 'cloudDevicesChanged'; data: CloudDevice[] }
   | { type: 'linkedDevicesChanged'; data: LinkDeviceInfo[] }
   | { type: 'linkPairingRequestsChanged'; data: LinkPairingRequestDto[] }
   | { type: 'linkDiscoveredChanged'; data: LinkDiscoveredPeer[] }

@@ -19,19 +19,15 @@ import type {
   WebhookDeliveryDto,
 } from './protocol'
 
-test('cloud connection clears stale self presence and resets on logout', () => {
-  const initial = {
-    cloudDevices: [{ deviceId: 'self', isCurrent: true, isOnline: true }],
-  } as unknown as AgentSnapshot
+test('cloud connection state updates and resets on logout', () => {
+  const initial = {} as unknown as AgentSnapshot
   const failed = applyAgentEvent(initial, {
     type: 'cloudConnectionChanged',
     data: { state: 'reconnecting', lastError: 'heartbeat rejected', lastErrorReason: 'cloudUnreachable' },
   })
-  expect(failed.cloudDevices[0]?.isOnline).toBe(false)
   expect(failed.cloudConnection?.lastErrorReason).toBe('cloudUnreachable')
   const restored = applyAgentEvent(failed, { type: 'cloudConnectionChanged', data: { state: 'connected' } })
   expect(restored.cloudConnection?.lastError).toBeUndefined()
-  expect(restored.cloudDevices[0]?.isOnline).toBe(false)
   const loggedOut = applyAgentEvent(restored, { type: 'sessionChanged', data: null })
   expect(loggedOut.cloudConnection).toEqual({ state: 'disconnected' })
 })
@@ -300,7 +296,7 @@ describe('apply legacy assistant events', () => {
 
   test('session end ignores legacy assistant state and leaves it untouched', () => {
     const legacyAssistant = { visible: true, runs: [] }
-    const snapshot = { assistant: legacyAssistant, cloudDevices: [], remoteTasks: [] } as unknown as AgentSnapshot
+    const snapshot = { assistant: legacyAssistant, remoteTasks: [] } as unknown as AgentSnapshot
     const next = applyAgentEvent(snapshot, { type: 'sessionChanged', data: null })
     expect(next.session).toBeNull()
     expect((next as unknown as { assistant?: unknown }).assistant).toBe(legacyAssistant)
@@ -308,7 +304,7 @@ describe('apply legacy assistant events', () => {
 
   test('a new session leaves legacy assistant state untouched without restoring an entry', () => {
     const legacyAssistant = { visible: false, runs: [] }
-    const snapshot = { assistant: legacyAssistant, cloudDevices: [], remoteTasks: [] } as unknown as AgentSnapshot
+    const snapshot = { assistant: legacyAssistant, remoteTasks: [] } as unknown as AgentSnapshot
     const next = applyAgentEvent(snapshot, { type: 'sessionChanged', data: { userId: 'u' } as unknown as AgentSessionDto })
     expect((next as unknown as { assistant?: unknown }).assistant).toBe(legacyAssistant)
   })
@@ -318,7 +314,6 @@ describe('legacy cloud remote snapshots', () => {
   test('old snapshot with remoteTasks loads and applies later events without reviving UI state', () => {
     const legacy = {
       daemon: daemon([]),
-      cloudDevices: [],
       remoteTasks: [{ id: 'r1', fromDevice: 'me', toDevice: 'pc', fileName: 'old.bin', status: 'downloading' }],
     } as unknown as AgentSnapshot
     const next = applyAgentEvents(legacy, [
@@ -331,7 +326,7 @@ describe('legacy cloud remote snapshots', () => {
   })
 
   test('snapshot missing remoteTasks loads normally and logout does not add the field', () => {
-    const missing = { daemon: daemon([]), cloudDevices: [] } as unknown as AgentSnapshot
+    const missing = { daemon: daemon([]) } as unknown as AgentSnapshot
     const loggedOut = applyAgentEvent(missing, { type: 'sessionChanged', data: null })
     expect(loggedOut.session).toBeNull()
     expect((loggedOut as unknown as { remoteTasks?: unknown[] }).remoteTasks).toBeUndefined()

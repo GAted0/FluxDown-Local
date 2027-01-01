@@ -335,12 +335,8 @@ pub const AGENT_GATEWAY_GET: &str = "agent.gateway.get";
 pub const AGENT_GATEWAY_PATCH: &str = "agent.gateway.patch";
 /// 仅供本机官方 UI 展示/复制用户 token；结果 `{ "userToken": "..." }`（未配置为空串）。
 pub const AGENT_GATEWAY_REVEAL_TOKEN: &str = "agent.gateway.revealToken";
-pub const AGENT_DEVICE_LIST: &str = "agent.device.list";
-pub const AGENT_DEVICE_RENAME: &str = "agent.device.rename";
-pub const AGENT_DEVICE_DELETE: &str = "agent.device.delete";
 /// `{ "id": "<设备 id>" }`：让同账号的另一台在线设备下线释放在线名额（不删除设备）；
 /// 不能对本机调用。成功响应 `{ "ok": true }`。
-pub const AGENT_DEVICE_DISCONNECT: &str = "agent.device.disconnect";
 pub const AGENT_PREFERENCES_PATCH: &str = "agent.preferences.patch";
 /// FluxCloud 服务地址读取；正式构建 `editable=false`，地址恒为构建期固定值。
 pub const AGENT_CLOUD_ENDPOINT_GET: &str = "agent.cloud.endpointGet";
@@ -669,10 +665,6 @@ pub const ALL_METHODS: &[&str] = &[
     AGENT_GATEWAY_GET,
     AGENT_GATEWAY_PATCH,
     AGENT_GATEWAY_REVEAL_TOKEN,
-    AGENT_DEVICE_LIST,
-    AGENT_DEVICE_RENAME,
-    AGENT_DEVICE_DELETE,
-    AGENT_DEVICE_DISCONNECT,
     AGENT_PREFERENCES_PATCH,
     AGENT_CLOUD_ENDPOINT_GET,
     AGENT_CLOUD_ENDPOINT_SET,

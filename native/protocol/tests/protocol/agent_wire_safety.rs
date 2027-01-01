@@ -1,6 +1,6 @@
 use fluxdown_protocol::{
-    AgentLoginResult, AgentSessionDto, CloudDevice, CloudPlan, CloudProfile, CloudUser,
-    CloudUserStatus, Entitlements, ErrorReason, GatewayPatchParams,
+    AgentLoginResult, AgentSessionDto, CloudPlan, CloudProfile, CloudUser, CloudUserStatus,
+    Entitlements, ErrorReason, GatewayPatchParams, SessionDeviceDto,
 };
 use serde_json::json;
 
@@ -54,19 +54,10 @@ fn session() -> AgentSessionDto {
         },
         entitlements: Entitlements::default(),
         current_plan: None,
-        device: CloudDevice {
+        device: SessionDeviceDto {
             id: "row-1".to_owned(),
             device_id: "device-1".to_owned(),
             name: "Desktop".to_owned(),
-            platform: Some("linux".to_owned()),
-            created_at: String::new(),
-            last_seen_at: String::new(),
-            last_ip: None,
-            app_version: Some("1.0.0".to_owned()),
-            is_online: true,
-            is_current: true,
-            default_save_dir: None,
-            path_style: None,
         },
         active_subscription: None,
     }

@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{
-    AgentPreferencesDto, AgentSessionDto, CloudDevice, GatewayStatusDto, PendingCaptureDto,
-    PowerStatusDto, ShellStatusDto,
+    AgentPreferencesDto, AgentSessionDto, GatewayStatusDto, PendingCaptureDto, PowerStatusDto,
+    ShellStatusDto,
 };
 use crate::daemon::{
     ComponentStatusDto, DaemonConfigSnapshot, DaemonRuntimeStatsDto, GroupDto, LinkDeviceInfo,
@@ -360,7 +360,6 @@ pub struct AgentSnapshot {
     pub cloud_connection: crate::CloudConnectionDto,
     pub preferences: AgentPreferencesDto,
     pub gateway: GatewayStatusDto,
-    pub cloud_devices: Vec<CloudDevice>,
     pub linked_devices: Vec<LinkDeviceInfo>,
     pub pending_captures: Vec<PendingCaptureDto>,
     /// 等待本机确认的入站局域网配对请求。
@@ -391,7 +390,6 @@ impl AgentSnapshot {
             cloud_connection: self.cloud_connection.clone(),
             preferences: self.preferences.clone(),
             gateway: self.gateway.clone(),
-            cloud_devices: self.cloud_devices.clone(),
             linked_devices: self.linked_devices.clone(),
             pending_captures: self.pending_captures.clone(),
             link_pairing_requests: self.link_pairing_requests.clone(),
@@ -530,7 +528,6 @@ pub enum AgentEvent {
     CloudConnectionChanged(crate::CloudConnectionDto),
     PreferencesChanged(AgentPreferencesDto),
     GatewayChanged(GatewayStatusDto),
-    CloudDevicesChanged(Vec<CloudDevice>),
     LinkedDevicesChanged(Vec<LinkDeviceInfo>),
     LinkPairingRequestsChanged(Vec<crate::LinkPairingRequestDto>),
     LinkDiscoveredChanged(Vec<crate::LinkDiscoveredPeer>),
@@ -761,25 +758,16 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
         }
         AgentEvent::SessionChanged(session) => {
             snapshot.session.clone_from(session.as_ref());
-            // 会话结束（登出 / 被撤销）后账号维度的投影随之失效，不留旧账号的设备与任务。
+            // 会话结束（登出 / 被撤销）后账号维度的投影随之失效。
             if snapshot.session.is_none() {
-                snapshot.cloud_devices.clear();
                 snapshot.cloud_connection = crate::CloudConnectionDto::default();
             }
         }
         AgentEvent::CloudConnectionChanged(connection) => {
             snapshot.cloud_connection.clone_from(connection);
-            if connection.state != crate::CloudConnectionState::Connected {
-                for device in &mut snapshot.cloud_devices {
-                    if device.is_current {
-                        device.is_online = false;
-                    }
-                }
-            }
         }
         AgentEvent::PreferencesChanged(preferences) => snapshot.preferences.clone_from(preferences),
         AgentEvent::GatewayChanged(gateway) => snapshot.gateway.clone_from(gateway),
-        AgentEvent::CloudDevicesChanged(devices) => snapshot.cloud_devices.clone_from(devices),
         AgentEvent::LinkedDevicesChanged(devices) => snapshot.linked_devices.clone_from(devices),
         AgentEvent::LinkPairingRequestsChanged(requests) => {
             snapshot.link_pairing_requests.clone_from(requests);

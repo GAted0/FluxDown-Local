@@ -48,43 +48,6 @@ impl CloudApi {
         self.authed(Method::GET, "/api/v1/me", None::<&Value>).await
     }
 
-    pub async fn devices(&self, device_id: &str) -> Result<Value, CloudError> {
-        self.authed(
-            Method::GET,
-            &format!("/api/v1/devices?deviceId={}", encode(device_id)),
-            None::<&Value>,
-        )
-        .await
-    }
-
-    pub async fn rename_device(&self, id: &str, name: &str) -> Result<Value, CloudError> {
-        self.authed(
-            Method::PATCH,
-            &format!("/api/v1/devices/{}", encode(id)),
-            Some(&serde_json::json!({"name": name})),
-        )
-        .await
-    }
-
-    pub async fn delete_device(&self, id: &str) -> Result<Value, CloudError> {
-        self.authed(
-            Method::DELETE,
-            &format!("/api/v1/devices/{}", encode(id)),
-            None::<&Value>,
-        )
-        .await
-    }
-
-    /// `POST /devices/{id}/disconnect`：让同账号的另一台在线设备下线、释放在线名额（不删除设备）。
-    pub async fn disconnect_device(&self, id: &str) -> Result<Value, CloudError> {
-        self.authed(
-            Method::POST,
-            &format!("/api/v1/devices/{}/disconnect", encode(id)),
-            None::<&Value>,
-        )
-        .await
-    }
-
     /// 按 FluxCloud 时钟估计的当前 unix 毫秒；供配置同步的编辑时间戳使用。
     #[must_use]
     pub fn server_now_ms(&self) -> i64 {

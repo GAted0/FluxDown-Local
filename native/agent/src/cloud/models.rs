@@ -1,7 +1,7 @@
 //! FluxCloud HTTP 私有模型；含令牌的类型不得导出到本机协议。
 
 use fluxdown_protocol::{
-    AgentSessionDto, CloudDevice, CloudPlan, CloudSubscription, CloudUser, Entitlements,
+    AgentSessionDto, CloudPlan, CloudSubscription, CloudUser, Entitlements, SessionDeviceDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +17,7 @@ pub(crate) struct AuthResponse {
     pub current_plan: Option<CloudPlan>,
     #[serde(default)]
     pub active_subscription: Option<CloudSubscription>,
-    pub device: CloudDevice,
+    pub device: SessionDeviceDto,
 }
 
 impl AuthResponse {

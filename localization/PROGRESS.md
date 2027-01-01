@@ -25,6 +25,7 @@
 - **E4 当前状态**：06-1 第④⑤组已完成证据复核；Local Check #216（`d24ef7c36`）六项 job 成功；Local Build #26（`c26c1c5f2`）为历史失败（amd64 因 Cargo 1.101 默认 git CLI 抓取 `zerx-lab/rqbit` 锁定 rev 失败，Windows/arm64 成功）；修复提交 `2faf505252039583bfcefe86d56789ea77eb622e` 的 Local Build #27 成功（Reuse Local Check 六项、三目标、Final acceptance；run https://github.com/Gated0/FluxDown-Local/actions/runs/53103789559）；#218 对 `2faf505` 被并发取消，不写 #218 成功；G12/G13/G14 保留。
 - **06-2 A1 当前状态**：Web 云账号入口（登录/注册、资料、云设备、会员/订单/推荐、账号活动栏与头像菜单）及独占包装器/类型已移除；保留本地访问密钥登录、设置、LAN 配对/批准/撤销、下载与本地通知；新代码待 CI。
 - **06-2 A2 当前状态**：Windows GPUI 云账号入口（登录/注册/验证码、资料、云设备、套餐/订单/推荐、云主题入口、账号活动栏/头像菜单/命令面板/设置页/弹窗）已移除；保留本地配对码/发现/SAS/批准/重命名/撤销、本地设置、gateway、任务与主题；提交 `773867d3bc19961324f2e108d88cb269878e6a16` 的 Local Check #224 六项 job 成功（含新增 `GPUI pairing and local entry regressions` 步骤）；当前 SHA 未运行 Local Build。
+- **06-2 B1 当前状态**：`agent.device.list/rename/delete/disconnect` 四个云设备 RPC、后台云设备刷新、`CloudDevicesChanged`、`AgentSnapshot.cloudDevices`、`CloudDevice` DTO、agent 云设备 HTTP 方法与 GPUI/Web 云设备消费已拆除；保留 `SessionDeviceDto` 最小登录设备字段、设备标识、LAN 配对/控制凭据与真实已配对设备；新代码待 CI。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -213,6 +214,14 @@
 - **测试**：`crates/account/src/controller.rs` 新增/迁移配对请求一次通知、设备/发现事件、LAN 事件与非配对事件不刷新测试；`device_list.rs` 保留名称校验/平台文案；`errors.rs` 保留配对错误上下文；`link.rs` 原有配对输入/流程正例保留；`crates/app/src/chrome_layout.rs` 新增旧 `account` 布局项丢弃测试；`crates/app/src/activity.rs` 新增活动入口/开关不含云账号且本地入口保留测试；`verify_contracts.py` 新增 `check_gpui_cloud_account_removed` 静态防回归。
 - **未验证/后续**：本机未运行编译、测试或格式化；GPUI 图形点击/真实 Windows 交互未在本机验证（以 GitHub Actions 的 `gpui-check` 编译与现有测试为准）；云账号协议/agent 后端与插件宿主仍按 G12/G13/G14 后续复核，未批量关闭。
 - **验证状态**：`773867d3bc19961324f2e108d88cb269878e6a16` 的 Local Check #224 成功：`static`（含 `cargo fmt --all --check` 与合同静态检查）、`rust-core`、`rust-tests`、`contract-tests`、`gpui-check`（Windows 编译组合 + `GPUI pairing and local entry regressions`）、`web` 全部通过。当前 SHA 未运行 Local Build，三工件构建证据仍待后续触发。
+
+## 06-2 B1 拆除云设备 API、保留 LAN 控制（本轮；待 CI 验证）
+
+- **协议**：删除 `AGENT_DEVICE_LIST`、`AGENT_DEVICE_RENAME`、`AGENT_DEVICE_DELETE`、`AGENT_DEVICE_DISCONNECT` 与 `ALL_METHODS` 注册；删除 `AgentEvent::CloudDevicesChanged`、`AgentSnapshot.cloud_devices`、`apply_agent_event` 与 `coalesce` 对应分支；`CloudDevice` 收敛为登录会话最小 `SessionDeviceDto`（`id`/`deviceId`/`name`），保留 `PathStyle` 与 `CAPABILITY_AGENT_DEVICE_LINK`。
+- **agent**：删除 `gateway.rs` 四个 `device_*` 分发与处理函数、`cloud_devices_from_value`、`lane_for` 的 `agent.device.` 通道前缀；删除 `cloud/api.rs` 的 `devices`/`rename_device`/`delete_device`/`disconnect_device` 与 `cloud/client.rs` 的 `CloudDevicesChanged` 发布；`link/service.rs` 的 identity 事件只保留 `SessionChanged`。`agent.link.*` 配对/发现/批准/重命名/撤销/控制凭据路径、错误凭据拒绝与已批准 LAN 设备会话保留。
+- **客户端/存储**：`crates/settings/src/store.rs` 移除 `cloud_devices` 字段与事件；`crates/downloads` 移除云设备名册、`other_devices`/`local_device_id` 与 `CloudDevicesChanged` 过滤，保留 `paired_devices`、旧 `cloud:` 目标不可用语义与 LAN 目标；Web 移除 `CloudDevice`、`cloudDevices` 快照字段、`cloudDevicesChanged` 事件与 apply 分支；`assistant_browser_check.mjs` 移除旧快照的 `cloudDevices` 字段。
+- **合同与测试**：`rpc_surface_contract.json` 将 `agent.device.` 移入 `forbidden_prefixes`；`outbound_baseline.json` 增加云设备 API 与事件/字段的防回归 token；`verify_contracts.py` 新增 `check_cloud_device_api_removed` 与 `restored_device` 自检；`gateway.rs` 新增真实 `/rpc` 负向测试 `removed_cloud_device_rpcs_over_authenticated_rpc_leave_state_unchanged`（有效凭据、错误凭据拒绝、LAN `Device` 会话 ping 成功、任务/队列/快照/出站零副作用），并加入 Local Check 的 `Cloud notify and sync removal regressions` 循环；`test_evidence.json` 新增 `cloud-device-api-removed`。
+- **保留与未验证**：`native/mobile` 上游源码仍保留旧 `CloudDevice`/`CloudDevicesChanged` 引用，按本轮约束不构建、不专项测试；G12/G13/G14 未关闭；本机未运行编译/测试/格式化，B1 新代码待 CI。
 
 ## 阶段表（P00–P11）
 

@@ -86,7 +86,6 @@
       "agent.auth.",
       "agent.profile.",
       "agent.cloud.",
-      "agent.device.",
       "agent.order.",
       "agent.plan.",
       "agent.referral.",
@@ -103,7 +102,8 @@
       "agent.cloudNotify.",
       "agent.sync.",
       "agent.remote.",
-      "agent.offline."
+      "agent.offline.",
+      "agent.device."
     ],
     "preserved_must_exist": [
       "system.hello",

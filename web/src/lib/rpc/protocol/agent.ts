@@ -90,22 +90,11 @@ export interface CloudSubscription {
   endsAt: string;
 }
 
-/** 受信任设备公开投影。 */
-export interface CloudDevice {
+/** 登录会话中的当前设备最小投影（云设备名册 API 已移除）。 */
+export interface SessionDeviceDto {
   id: string;
   deviceId: string;
   name: string;
-  platform: string | null;
-  createdAt: string;
-  lastSeenAt: string;
-  lastIp: string | null;
-  appVersion: string | null;
-  isOnline: boolean;
-  isCurrent: boolean;
-  /** 设备自报的默认下载目录（目标设备本地路径）。 */
-  defaultSaveDir?: string | null;
-  /** 设备自报的路径风格；缺失时按 platform 推断（见 `effectivePathStyle`）。 */
-  pathStyle?: PathStyle | null;
 }
 
 /** 设备本地文件路径的书写风格。 */
@@ -159,7 +148,7 @@ export interface AgentSessionDto {
   entitlements: Entitlements;
   currentPlan: CloudPlan | null;
   activeSubscription?: CloudSubscription | null;
-  device: CloudDevice;
+  device: SessionDeviceDto;
 }
 
 /** 插件市场收藏概览：`counts` 仅含收藏数大于 0 的插件；未登录时 `mine` 为空。 */

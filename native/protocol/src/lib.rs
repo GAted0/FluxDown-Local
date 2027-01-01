@@ -46,7 +46,7 @@ pub use agent::{
     AVATAR_SOURCE_MAX_BYTES, AgentLoginResult, AgentPreferencesDto, AgentPreferencesPatchResult,
     AgentSessionDto, AuthVerificationDto, AvatarCrop, CUSTOM_CATEGORIES_PREF_KEY,
     CaptureCreateGroupParams, CapturePreviewParams, CaptureResolveParams, CategoryRouteDto,
-    CategoryRuleDto, CloudConnectionDto, CloudConnectionState, CloudDevice, CloudEndpointDto,
+    CategoryRuleDto, CloudConnectionDto, CloudConnectionState, CloudEndpointDto,
     CloudEndpointSetParams, CloudOrder, CloudPlan, CloudPlanCampaign, CloudPlanCampaignStage,
     CloudProfile, CloudReferralCode, CloudReferralCodesResult, CloudReferralRecord,
     CloudReferralRecordsResult, CloudReferralRule, CloudReferralSummary,
@@ -68,8 +68,8 @@ pub use agent::{
     PlatformUrlProtocolParams, PluginFavoriteResultDto, PluginFavoriteSetRequest,
     PluginFavoritesDto, PowerAction, PowerArmParams, PowerLowSpeedCondition, PowerStatusDto,
     PrivatePluginInstallRequest, PrivatePluginListDto, ProfileAvatarSetParams, ReleaseNoteDto,
-    ShellStatusDto, TrayUnavailableReason, UpdateFailure, UpdateInstallKind, UpdateManualReason,
-    UpdatePhase, UpdateStatusDto,
+    SessionDeviceDto, ShellStatusDto, TrayUnavailableReason, UpdateFailure, UpdateInstallKind,
+    UpdateManualReason, UpdatePhase, UpdateStatusDto,
 };
 pub use daemon::{
     AddTaskWebSeedParams, BT_FILE_PRIORITY_HIGH, BT_FILE_PRIORITY_MAXIMUM, BT_FILE_PRIORITY_NORMAL,

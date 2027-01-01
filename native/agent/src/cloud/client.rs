@@ -435,10 +435,6 @@ impl CloudClient {
             .persist(&self.state)
             .await
             .map_err(CloudError::from_state)?;
-        // 换号 / 首次登录：账号维度的设备投影立即清空。
-        if let Some(events) = &self.events {
-            events.publish(AgentEvent::CloudDevicesChanged(Vec::new()));
-        }
         Ok(session)
     }
 
@@ -627,7 +623,6 @@ impl CloudClient {
                     events.publish(AgentEvent::SessionRevoked(reason));
                 }
                 events.publish(AgentEvent::SessionChanged(Box::new(None)));
-                events.publish(AgentEvent::CloudDevicesChanged(Vec::new()));
             }
         }
         self.store
@@ -2749,9 +2744,6 @@ mod tests {
         .await;
         let events = crate::event_hub::AgentEventHub::new(fluxdown_protocol::AgentSnapshot {
             session: Some(session_of("u1")),
-            cloud_devices: vec![
-                serde_json::from_value(json!({"id": "1", "deviceId": "d"})).expect("device"),
-            ],
             ..fluxdown_protocol::AgentSnapshot::default()
         });
         let client = client.with_events(events.clone());
@@ -2764,7 +2756,6 @@ mod tests {
             panic!("agent snapshot expected");
         };
         assert!(snapshot.session.is_none());
-        assert!(snapshot.cloud_devices.is_empty());
         drop(client);
         drop(state);
         drop(store);

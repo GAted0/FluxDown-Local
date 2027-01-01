@@ -546,12 +546,11 @@ fn trusted_proxies_from_env() -> Vec<IpAddr> {
         .unwrap_or_default()
 }
 
-/// 事件是否可能改变本机自报身份：云账号登录 / 登出（`SessionChanged`）与云设备改名
-/// （`CloudDevicesChanged`）。
+/// 事件是否可能改变本机自报身份：云账号登录 / 登出（`SessionChanged`）。
 fn affects_link_identity(frame: &EventFrame) -> bool {
     matches!(
         &frame.event,
-        ServiceEvent::Agent(AgentEvent::SessionChanged(_) | AgentEvent::CloudDevicesChanged(_))
+        ServiceEvent::Agent(AgentEvent::SessionChanged(_))
     )
 }
 
@@ -1785,7 +1784,7 @@ impl LinkService {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use fluxdown_protocol::{AgentSessionDto, CloudDevice};
+    use fluxdown_protocol::AgentSessionDto;
 
     use super::*;
 
@@ -1812,7 +1811,7 @@ mod tests {
     }
 
     #[test]
-    fn only_session_and_cloud_device_events_can_change_the_link_identity() {
+    fn only_session_events_can_change_the_link_identity() {
         let frame = |event: AgentEvent| EventFrame {
             epoch: "e".to_owned(),
             sequence: 1,
@@ -1822,9 +1821,6 @@ mod tests {
         assert!(affects_link_identity(&frame(AgentEvent::SessionChanged(
             Box::new(None::<AgentSessionDto>)
         ))));
-        assert!(affects_link_identity(&frame(
-            AgentEvent::CloudDevicesChanged(Vec::<CloudDevice>::new())
-        )));
         assert!(!affects_link_identity(&frame(
             AgentEvent::LinkedDevicesChanged(Vec::new())
         )));

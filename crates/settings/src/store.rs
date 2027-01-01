@@ -119,8 +119,6 @@ pub struct SettingsStore {
     components: Vec<ComponentStatusDto>,
     webhook_deliveries: Vec<WebhookDeliveryDto>,
     session: Option<fluxdown_protocol::AgentSessionDto>,
-    /// 云账号下的全部设备（含本机）：侧栏设备区「未设置时自动显示」的依据。
-    cloud_devices: Vec<fluxdown_protocol::CloudDevice>,
     /// 已配对局域网设备数：侧栏设备区「未设置时自动显示」的依据。
     linked_devices: usize,
     daemon_connected: bool,
@@ -188,7 +186,6 @@ impl SettingsStore {
             components: Vec::new(),
             webhook_deliveries: Vec::new(),
             session: None,
-            cloud_devices: Vec::new(),
             linked_devices: 0,
             daemon_connected: false,
             stale: true,
@@ -236,7 +233,6 @@ impl SettingsStore {
         self.webhook_deliveries
             .clone_from(&snapshot.daemon.webhook_deliveries);
         self.session.clone_from(&snapshot.session);
-        self.cloud_devices.clone_from(&snapshot.cloud_devices);
         self.linked_devices = snapshot.linked_devices.len();
         self.daemon_connected = snapshot.daemon_connected;
         self.overlay_local_edits();
@@ -316,12 +312,7 @@ impl SettingsStore {
             }
             AgentEvent::SessionChanged(session) => {
                 self.session.clone_from(session.as_ref());
-                if session.is_none() {
-                    // 账号维度的设备随会话结束失效。
-                    self.cloud_devices.clear();
-                }
             }
-            AgentEvent::CloudDevicesChanged(devices) => self.cloud_devices.clone_from(devices),
             AgentEvent::LinkedDevicesChanged(devices) => self.linked_devices = devices.len(),
             AgentEvent::DaemonSnapshotReplaced(snapshot) => {
                 self.daemon.clone_from(&snapshot.config);

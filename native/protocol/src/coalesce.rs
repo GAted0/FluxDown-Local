@@ -186,7 +186,6 @@ fn touch(frame: &EventFrame) -> Touch<'_> {
             | AgentEvent::CloudConnectionChanged(_)
             | AgentEvent::PreferencesChanged(_)
             | AgentEvent::GatewayChanged(_)
-            | AgentEvent::CloudDevicesChanged(_)
             | AgentEvent::LinkedDevicesChanged(_)
             | AgentEvent::LinkPairingRequestsChanged(_)
             | AgentEvent::LinkDiscoveredChanged(_)

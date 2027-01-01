@@ -7,14 +7,14 @@ use std::{
 };
 
 use fluxdown_protocol::{
-    AgentEvent, AgentSnapshot, CloudDevice, DaemonEvent, DaemonRuntimeStatsDto, DaemonSnapshot,
-    GroupDto, LinkDeviceInfo, LinkDispatchParams, QueueDto, ServiceEvent, TaskActivityPage,
-    TaskActivityQuery, TaskDto, TaskRuntimeDto, WsServerMsg,
+    AgentEvent, AgentSnapshot, DaemonEvent, DaemonRuntimeStatsDto, DaemonSnapshot, GroupDto,
+    LinkDeviceInfo, LinkDispatchParams, QueueDto, ServiceEvent, TaskActivityPage, TaskActivityQuery,
+    TaskDto, TaskRuntimeDto, WsServerMsg,
 };
 
 use crate::model::{
     CategoryIndex, DownloadTaskView, TaskState, TaskStore,
-    devices::{DeviceEntry, local_device_id, other_devices, paired_devices},
+    devices::{DeviceEntry, paired_devices},
     file_conflict::FileConflictSet,
     group_tree::{GroupAggregate, GroupMeta},
 };
@@ -501,8 +501,6 @@ pub struct DownloadsController {
     groups: Vec<GroupDto>,
     group_summaries: Vec<GroupSummary>,
     group_summaries_generation: u64,
-    cloud_devices: Vec<CloudDevice>,
-    cloud_connected: bool,
     agent_stale: bool,
     linked_devices: Vec<LinkDeviceInfo>,
     config: BTreeMap<String, String>,
@@ -510,8 +508,6 @@ pub struct DownloadsController {
     runtime_stats: DaemonRuntimeStatsDto,
     preferences: BTreeMap<String, serde_json::Value>,
     categories: Rc<CategoryIndex>,
-    /// 本机在云账号里的设备 id（会话优先，名册 `is_current` 兜底；未登录为 `None`）。
-    session_device: Option<String>,
     /// 待确认的「文件已存在」请求；任务行角标由它派生，随快照 / 选择事件增量维护。
     conflicts: FileConflictSet,
     stale: bool,
@@ -532,8 +528,6 @@ impl DownloadsController {
             groups: Vec::new(),
             group_summaries: Vec::new(),
             group_summaries_generation: u64::MAX,
-            cloud_devices: Vec::new(),
-            cloud_connected: false,
             agent_stale: true,
             linked_devices: Vec::new(),
             config: BTreeMap::new(),
@@ -541,7 +535,6 @@ impl DownloadsController {
             runtime_stats: DaemonRuntimeStatsDto::default(),
             preferences: BTreeMap::new(),
             categories: Rc::new(CategoryIndex::from_preference(None)),
-            session_device: None,
             conflicts: FileConflictSet::default(),
             stale: true,
         }
@@ -551,15 +544,8 @@ impl DownloadsController {
         self.live_speeds.clear();
         self.local.clone_from(&snapshot.daemon.tasks);
         self.note_loading(&snapshot.daemon);
-        self.cloud_devices.clone_from(&snapshot.cloud_devices);
-        self.cloud_connected =
-            snapshot.cloud_connection.state == fluxdown_protocol::CloudConnectionState::Connected;
         self.agent_stale = false;
         self.linked_devices.clone_from(&snapshot.linked_devices);
-        self.session_device = snapshot
-            .session
-            .as_ref()
-            .map(|session| session.device.device_id.clone());
         self.absorb_daemon_context(&snapshot.daemon);
         self.set_preferences(&snapshot.preferences.values);
         self.stale = !snapshot.daemon_connected;
@@ -591,27 +577,6 @@ impl DownloadsController {
                     self.task_runtime.clear();
                 }
                 self.rebuild_all();
-                true
-            }
-            AgentEvent::CloudDevicesChanged(devices) => {
-                self.cloud_devices.clone_from(devices);
-                true
-            }
-            AgentEvent::CloudConnectionChanged(connection) => {
-                self.cloud_connected =
-                    connection.state == fluxdown_protocol::CloudConnectionState::Connected;
-                true
-            }
-            // 会话结束（登出 / 被撤销）后不再展示旧账号的设备。
-            AgentEvent::SessionChanged(session) => {
-                self.session_device = session
-                    .as_ref()
-                    .as_ref()
-                    .map(|session| session.device.device_id.clone());
-                if self.session_device.is_none() {
-                    self.cloud_connected = false;
-                    self.cloud_devices.clear();
-                }
                 true
             }
             AgentEvent::LinkedDevicesChanged(devices) => {
@@ -706,24 +671,7 @@ impl DownloadsController {
         })
     }
 
-    /// 本机的云设备 id（未登录 / 名册未就绪为 `None`）。
-    #[must_use]
-    pub(crate) fn local_device_id(&self) -> Option<String> {
-        local_device_id(self.session_device.as_deref(), &self.cloud_devices)
-    }
-
-    /// 「其他设备」：云设备（去掉本机、去重）+ 已配对设备，同名已消歧。
-    #[must_use]
-    pub(crate) fn other_devices(&self) -> Vec<DeviceEntry> {
-        other_devices(
-            &self.cloud_devices,
-            &self.linked_devices,
-            !self.agent_stale && self.cloud_connected,
-            !self.agent_stale,
-        )
-    }
-
-    /// D2 下载页/新建下载目标：仅已配对 LAN 设备（不绑定云账号设备）。
+    /// 下载页/新建下载目标：仅已配对 LAN 设备。
     #[must_use]
     pub(crate) fn paired_devices(&self) -> Vec<DeviceEntry> {
         paired_devices(&self.linked_devices, !self.agent_stale)
@@ -2512,38 +2460,4 @@ mod tests {
         assert!(controller.task_dto("t").unwrap().error_message.is_empty());
     }
 
-    fn agent(event: AgentEvent) -> ServiceEvent {
-        ServiceEvent::Agent(event)
-    }
-
-    #[test]
-    fn device_presence_tracks_cloud_and_agent_not_daemon_connectivity() {
-        let mut controller = DownloadsController::new(Arc::new(NullPort));
-        let mut snapshot = fluxdown_protocol::AgentSnapshot {
-            cloud_devices: serde_json::from_value(json!([
-                {"id":"1","deviceId":"other","isOnline":true}
-            ]))
-            .expect("devices"),
-            ..fluxdown_protocol::AgentSnapshot::default()
-        };
-        snapshot.cloud_connection.state = fluxdown_protocol::CloudConnectionState::Connected;
-        controller.replace_snapshot(&snapshot);
-        // 下载核心离线不代表云端或 agent 已断连。
-        assert!(controller.is_stale());
-        assert_eq!(controller.other_devices()[0].online, Some(true));
-        controller.apply_event(&agent(AgentEvent::CloudConnectionChanged(
-            fluxdown_protocol::CloudConnectionDto::default(),
-        )));
-        assert_eq!(controller.other_devices()[0].online, None);
-        controller.apply_event(&agent(AgentEvent::CloudConnectionChanged(
-            snapshot.cloud_connection.clone(),
-        )));
-        assert_eq!(controller.other_devices()[0].online, Some(true));
-        controller.mark_stale();
-        assert_eq!(controller.other_devices()[0].online, None);
-        controller.apply_event(&agent(AgentEvent::DaemonConnectionChanged(true)));
-        assert_eq!(controller.other_devices()[0].online, None);
-        controller.replace_snapshot(&snapshot);
-        assert_eq!(controller.other_devices()[0].online, Some(true));
-    }
 }

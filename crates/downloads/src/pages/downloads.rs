@@ -1037,7 +1037,6 @@ impl DownloadView {
                         fluxdown_protocol::DaemonEvent::QueuesChanged(_)
                             | fluxdown_protocol::DaemonEvent::SnapshotReplaced(_)
                     ) | fluxdown_protocol::AgentEvent::DaemonSnapshotReplaced(_)
-                        | fluxdown_protocol::AgentEvent::CloudDevicesChanged(_)
                         | fluxdown_protocol::AgentEvent::LinkedDevicesChanged(_)
                         | fluxdown_protocol::AgentEvent::SessionChanged(_)
                         | fluxdown_protocol::AgentEvent::PreferencesChanged(_)

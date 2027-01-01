@@ -195,32 +195,15 @@ pub struct OriginIdCheckResult {
     pub reason: Option<String>,
 }
 
-/// 受信任设备公开投影。
+/// 登录会话中的当前设备最小投影（云设备名册 API 已移除）。
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct CloudDevice {
+pub struct SessionDeviceDto {
     pub id: String,
     pub device_id: String,
     #[serde(default)]
     pub name: String,
-    pub platform: Option<String>,
-    #[serde(default)]
-    pub created_at: String,
-    #[serde(default)]
-    pub last_seen_at: String,
-    pub last_ip: Option<String>,
-    pub app_version: Option<String>,
-    #[serde(default)]
-    pub is_online: bool,
-    #[serde(default)]
-    pub is_current: bool,
-    /// 设备自报的默认下载目录（目标设备本地路径；远程下发不填保存目录时使用它）。
-    #[serde(default)]
-    pub default_save_dir: Option<String>,
-    /// 设备自报的本地路径风格；`None` = 旧版客户端未上报（可按 `platform` 推断）。
-    #[serde(default)]
-    pub path_style: Option<PathStyle>,
 }
 
 /// 设备本地文件路径的书写风格，决定远程下发时保存目录的合法形态。
@@ -279,16 +262,6 @@ impl PathStyle {
     }
 }
 
-impl CloudDevice {
-    /// 设备自报的路径风格；旧版客户端未上报时按平台推断。
-    #[must_use]
-    pub fn effective_path_style(&self) -> Option<PathStyle> {
-        self.path_style
-            .filter(|style| *style != PathStyle::Unknown)
-            .or_else(|| self.platform.as_deref().and_then(PathStyle::from_platform))
-    }
-}
-
 /// 无 access/refresh token 的本地会话视图。
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -298,7 +271,7 @@ pub struct AgentSessionDto {
     #[serde(default)]
     pub entitlements: Entitlements,
     pub current_plan: Option<CloudPlan>,
-    pub device: CloudDevice,
+    pub device: SessionDeviceDto,
     /// 当前生效的周期会员卡；没有为 `None`。
     #[serde(default)]
     pub active_subscription: Option<CloudSubscription>,

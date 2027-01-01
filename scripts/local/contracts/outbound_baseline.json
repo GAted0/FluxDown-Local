@@ -72,7 +72,12 @@
         "fn remote_socket",
         "/api/v1/offline",
         "fn offline_visibility",
-        "fn offline_request"
+        "fn offline_request",
+        "/api/v1/devices",
+        "fn devices",
+        "fn rename_device",
+        "fn delete_device",
+        "fn disconnect_device"
       ]
     },
     {
@@ -110,7 +115,13 @@
         "SyncService",
         "RemoteTaskService",
         "OfflineService",
-        "with_offline"
+        "with_offline",
+        "device_list",
+        "device_rename",
+        "device_delete",
+        "device_disconnect",
+        "cloud_devices_from_value",
+        "CloudDevicesChanged"
       ]
     },
     {
@@ -126,7 +137,15 @@
         "merge_offline_request",
         "take_for_offline",
         "settle_offline",
-        "offline_visibility"
+        "offline_visibility",
+        "CloudDevice",
+        "cloud_devices",
+        "CloudDevicesChanged",
+        "cloud_devices_from_value",
+        "device_list(",
+        "device_rename(",
+        "device_delete(",
+        "device_disconnect("
       ]
     },
     {
@@ -174,6 +193,35 @@
     {
       "file": "native/protocol/src/lib.rs",
       "tokens": ["cloud_offline", "OfflineVisibilityDto", "OfflineTaskDto"]
+    },
+    {
+      "file": "native/protocol/src/lib.rs",
+      "tokens": ["CloudDevice"]
+    },
+    {
+      "file": "native/protocol/src/agent.rs",
+      "tokens": ["CloudDevice", "effective_path_style"]
+    },
+    {
+      "file": "native/protocol/src/event.rs",
+      "tokens": ["cloud_devices", "CloudDevicesChanged", "CloudDevice"]
+    },
+    {
+      "file": "native/protocol/src/method.rs",
+      "tokens": [
+        "AGENT_DEVICE_LIST",
+        "AGENT_DEVICE_RENAME",
+        "AGENT_DEVICE_DELETE",
+        "AGENT_DEVICE_DISCONNECT"
+      ]
+    },
+    {
+      "file": "crates/downloads/src",
+      "tokens": ["CloudDevice", "CloudDevicesChanged", "other_devices("]
+    },
+    {
+      "file": "crates/settings/src",
+      "tokens": ["CloudDevice", "cloud_devices", "CloudDevicesChanged"]
     },
     {
       "file": "native/protocol/src/error.rs",

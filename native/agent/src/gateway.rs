@@ -390,17 +390,6 @@ impl GatewayService {
             }
             method::AGENT_PROFILE_SET_AVATAR => self.set_avatar(request.params).await,
             method::AGENT_PROFILE_CLEAR_AVATAR => self.clear_avatar().await,
-            method::AGENT_DEVICE_LIST => self.device_list().await,
-            method::AGENT_DEVICE_RENAME => {
-                self.device_rename(params_or_empty(request.params)).await
-            }
-            method::AGENT_DEVICE_DELETE => {
-                self.device_delete(params_or_empty(request.params)).await
-            }
-            method::AGENT_DEVICE_DISCONNECT => {
-                self.device_disconnect(params_or_empty(request.params))
-                    .await
-            }
             method::AGENT_PLAN_LIST => cloud_value(self.cloud.plans().await),
             method::AGENT_ORDER_CREATE => cloud_value(
                 self.cloud
@@ -941,121 +930,6 @@ impl GatewayService {
         listener.map_err(|error| error.rpc_data())
     }
 
-    async fn device_list(&self) -> Result<serde_json::Value, RpcErrorData> {
-        let epoch = self.cloud.request_epoch();
-        let device_id = self.state.lock().await.device_id.clone();
-        let value = self
-            .cloud
-            .at_epoch(epoch)
-            .devices(&device_id)
-            .await
-            .map_err(cloud_error_data)?;
-        let devices = cloud_devices_from_value(&value)?;
-        let _state = self
-            .cloud
-            .lock_epoch(epoch)
-            .await
-            .map_err(cloud_error_data)?;
-        self.events
-            .publish(fluxdown_protocol::AgentEvent::CloudDevicesChanged(devices));
-        Ok(value)
-    }
-
-    async fn device_rename(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let epoch = self.cloud.request_epoch();
-        let id = required_string(&params, "id")?;
-        let name = required_string(&params, "name")?;
-        if name.chars().count() > 64 {
-            return Err(invalid_field("name"));
-        }
-        let value = self
-            .cloud
-            .at_epoch(epoch)
-            .rename_device(&id, &name)
-            .await
-            .map_err(cloud_error_data)?;
-        let updated = serde_json::from_value::<fluxdown_protocol::CloudDevice>(value.clone())
-            .map_err(|error| internal_error("device rename response", error))?;
-        let mut state = self
-            .cloud
-            .lock_epoch(epoch)
-            .await
-            .map_err(cloud_error_data)?;
-        if updated.is_current {
-            state.device_name.clone_from(&updated.name);
-        }
-        let mut devices = agent_snapshot(&self.events)?.cloud_devices;
-        if let Some(existing) = devices.iter_mut().find(|device| device.id == updated.id) {
-            existing.clone_from(&updated);
-        } else {
-            devices.push(updated);
-        }
-        self.events
-            .publish(fluxdown_protocol::AgentEvent::CloudDevicesChanged(devices));
-        drop(state);
-        self.store
-            .persist(&self.state)
-            .await
-            .map_err(|error| internal_error("persist renamed device", error))?;
-        Ok(value)
-    }
-
-    async fn device_delete(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let epoch = self.cloud.request_epoch();
-        let id = required_string(&params, "id")?;
-        let devices = agent_snapshot(&self.events)?.cloud_devices;
-        let deleting_current = devices
-            .iter()
-            .find(|device| device.id == id)
-            .is_some_and(|device| device.is_current);
-        let value = self
-            .cloud
-            .at_epoch(epoch)
-            .delete_device(&id)
-            .await
-            .map_err(cloud_error_data)?;
-        if deleting_current {
-            // `clear_session` 自身投影 `SessionChanged(None)`。
-            self.cloud
-                .clear_session_epoch(epoch)
-                .await
-                .map_err(cloud_error_data)?;
-        } else {
-            let _state = self
-                .cloud
-                .lock_epoch(epoch)
-                .await
-                .map_err(cloud_error_data)?;
-            let mut devices = agent_snapshot(&self.events)?.cloud_devices;
-            devices.retain(|device| device.id != id);
-            self.events
-                .publish(fluxdown_protocol::AgentEvent::CloudDevicesChanged(devices));
-        }
-        Ok(value)
-    }
-
-    /// 让同账号另一台在线设备下线以释放在线名额。成功后本机若正处于在线名额受限的等待中，
-    /// 仅返回设备断开结果；D3 起本机不再持有云远控任务通道。
-    async fn device_disconnect(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let epoch = self.cloud.request_epoch();
-        let id = required_string(&params, "id")?;
-        self.cloud
-            .at_epoch(epoch)
-            .disconnect_device(&id)
-            .await
-            .map_err(cloud_error_data)?;
-        Ok(serde_json::json!({"ok": true}))
-    }
-
     async fn order_get(
         &self,
         params: serde_json::Value,
@@ -1520,17 +1394,6 @@ fn agent_snapshot(
             Err(RpcErrorData::new(ApplicationErrorCode::Internal, false))
         }
     }
-}
-
-fn cloud_devices_from_value(
-    value: &serde_json::Value,
-) -> Result<Vec<fluxdown_protocol::CloudDevice>, RpcErrorData> {
-    let devices = value
-        .get("devices")
-        .or_else(|| value.get("value"))
-        .unwrap_or(value)
-        .clone();
-    serde_json::from_value(devices).map_err(|error| internal_error("cloud device list", error))
 }
 
 fn capture_value<T: serde::Serialize>(
@@ -2471,10 +2334,9 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 8] = [
+    const CLOUD_PREFIXES: [&str; 7] = [
         "agent.auth.",
         "agent.profile.",
-        "agent.device.",
         "agent.plan.",
         "agent.order.",
         "agent.referral.",
@@ -4918,6 +4780,13 @@ mod tests {
                 "agent.remote.commandMany",
                 serde_json::json!({ "taskIds": ["r1"], "action": "pause" }),
             ),
+            ("agent.device.list", serde_json::json!({})),
+            (
+                "agent.device.rename",
+                serde_json::json!({ "id": "d1", "name": "Renamed" }),
+            ),
+            ("agent.device.delete", serde_json::json!({ "id": "d1" })),
+            ("agent.device.disconnect", serde_json::json!({ "id": "d1" })),
             ("agent.offline.visibility", serde_json::json!({})),
             ("agent.offline.quota", serde_json::json!({})),
             ("agent.offline.list", serde_json::json!({})),
@@ -4953,11 +4822,12 @@ mod tests {
         let after_snapshot = &after_wire["body"]["snapshot"];
         assert!(before_snapshot.get("remoteTasks").is_none());
         assert!(after_snapshot.get("remoteTasks").is_none());
+        assert!(before_snapshot.get("cloudDevices").is_none());
+        assert!(after_snapshot.get("cloudDevices").is_none());
         for key in [
             "preferences",
             "gateway",
             "session",
-            "cloudDevices",
             "linkedDevices",
             "linkPairingRequests",
             "linkDiscovered",
@@ -5008,6 +4878,164 @@ mod tests {
             failure.error.data.map(|data| data.code),
             Some(ApplicationErrorCode::Unsupported)
         );
+
+        stop.cancel();
+        outbound_server.await.expect("join outbound fixture");
+        host.finish().await;
+    }
+
+    #[tokio::test]
+    async fn removed_cloud_device_rpcs_over_authenticated_rpc_leave_state_unchanged() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
+
+        fn task(task_id: &str) -> TaskDto {
+            serde_json::from_value(serde_json::json!({
+                "taskId": task_id, "url": "https://example.com/f",
+                "fileName": "f", "saveDir": "/tmp", "status": 2,
+                "downloadedBytes": 0, "totalBytes": 0, "createdAt": "1"
+            }))
+            .expect("task fixture")
+        }
+
+        fn queue() -> QueueDto {
+            QueueDto {
+                queue_id: "main".to_owned(),
+                name: "Main".to_owned(),
+                speed_limit_kbps: 0,
+                upload_limit_kbps: 0,
+                max_concurrent: 2,
+                default_save_dir: "/tmp".to_owned(),
+                position: 0,
+                default_segments: 8,
+                default_user_agent: String::new(),
+                is_running: true,
+                schedule_enabled: false,
+                schedule_start: String::new(),
+                schedule_stop: String::new(),
+                schedule_days: 127,
+            }
+        }
+
+        let host = TestGateway::new_server_mode("cloud_device_rpc_socket", true, false).await;
+        host.patch_gateway(serde_json::json!({ "userToken": "flux2026abc" }))
+            .await;
+        host.service.events.replace_daemon_snapshot(DaemonSnapshot {
+            tasks: vec![task("fd-ci-before-1")],
+            queues: vec![queue()],
+            ..DaemonSnapshot::default()
+        });
+
+        let outbound_hits = Arc::new(AtomicUsize::new(0));
+        let hits = outbound_hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind outbound fixture");
+        let outbound_addr = listener.local_addr().expect("outbound fixture address");
+        let stop = tokio_util::sync::CancellationToken::new();
+        let stop_server = stop.clone();
+        let outbound_server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                axum::Router::new().fallback(move || {
+                    let hits = hits.clone();
+                    async move {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        (axum::http::StatusCode::NOT_FOUND, "{}")
+                    }
+                }),
+            )
+            .with_graceful_shutdown(stop_server.cancelled_owned())
+            .await
+            .expect("serve outbound fixture");
+        });
+        host.service
+            .cloud
+            .set_endpoint(&format!("http://{outbound_addr}"))
+            .await
+            .expect("set outbound fixture endpoint");
+
+        let before_wire = host.wire_snapshot().await;
+        let address = host.address().await;
+        let error = connect_rpc(address, "wrongkey000")
+            .await
+            .expect_err("wrong credential must be rejected");
+        assert!(rejected_with(&error, 401), "{error:?}");
+        let mut socket = connect_rpc(address, "flux2026abc")
+            .await
+            .expect("correct access key opens /rpc");
+        rpc_hello(&mut socket, 1).await;
+        let (mut next_id, before_tasks) = socket_task_fingerprint(&mut socket, 2).await;
+        let before_outbound = outbound_hits.load(Ordering::SeqCst);
+
+        let removed_methods = [
+            ("agent.device.list", serde_json::json!({})),
+            (
+                "agent.device.rename",
+                serde_json::json!({ "id": "d1", "name": "Renamed" }),
+            ),
+            ("agent.device.delete", serde_json::json!({ "id": "d1" })),
+            ("agent.device.disconnect", serde_json::json!({ "id": "d1" })),
+        ];
+        for (method, params) in removed_methods {
+            let response = socket_request(&mut socket, next_id, method, params).await;
+            next_id += 1;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method} must be explicitly rejected");
+            };
+            let data = failure.error.data.expect("application error data");
+            assert_eq!(
+                data.code,
+                ApplicationErrorCode::Unsupported,
+                "unexpected rejection for {method}"
+            );
+        }
+
+        let after_wire = host.wire_snapshot().await;
+        let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
+        assert_eq!(after_tasks, before_tasks);
+        assert_eq!(after_wire["sequence"], before_wire["sequence"]);
+        let before_snapshot = &before_wire["body"]["snapshot"];
+        let after_snapshot = &after_wire["body"]["snapshot"];
+        assert!(before_snapshot.get("cloudDevices").is_none());
+        assert!(after_snapshot.get("cloudDevices").is_none());
+        for key in [
+            "preferences",
+            "gateway",
+            "session",
+            "linkedDevices",
+            "linkPairingRequests",
+            "linkDiscovered",
+        ] {
+            assert_eq!(after_snapshot[key], before_snapshot[key], "{key} changed");
+        }
+        assert_eq!(
+            after_snapshot["daemon"]["queues"],
+            before_snapshot["daemon"]["queues"]
+        );
+        assert_eq!(outbound_hits.load(Ordering::SeqCst), before_outbound);
+        assert_rpc_alive(&mut socket, after_id).await;
+
+        let lan = super::SessionContext::new(
+            false,
+            super::session_auth::RpcCredential::Device {
+                token: "lan-token".to_owned(),
+                fingerprint: "lan-fingerprint".to_owned(),
+            },
+        );
+        let lan_ping = host
+            .service
+            .call_with(
+                &lan,
+                RpcRequest::new(
+                    RequestId::Integer(1),
+                    fluxdown_protocol::method::SYSTEM_PING,
+                    Some(serde_json::json!({})),
+                ),
+            )
+            .await;
+        assert!(matches!(lan_ping, RpcResponse::Success(_)), "{lan_ping:?}");
 
         stop.cancel();
         outbound_server.await.expect("join outbound fixture");

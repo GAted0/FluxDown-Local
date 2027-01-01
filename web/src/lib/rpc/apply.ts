@@ -904,27 +904,14 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
     case 'sessionChanged':
       // 会话结束后账号维度投影随之失效（对应 Rust apply_agent_event）。
       return event.data === null
-        ? {
-            ...snapshot,
-            session: null,
-            cloudDevices: [],
-            cloudConnection: { state: 'disconnected' },
-          }
+        ? { ...snapshot, session: null, cloudConnection: { state: 'disconnected' } }
         : { ...snapshot, session: event.data }
     case 'cloudConnectionChanged':
-      return {
-        ...snapshot,
-        cloudConnection: event.data,
-        cloudDevices: event.data.state === 'connected'
-          ? snapshot.cloudDevices
-          : snapshot.cloudDevices.map((device) => device.isCurrent ? { ...device, isOnline: false } : device),
-      }
+      return { ...snapshot, cloudConnection: event.data }
     case 'preferencesChanged':
       return { ...snapshot, preferences: event.data }
     case 'gatewayChanged':
       return { ...snapshot, gateway: event.data }
-    case 'cloudDevicesChanged':
-      return { ...snapshot, cloudDevices: event.data }
     case 'linkedDevicesChanged':
       return { ...snapshot, linkedDevices: event.data }
     case 'linkPairingRequestsChanged':

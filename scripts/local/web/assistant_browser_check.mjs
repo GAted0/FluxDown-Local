@@ -172,7 +172,6 @@ const snapshot = () => ({
       ...(scenario === "legacy" ? {
         cloudConnection: { state: "connected" },
       } : {}),
-      cloudDevices: scenario === "legacy" ? [legacyAccountSession.device] : [],
       linkedDevices: [],
       pendingCaptures: [],
       linkPairingRequests: [],
