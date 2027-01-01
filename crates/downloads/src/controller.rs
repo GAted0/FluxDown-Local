@@ -8,8 +8,8 @@ use std::{
 
 use fluxdown_protocol::{
     AgentEvent, AgentSnapshot, DaemonEvent, DaemonRuntimeStatsDto, DaemonSnapshot, GroupDto,
-    LinkDeviceInfo, LinkDispatchParams, QueueDto, ServiceEvent, TaskActivityPage, TaskActivityQuery,
-    TaskDto, TaskRuntimeDto, WsServerMsg,
+    LinkDeviceInfo, LinkDispatchParams, QueueDto, ServiceEvent, TaskActivityPage,
+    TaskActivityQuery, TaskDto, TaskRuntimeDto, WsServerMsg,
 };
 
 use crate::model::{
@@ -2459,5 +2459,4 @@ mod tests {
         assert!(controller.store().local()[0].error_message.is_empty());
         assert!(controller.task_dto("t").unwrap().error_message.is_empty());
     }
-
 }
