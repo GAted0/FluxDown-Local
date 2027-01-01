@@ -19,7 +19,7 @@
 - **D2 当前状态**：GPUI 下载页/新建下载已移除云远控目标、云任务行投影与远控命令派发，账号设备刷新不再调用 `agent.remote.reconnect`；保留已配对 LAN 目标、配对/批准/撤销、本地任务与离线下载路径；提交 `7eeb9314993f5a4a74d4277df0994b2fbe8ad801` 的 Local Check #203 成功，包含 Windows GPUI 精确测试；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **D3 当前状态**：云任务远控生产路径已拆除：`remote` 模块、`RemoteTaskService` 启动/回收、Gateway remote 分发与能力、cloud remote HTTP/WS 端点、协议 `agent.remote.*` 方法与能力已移除；旧 5 个远控方法列入凭据拒绝回归，LAN/本地快照正例保留；已包含在提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 累计验证中。
 - **D4 当前状态**：协议 `AgentSnapshot.remote_tasks`/`RemoteTasksChanged`/远控 DTO/命令、`AgentState`/`AccountRuntimeData` 的 remote 元数据、GPUI 远控行/模型/Store 残留已移除；旧快照/旧状态含历史字段可读且不恢复远控；R1 observer 增加远控 REST/WS/SSE 零请求断言与可命中反向探测；提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
-- **E1 当前状态**：GPUI 云离线下载页、导航/活动栏/命令面板/快捷键、`agent.offline.*` 调用与 visibility 后台轮询、新建下载云离线混合入口、旧布局/旧账号缓存消费与 `fluxdown_ui_offline` 依赖已移除；本地任务、配对 LAN 下发与 Web 原有无离线功能保留；Cargo.lock 需按托管 Local Maintenance `lock` 生成最小差异；**待 CI 验证**。
+- **E1 当前状态**：GPUI 云离线下载页、导航/活动栏/命令面板/快捷键、`agent.offline.*` 调用与 visibility 后台轮询、新建下载云离线混合入口、旧布局/旧账号缓存消费与 `fluxdown_ui_offline` 依赖已移除；本地任务、配对 LAN 下发与 Web 原有无离线功能保留；提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -157,8 +157,8 @@
 - **云入口与轮询**：取消 GPUI 对 `agent.offline.visibility` 的登录态后台轮询和旧账号离线可用性缓存；`local_stack_recovery` observer 新增 `/api/v1/offline/` 零请求计数与 `/api/v1/offline/visibility` 可命中反向探测，并在新配置/历史账号/重启/退出路径断言零请求。
 - **本地正例**：`legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart` 保留真实 daemon 创建/重启恢复，并增加 `startPaused` 创建、暂停、恢复、落盘与重启后文件保留；Web 无离线下载页，不新增入口，clean/legacy 断言保持。
 - **合同**：`verify_contracts.py` 新增 GPUI 云离线移除检查（缺失文件、依赖、代码标记）；`test_evidence.json` 新增 `cloud-offline-gui-removed` 并登记旧布局与 observer/local stack 证据。
-- **锁文件**：已移除 `crates/app/Cargo.toml` 的依赖与 `crates/offline/**`；按本卡规则未在本地生成/手改 `Cargo.lock`，需在托管 Local Maintenance `mode=lock` 生成最小差异后复跑 CI。
-- **验证状态**：本机未运行构建、测试、格式化或容器；E1 修改的 GitHub Actions 结果**待 CI 验证**。
+- **锁文件**：已移除 `crates/app/Cargo.toml` 的依赖与 `crates/offline/**`；`Cargo.lock` 无差异，`Local Check #211` 的 `cargo metadata --locked --no-deps` 与编译通过，未触发锁文件维护。
+- **验证状态**：提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功（覆盖静态/合同/格式、Rust 编译、协议/Agent/Engine/Daemon/Web/Local stack/GPUI）；本机未运行构建、测试、格式化或容器；同 SHA 的 Local Build 尚未见结果，仍**待 CI 验证**。
 - **CI 修复**：`745b9750e` 的 `cargo fmt --all --check` 报出 `chrome_layout.rs`、`command_palette.rs`、`windows/new_download.rs`、`new_download/advanced.rs` 与 `pages/new_download.rs` 格式差异；`legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart` 因新增暂停/恢复任务请求了测试回环服务器不提供的 `/paused.bin` 而失败；已改为复用 `/local.bin`（文件名仍为 `paused.bin`）并按 rustfmt 修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
