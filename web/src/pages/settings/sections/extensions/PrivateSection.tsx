@@ -192,7 +192,6 @@ export function PrivateSection({
       <BlockTitle title={t('privatePluginsTitle')} description={t('privatePluginsDesc')} />
       {body}
       {dialog}
-      {login}
     </section>
   )
 }
