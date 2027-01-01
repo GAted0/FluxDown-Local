@@ -648,5 +648,4 @@ mod presence_tests {
             Some(r"D:\下载  2026\📦")
         );
     }
-
 }

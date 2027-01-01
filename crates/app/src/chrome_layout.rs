@@ -28,9 +28,9 @@ pub(crate) const CHROME_LAYOUT_PREF: &str = "ui.chrome_layout";
 pub(crate) fn catalog() -> Vec<ChromeItemSpec> {
     let activity = ActivityEntry::ALL.into_iter().filter_map(|entry| {
         let (zone, families) = match entry {
-            ActivityEntry::Downloads
-            | ActivityEntry::Rss
-            | ActivityEntry::Webhooks => (ChromeZone::RailTop, ChromeFamilies::ALL),
+            ActivityEntry::Downloads | ActivityEntry::Rss | ActivityEntry::Webhooks => {
+                (ChromeZone::RailTop, ChromeFamilies::ALL)
+            }
             // 账户头像是固定 32px 的自绘视图，高于状态栏。
             ActivityEntry::Account => (ChromeZone::RailBottom, ChromeFamilies::RAIL_TITLE),
             ActivityEntry::Settings => (ChromeZone::RailBottom, ChromeFamilies::ALL),
@@ -196,9 +196,8 @@ mod tests {
         let items = catalog();
         let ids: Vec<String> = items.iter().map(|item| item.id.to_string()).collect();
         assert!(
-            !ids.iter().any(|id| {
-                id == "assistant" || id == "assistantPanel" || id == "offline"
-            })
+            !ids.iter()
+                .any(|id| { id == "assistant" || id == "assistantPanel" || id == "offline" })
         );
         for kept in [
             "downloads",

@@ -159,6 +159,7 @@
 - **合同**：`verify_contracts.py` 新增 GPUI 云离线移除检查（缺失文件、依赖、代码标记）；`test_evidence.json` 新增 `cloud-offline-gui-removed` 并登记旧布局与 observer/local stack 证据。
 - **锁文件**：已移除 `crates/app/Cargo.toml` 的依赖与 `crates/offline/**`；按本卡规则未在本地生成/手改 `Cargo.lock`，需在托管 Local Maintenance `mode=lock` 生成最小差异后复跑 CI。
 - **验证状态**：本机未运行构建、测试、格式化或容器；E1 修改的 GitHub Actions 结果**待 CI 验证**。
+- **CI 修复**：`745b9750e` 的 `cargo fmt --all --check` 报出 `chrome_layout.rs`、`command_palette.rs`、`windows/new_download.rs`、`new_download/advanced.rs` 与 `pages/new_download.rs` 格式差异；`legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart` 因新增暂停/恢复任务请求了测试回环服务器不提供的 `/paused.bin` 而失败；已改为复用 `/local.bin`（文件名仍为 `paused.bin`）并按 rustfmt 修正，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

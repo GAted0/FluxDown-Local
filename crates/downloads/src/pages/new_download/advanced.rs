@@ -353,7 +353,10 @@ impl NewDownloadView {
                 !self.all_magnet() && self.segments(cx) != self.context.segments,
                 &strings.threads,
             ),
-            (self.proxy_choice != ProxyChoice::FollowGlobal, &strings.proxy),
+            (
+                self.proxy_choice != ProxyChoice::FollowGlobal,
+                &strings.proxy,
+            ),
             (filled(&self.user_agent), &strings.user_agent),
             (filled(&self.referrer), &strings.referrer),
             (

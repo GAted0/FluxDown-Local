@@ -245,9 +245,7 @@ fn commands(labels: &Labels, cx: &App) -> Vec<PaletteItem> {
     for entry in ActivityEntry::ALL {
         let label_key = entry.label_key();
         match entry {
-            ActivityEntry::Downloads
-            | ActivityEntry::Rss
-            | ActivityEntry::Webhooks => {
+            ActivityEntry::Downloads | ActivityEntry::Rss | ActivityEntry::Webhooks => {
                 let Some(route) = entry.route() else {
                     continue;
                 };

@@ -2514,7 +2514,11 @@ impl NewDownloadView {
             .child(self.render_urls(cx))
             .children(self.render_file_card(window, cx))
             .child(self.render_save_dir(cx))
-            .children(self.target_entry().is_none().then(|| self.render_advanced(cx)))
+            .children(
+                self.target_entry()
+                    .is_none()
+                    .then(|| self.render_advanced(cx)),
+            )
     }
 
     fn render_footer(&self, cx: &mut Context<Self>) -> Div {

@@ -634,7 +634,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         fluxdown_protocol::method::DAEMON_TASK_CREATE,
         Some(json!({
             "request": {
-                "url": files.url("paused.bin"),
+                "url": files.url("local.bin"),
                 "fileName": "paused.bin",
                 "startPaused": true
             }
