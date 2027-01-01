@@ -24,8 +24,8 @@ pub const JSONRPC_VERSION: &str = "2.0";
 /// v17 取消全量任务单帧：快照与替换事件只带任务总数（`DaemonSnapshot.taskTotal` /
 /// `queueTotal`），任务表经 `system.taskPage` 分页载入（`DaemonEvent::TablesReloading`），
 /// `TaskDto` 默认值字段不再上线（反序列化须容忍缺省），v18–v24 曾承载的临时文件分享协议已整体移除，
-/// v25 增加周期会员卡：`CloudPlan.billingPeriodDays`、`CloudProfile` / `AgentSessionDto.activeSubscription`、
-/// `ErrorReason::SubscriptionConflict`，v26 增加 BT 防吸血：`daemon.bt.guard.*` 方法、
+/// v25 增加周期会员卡：`CloudPlan.billingPeriodDays`、`CloudProfile` / `AgentSessionDto.activeSubscription`，
+/// v26 增加 BT 防吸血：`daemon.bt.guard.*` 方法、
 /// `DaemonEvent::{BtGuardChanged, BtGuardCloudRefreshWanted, BtGuardEvidenceReady}` 与 `BtPeerDto` 嫌疑字段，
 /// v27 增加定时睡眠与无任务定时：`PowerArmParams.action` / `PowerStatusDto.action`
 /// （纯增量，旧客户端忽略未知字段与方法），v28 增加 eD2K 实况与网络检测：

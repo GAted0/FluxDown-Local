@@ -1,6 +1,6 @@
 use fluxdown_protocol::{
     AgentLoginResult, AgentSessionDto, CloudPlan, CloudProfile, CloudUser, CloudUserStatus,
-    Entitlements, ErrorReason, GatewayPatchParams, SessionDeviceDto,
+    Entitlements, GatewayPatchParams, SessionDeviceDto,
 };
 use serde_json::json;
 
@@ -29,10 +29,6 @@ fn subscription_fields_default_and_round_trip() -> Result<(), serde_json::Error>
         Some("2026-10-31T00:00:00Z")
     );
 
-    assert_eq!(
-        serde_json::to_value(ErrorReason::SubscriptionConflict)?,
-        json!("subscriptionConflict")
-    );
     Ok(())
 }
 

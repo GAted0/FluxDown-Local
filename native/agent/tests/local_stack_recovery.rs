@@ -555,7 +555,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     );
 
     // Independent control through the loaded agent CloudClient (not a direct socket/control header):
-    // `agent.plan.list` is a read-only public endpoint and must use the persisted loopback override.
+    // `agent.pluginFavorite.list` uses a read-only public endpoint and must use the persisted loopback override.
     let endpoint = rpc_call(
         &mut client,
         90,
@@ -568,23 +568,24 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         json!(observer_url),
         "{endpoint}"
     );
-    let plan_control = rpc_call(
+    let favorite_control = rpc_call(
         &mut client,
         91,
-        fluxdown_protocol::method::AGENT_PLAN_LIST,
+        fluxdown_protocol::method::AGENT_PLUGIN_FAVORITE_LIST,
         Some(json!({})),
     )
     .await;
-    let plan_deadline = Instant::now() + RECOVERY_WAIT;
-    while observer.plan_catalog_hits() == 0 {
+    let favorite_deadline = Instant::now() + RECOVERY_WAIT;
+    while observer.plugin_favorites_hits() == 0 {
         assert!(
-            Instant::now() < plan_deadline,
-            "agent.plan.list did not reach the loopback observer: {plan_control}"
+            Instant::now() < favorite_deadline,
+            "agent.pluginFavorite.list did not reach the loopback observer: {favorite_control}"
         );
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    assert_eq!(observer.plan_catalog_hits(), 1, "{plan_control}");
-    assert_eq!(observer.product_hits(), 1, "{plan_control}");
+    assert_eq!(observer.plugin_favorites_hits(), 1, "{favorite_control}");
+    assert_eq!(observer.plan_catalog_hits(), 0, "{favorite_control}");
+    assert_eq!(observer.product_hits(), 1, "{favorite_control}");
 
     let changed_dir = root.join("changed-save-dir");
     std::fs::create_dir_all(&changed_dir).expect("create changed save dir");
@@ -609,7 +610,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         daemon_config_value(snapshot, "default_save_dir") == Some(changed_text.as_str())
     })
     .await;
-    observer.assert_only_plan_catalog_product_hits();
+    observer.assert_only_plugin_favorites_product_hits();
 
     let files = LoopbackFileServer::start().await;
     let created = rpc_call(
@@ -662,7 +663,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     let paused_downloaded = wait_for_local_file(&changed_dir.join("paused.bin"), TOKEN_WAIT).await;
     assert_local_file(&paused_downloaded);
     tokio::time::sleep(Duration::from_millis(700)).await;
-    observer.assert_only_plan_catalog_product_hits();
+    observer.assert_only_plugin_favorites_product_hits();
 
     drop(client);
     terminate_child(
@@ -716,7 +717,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     for key in ["offlineBindings", "accountStash", "accountUid"] {
         assert!(persisted.get(key).is_none(), "{key}");
     }
-    observer.assert_only_plan_catalog_product_hits();
+    observer.assert_only_plugin_favorites_product_hits();
 
     drop(restarted);
     terminate_child(
@@ -727,7 +728,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
     stack.agent = None;
     assert!(process_exists(daemon_pid));
     assert_eq!(observer.control_hits(), 4);
-    observer.assert_only_plan_catalog_product_hits();
+    observer.assert_only_plugin_favorites_product_hits();
 
     send_signal(daemon_pid, "TERM");
     wait_for_process_exit(daemon_pid, Duration::from_secs(10)).await;
@@ -1512,6 +1513,7 @@ struct ObserverCounts {
     sync_events: AtomicUsize,
     sync_items: AtomicUsize,
     plan_catalog: AtomicUsize,
+    plugin_favorites: AtomicUsize,
     remote_rest: AtomicUsize,
     remote_sse: AtomicUsize,
     remote_ws: AtomicUsize,
@@ -1624,6 +1626,10 @@ impl CloudObserver {
         self.counts.plan_catalog.load(Ordering::SeqCst)
     }
 
+    fn plugin_favorites_hits(&self) -> usize {
+        self.counts.plugin_favorites.load(Ordering::SeqCst)
+    }
+
     fn remote_rest_hits(&self) -> usize {
         self.counts.remote_rest.load(Ordering::SeqCst)
     }
@@ -1640,12 +1646,13 @@ impl CloudObserver {
         self.counts.offline.load(Ordering::SeqCst)
     }
 
-    fn assert_only_plan_catalog_product_hits(&self) {
+    fn assert_only_plugin_favorites_product_hits(&self) {
         assert_eq!(
             self.product_hits(),
-            self.plan_catalog_hits(),
+            self.plugin_favorites_hits(),
             "unexpected product cloud request"
         );
+        assert_eq!(self.plan_catalog_hits(), 0, "removed plan catalog request");
         assert_eq!(self.notification_hits(), 0);
         assert_eq!(self.device_patch_hits(), 0);
         assert_eq!(self.sync_events_hits(), 0);
@@ -1703,6 +1710,9 @@ async fn serve_cloud_observer(
         if method.eq_ignore_ascii_case("GET") && path == "/api/v1/plans/catalog" {
             counts.plan_catalog.fetch_add(1, Ordering::SeqCst);
         }
+        if method.eq_ignore_ascii_case("GET") && path == "/api/v1/plugins/favorites/counts" {
+            counts.plugin_favorites.fetch_add(1, Ordering::SeqCst);
+        }
         if path == "/api/v1/tasks/events" {
             counts.remote_sse.fetch_add(1, Ordering::SeqCst);
         } else if path == "/api/v1/tasks/ws" {
@@ -1713,7 +1723,9 @@ async fn serve_cloud_observer(
         if path.starts_with("/api/v1/offline/") {
             counts.offline.fetch_add(1, Ordering::SeqCst);
         }
-        if path.starts_with("/api/v1/notifications/") {
+        if path == "/api/v1/plugins/favorites/counts" {
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"counts\":{}}"
+        } else if path.starts_with("/api/v1/notifications/") {
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
         } else {
             "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"

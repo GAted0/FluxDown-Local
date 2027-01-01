@@ -1396,20 +1396,6 @@ impl CloudError {
             Some(
                 "notify_target_invalid" | "notify_kind_unavailable" | "notify_email_unverified",
             ) => Some(ErrorReason::NotifyTargetInvalid),
-            Some("payment_disabled" | "usdt_disabled") => Some(ErrorReason::PaymentDisabled),
-            Some("gateway_error") => Some(ErrorReason::PaymentGatewayFailed),
-            Some("plan_not_purchasable" | "usdt_not_available") => {
-                Some(ErrorReason::PlanNotPurchasable)
-            }
-            Some("plan_already_owned") => Some(ErrorReason::PlanAlreadyOwned),
-            Some("not_an_upgrade") => Some(ErrorReason::PlanNotUpgrade),
-            Some("plan_tier_not_higher") => Some(ErrorReason::PlanTierNotHigher),
-            Some("subscription_conflict") => Some(ErrorReason::SubscriptionConflict),
-            Some("referral_code_invalid") => Some(ErrorReason::ReferralCodeInvalid),
-            Some("referral_self_use") => Some(ErrorReason::ReferralSelfUse),
-            Some("referral_already_used") => Some(ErrorReason::ReferralAlreadyUsed),
-            Some("referral_plan_excluded") => Some(ErrorReason::ReferralPlanExcluded),
-            Some("referral_code_taken") => Some(ErrorReason::ReferralCodeTaken),
             Some("storage_unavailable") => Some(ErrorReason::StorageUnavailable),
             _ => None,
         };
@@ -1434,11 +1420,7 @@ impl CloudError {
             Some(
                 ErrorReason::InvalidVerificationCode
                 | ErrorReason::WrongPassword
-                | ErrorReason::NotifyTargetInvalid
-                | ErrorReason::ReferralCodeInvalid
-                | ErrorReason::ReferralSelfUse
-                | ErrorReason::ReferralAlreadyUsed
-                | ErrorReason::ReferralPlanExcluded,
+                | ErrorReason::NotifyTargetInvalid,
             ) => (ApplicationErrorCode::InvalidArgument, false),
             Some(ErrorReason::RateLimited) => (ApplicationErrorCode::Unavailable, true),
             Some(
@@ -1450,25 +1432,16 @@ impl CloudError {
                 | ErrorReason::OnlineDeviceLimit
                 | ErrorReason::TaskStateConflict
                 | ErrorReason::TaskDeviceMismatch
-                | ErrorReason::NotifyChannelLimit
-                | ErrorReason::PlanAlreadyOwned
-                | ErrorReason::PlanNotUpgrade
-                | ErrorReason::PlanTierNotHigher
-                | ErrorReason::SubscriptionConflict
-                | ErrorReason::ReferralCodeTaken,
+                | ErrorReason::NotifyChannelLimit,
             ) => (ApplicationErrorCode::Conflict, false),
             Some(
                 ErrorReason::RegistrationClosed
                 | ErrorReason::OriginIdChangeNotAllowed
-                | ErrorReason::NotifyDisabled
-                | ErrorReason::PaymentDisabled
-                | ErrorReason::PlanNotPurchasable,
+                | ErrorReason::NotifyDisabled,
             ) => (ApplicationErrorCode::Unsupported, false),
             Some(ErrorReason::MailNotConfigured) => (ApplicationErrorCode::Unavailable, false),
             Some(
-                ErrorReason::CloudUnreachable
-                | ErrorReason::TargetDeviceOffline
-                | ErrorReason::PaymentGatewayFailed,
+                ErrorReason::CloudUnreachable | ErrorReason::TargetDeviceOffline,
             ) => (ApplicationErrorCode::Unavailable, true),
             _ => {
                 let code = match (self.status, self.code.as_deref()) {
@@ -2208,7 +2181,11 @@ mod tests {
         let (client, _state, store, dir) =
             temp_client("unreachable", format!("http://{address}"), None).await;
         let error = client
-            .public::<Value, Value>(reqwest::Method::GET, "/api/v1/plans/catalog", None)
+            .public::<Value, Value>(
+                reqwest::Method::GET,
+                "/api/v1/plugins/favorites/counts",
+                None,
+            )
             .await
             .expect_err("closed port");
         assert!(error.unreachable);
@@ -2981,10 +2958,9 @@ mod tests {
     }
 
     #[test]
-    fn billing_error_codes_map_to_stable_reasons_and_rpc_codes() {
-        use fluxdown_protocol::{ApplicationErrorCode, ErrorReason};
-
+    fn removed_billing_error_codes_are_not_mapped() {
         use super::CloudError;
+
         let error = |status: u16, code: &str| CloudError {
             status: Some(status),
             code: Some(code.to_owned()),
@@ -2993,89 +2969,22 @@ mod tests {
             unreachable: false,
             issues: None,
         };
-        let cases = [
-            (
-                503,
-                "payment_disabled",
-                ErrorReason::PaymentDisabled,
-                ApplicationErrorCode::Unsupported,
-            ),
-            (
-                502,
-                "gateway_error",
-                ErrorReason::PaymentGatewayFailed,
-                ApplicationErrorCode::Unavailable,
-            ),
-            (
-                422,
-                "plan_not_purchasable",
-                ErrorReason::PlanNotPurchasable,
-                ApplicationErrorCode::Unsupported,
-            ),
-            (
-                409,
-                "plan_already_owned",
-                ErrorReason::PlanAlreadyOwned,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                422,
-                "not_an_upgrade",
-                ErrorReason::PlanNotUpgrade,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                422,
-                "plan_tier_not_higher",
-                ErrorReason::PlanTierNotHigher,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                409,
-                "subscription_conflict",
-                ErrorReason::SubscriptionConflict,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                400,
-                "referral_code_invalid",
-                ErrorReason::ReferralCodeInvalid,
-                ApplicationErrorCode::InvalidArgument,
-            ),
-            (
-                400,
-                "referral_self_use",
-                ErrorReason::ReferralSelfUse,
-                ApplicationErrorCode::InvalidArgument,
-            ),
-            (
-                400,
-                "referral_already_used",
-                ErrorReason::ReferralAlreadyUsed,
-                ApplicationErrorCode::InvalidArgument,
-            ),
-            (
-                400,
-                "referral_plan_excluded",
-                ErrorReason::ReferralPlanExcluded,
-                ApplicationErrorCode::InvalidArgument,
-            ),
-            (
-                400,
-                "referral_code_taken",
-                ErrorReason::ReferralCodeTaken,
-                ApplicationErrorCode::Conflict,
-            ),
-        ];
-        for (status, code, reason, rpc_code) in cases {
-            let error = error(status, code);
-            assert_eq!(error.reason(), Some(reason), "{code}");
-            let data = error.to_rpc_error();
-            assert_eq!(data.code, rpc_code, "{code}");
-            assert_eq!(data.reason, Some(reason), "{code}");
+        for (status, code) in [
+            (503, "payment_disabled"),
+            (502, "gateway_error"),
+            (422, "plan_not_purchasable"),
+            (409, "plan_already_owned"),
+            (422, "not_an_upgrade"),
+            (422, "plan_tier_not_higher"),
+            (409, "subscription_conflict"),
+            (400, "referral_code_invalid"),
+            (400, "referral_self_use"),
+            (400, "referral_already_used"),
+            (400, "referral_plan_excluded"),
+            (400, "referral_code_taken"),
+        ] {
+            assert_eq!(error(status, code).reason(), None, "{code}");
         }
-        // 网关失败可重试：客户端据此提示「稍后重试」而不是终止。
-        assert!(error(502, "gateway_error").to_rpc_error().retryable);
     }
 
     #[test]

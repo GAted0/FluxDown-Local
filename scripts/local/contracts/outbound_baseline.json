@@ -77,7 +77,19 @@
         "fn devices",
         "fn rename_device",
         "fn delete_device",
-        "fn disconnect_device"
+        "fn disconnect_device",
+        "/api/v1/plans/catalog",
+        "/api/v1/orders",
+        "/api/v1/referral",
+        "fn plans",
+        "fn create_order",
+        "fn order(",
+        "fn orders(",
+        "fn referral(",
+        "fn referral_codes",
+        "fn delete_referral_code",
+        "fn referral_records",
+        "fn validate_referral"
       ]
     },
     {
@@ -121,7 +133,14 @@
         "device_delete",
         "device_disconnect",
         "cloud_devices_from_value",
-        "CloudDevicesChanged"
+        "CloudDevicesChanged",
+        "CAPABILITY_AGENT_BILLING",
+        "CAPABILITY_AGENT_REFERRALS",
+        "fn order_get",
+        "referral_list_codes",
+        "referral_delete_code",
+        "referral_list_records",
+        "referral_validate"
       ]
     },
     {
@@ -145,7 +164,21 @@
         "device_list(",
         "device_rename(",
         "device_delete(",
-        "device_disconnect("
+        "device_disconnect(",
+        "CloudOrder",
+        "CloudReferral",
+        "PaymentDisabled",
+        "PaymentGatewayFailed",
+        "PlanNotPurchasable",
+        "PlanAlreadyOwned",
+        "PlanNotUpgrade",
+        "PlanTierNotHigher",
+        "SubscriptionConflict",
+        "ReferralCodeInvalid",
+        "ReferralSelfUse",
+        "ReferralAlreadyUsed",
+        "ReferralPlanExcluded",
+        "ReferralCodeTaken"
       ]
     },
     {
@@ -203,6 +236,10 @@
       "tokens": ["CloudDevice", "effective_path_style"]
     },
     {
+      "file": "native/protocol/src/agent.rs",
+      "tokens": ["CloudOrder", "CloudReferral", "default_order_status"]
+    },
+    {
       "file": "native/protocol/src/event.rs",
       "tokens": ["cloud_devices", "CloudDevicesChanged", "CloudDevice"]
     },
@@ -213,6 +250,44 @@
         "AGENT_DEVICE_RENAME",
         "AGENT_DEVICE_DELETE",
         "AGENT_DEVICE_DISCONNECT"
+      ]
+    },
+    {
+      "file": "native/protocol/src/method.rs",
+      "tokens": [
+        "AGENT_PLAN_LIST",
+        "AGENT_ORDER_CREATE",
+        "AGENT_ORDER_GET",
+        "AGENT_ORDER_LIST",
+        "AGENT_REFERRAL_SUMMARY",
+        "AGENT_REFERRAL_LIST_CODES",
+        "AGENT_REFERRAL_CREATE_CODE",
+        "AGENT_REFERRAL_DELETE_CODE",
+        "AGENT_REFERRAL_LIST_RECORDS",
+        "AGENT_REFERRAL_VALIDATE",
+        "CAPABILITY_AGENT_BILLING",
+        "CAPABILITY_AGENT_REFERRALS"
+      ]
+    },
+    {
+      "file": "native/protocol/src/lib.rs",
+      "tokens": ["CloudOrder", "CloudReferral"]
+    },
+    {
+      "file": "native/protocol/src/error.rs",
+      "tokens": [
+        "PaymentDisabled",
+        "PaymentGatewayFailed",
+        "PlanNotPurchasable",
+        "PlanAlreadyOwned",
+        "PlanNotUpgrade",
+        "PlanTierNotHigher",
+        "SubscriptionConflict",
+        "ReferralCodeInvalid",
+        "ReferralSelfUse",
+        "ReferralAlreadyUsed",
+        "ReferralPlanExcluded",
+        "ReferralCodeTaken"
       ]
     },
     {

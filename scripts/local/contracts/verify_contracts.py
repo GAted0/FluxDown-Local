@@ -235,6 +235,8 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed cloud remote method returned: {name}")
         if name.startswith("agent.device."):
             issues.append(f"{kind}: removed cloud device method returned: {name}")
+        if name.startswith(("agent.plan.", "agent.order.", "agent.referral.")):
+            issues.append(f"{kind}: removed cloud billing method returned: {name}")
         if kind == "web" and (
             name == "agent.session.get"
             or name.startswith(
@@ -711,6 +713,122 @@ CLOUD_DEVICE_REMOVED_MARKERS = [
 ]
 
 
+CLOUD_BILLING_REMOVED_MARKERS = [
+    "AGENT_PLAN_LIST",
+    "AGENT_ORDER_CREATE",
+    "AGENT_ORDER_GET",
+    "AGENT_ORDER_LIST",
+    "AGENT_REFERRAL_SUMMARY",
+    "AGENT_REFERRAL_LIST_CODES",
+    "AGENT_REFERRAL_CREATE_CODE",
+    "AGENT_REFERRAL_DELETE_CODE",
+    "AGENT_REFERRAL_LIST_RECORDS",
+    "AGENT_REFERRAL_VALIDATE",
+    "CAPABILITY_AGENT_BILLING",
+    "CAPABILITY_AGENT_REFERRALS",
+    "CloudOrder",
+    "CloudReferral",
+    "PaymentDisabled",
+    "PaymentGatewayFailed",
+    "PlanNotPurchasable",
+    "PlanAlreadyOwned",
+    "PlanNotUpgrade",
+    "PlanTierNotHigher",
+    "SubscriptionConflict",
+    "ReferralCodeInvalid",
+    "ReferralSelfUse",
+    "ReferralAlreadyUsed",
+    "ReferralPlanExcluded",
+    "ReferralCodeTaken",
+    "/api/v1/plans/catalog",
+    "/api/v1/orders",
+    "/api/v1/referral",
+    "fn order_get",
+    "referral_list_codes",
+    "referral_delete_code",
+    "referral_list_records",
+    "referral_validate",
+]
+
+
+def check_cloud_billing_removed() -> int:
+    for rel, markers in {
+        "native/protocol/src/method.rs": CLOUD_BILLING_REMOVED_MARKERS[:12],
+        "native/protocol/src/error.rs": CLOUD_BILLING_REMOVED_MARKERS[14:26],
+        "native/protocol/src/agent.rs": ["CloudOrder", "CloudReferral", "default_order_status"],
+        "native/protocol/src/lib.rs": ["CloudOrder", "CloudReferral"],
+        "native/agent/src/cloud/api.rs": [
+            "/api/v1/plans/catalog",
+            "/api/v1/orders",
+            "/api/v1/referral",
+            "fn plans(",
+            "fn create_order(",
+            "fn order(",
+            "fn orders(",
+            "fn referral(",
+            "fn referral_codes(",
+            "fn delete_referral_code(",
+            "fn referral_records(",
+            "fn validate_referral(",
+        ],
+        "native/agent/src/gateway.rs": [
+            "CAPABILITY_AGENT_BILLING",
+            "CAPABILITY_AGENT_REFERRALS",
+            "fn order_get",
+            "fn referral_list_codes",
+            "fn referral_delete_code",
+            "fn referral_list_records",
+            "fn referral_validate",
+        ],
+        "native/agent/src/cloud/client.rs": CLOUD_BILLING_REMOVED_MARKERS[14:26],
+        "web/src/lib/rpc/protocol/error.ts": [
+            "paymentDisabled",
+            "paymentGatewayFailed",
+            "planNotPurchasable",
+            "planAlreadyOwned",
+            "planNotUpgrade",
+            "planTierNotHigher",
+            "subscriptionConflict",
+            "referralCodeInvalid",
+            "referralSelfUse",
+            "referralAlreadyUsed",
+            "referralPlanExcluded",
+            "referralCodeTaken",
+        ],
+        "web/src/pages/settings/sections/account/errorText.ts": [
+            "accountPlanError",
+            "accountReferralCodeTaken",
+        ],
+    }.items():
+        text = read(rel)
+        for marker in markers:
+            if marker in text:
+                fail(f"cloud billing API marker returned: {rel} :: {marker}")
+    for base in ["native/protocol/src", "native/agent/src", "web/src", "crates/downloads/src", "crates/settings/src"]:
+        for path in sorted((ROOT / base).rglob("*")):
+            if path.suffix not in {".rs", ".ts", ".tsx"} or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            for marker in CLOUD_BILLING_REMOVED_MARKERS:
+                if marker in text:
+                    fail(
+                        "cloud billing API marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+    for rel, marker in [
+        ("native/protocol/src/agent.rs", "pub struct CloudPlan"),
+        ("native/protocol/src/agent.rs", "pub struct CloudSubscription"),
+        ("native/protocol/src/method.rs", "AGENT_PLUGIN_FAVORITE_LIST"),
+        ("native/agent/src/gateway.rs", "AGENT_LINK_"),
+        ("native/agent/src/cloud/api.rs", "fn profile("),
+        ("web/src/lib/rpc/protocol/agent.ts", "CloudPlan"),
+    ]:
+        if marker not in read(rel):
+            fail(f"cloud billing removal lost retained marker: {rel} :: {marker}")
+    print("OK  cloud plan/order/referral APIs removed; CloudPlan session metadata retained")
+    return 1
+
+
 def check_cloud_device_api_removed() -> int:
     for rel, markers in {
         "native/protocol/src/agent.rs": ["CloudDevice", "effective_path_style"],
@@ -905,6 +1023,24 @@ def self_test() -> None:
         and "agent.device.list" in issue
         for issue in protocol_method_issues(restored_device, policy)
     )
+    for restored_method in [
+        "agent.plan.list",
+        "agent.order.create",
+        "agent.order.get",
+        "agent.order.list",
+        "agent.referral.summary",
+        "agent.referral.listCodes",
+        "agent.referral.createCode",
+        "agent.referral.deleteCode",
+        "agent.referral.listRecords",
+        "agent.referral.validate",
+    ]:
+        restored_billing = [*baseline, restored_method]
+        assert any(
+            "forbidden protocol method prefix returned" in issue
+            and restored_method in issue
+            for issue in protocol_method_issues(restored_billing, policy)
+        )
     outbound = load_fixture("outbound_baseline.json")
     assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
     assert any(
@@ -1059,6 +1195,7 @@ def main() -> int:
     check_web_cloud_account_removed()
     check_gpui_cloud_account_removed()
     check_cloud_device_api_removed()
+    check_cloud_billing_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

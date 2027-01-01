@@ -43,18 +43,6 @@ export const REASON_KEYS: Partial<Record<ErrorReason, string>> = {
   peerOffline: 'errReasonPeerOffline',
   peerOutdated: 'errReasonPeerOutdated',
   linkUnavailable: 'errReasonLinkUnavailable',
-  subscriptionConflict: 'errReasonSubscriptionConflict',
-  paymentDisabled: 'accountPlanErrorPaymentDisabled',
-  paymentGatewayFailed: 'accountPlanErrorGateway',
-  planNotPurchasable: 'accountPlanErrorNotPurchasable',
-  planAlreadyOwned: 'accountPlanErrorAlreadyOwned',
-  planNotUpgrade: 'accountPlanErrorNotUpgrade',
-  planTierNotHigher: 'accountPlanErrorTierNotHigher',
-  referralCodeInvalid: 'accountPlanErrorReferralInvalid',
-  referralSelfUse: 'accountPlanErrorReferralSelfUse',
-  referralAlreadyUsed: 'accountPlanErrorReferralAlreadyUsed',
-  referralPlanExcluded: 'accountPlanErrorReferralPlanExcluded',
-  referralCodeTaken: 'accountReferralCodeTaken',
 }
 
 function codeKey(error: RpcError): string {

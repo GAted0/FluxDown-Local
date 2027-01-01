@@ -172,30 +172,6 @@ pub enum ErrorReason {
     NotifyTargetInvalid,
     /// 提示音试听：文件缺失、格式不受支持或系统无可用播放器。
     SoundUnplayable,
-    /// 套餐购买：云端未开放支付。
-    PaymentDisabled,
-    /// 套餐购买：支付网关建单失败（可稍后重试）。
-    PaymentGatewayFailed,
-    /// 套餐购买：目标套餐已下架或不可购买。
-    PlanNotPurchasable,
-    /// 套餐购买：已持有该套餐。
-    PlanAlreadyOwned,
-    /// 套餐购买：已付金额不低于目标套餐价格（买断制差价升级不成立）。
-    PlanNotUpgrade,
-    /// 套餐购买：已持有同档或更高档套餐（买断制只升不降）。
-    PlanTierNotHigher,
-    /// 套餐购买：已有另一张生效中的周期会员卡。
-    SubscriptionConflict,
-    /// 推介：邀请码无效（不存在 / 功能未开启）。
-    ReferralCodeInvalid,
-    /// 推介：不能使用自己的邀请码。
-    ReferralSelfUse,
-    /// 推介：本账号已使用过邀请码（每人终生一次）。
-    ReferralAlreadyUsed,
-    /// 推介：目标套餐不参与推介。
-    ReferralPlanExcluded,
-    /// 推介：自定义推荐码已被占用。
-    ReferralCodeTaken,
     /// 云端对象存储未启用 / 未配置（如头像上传）。
     StorageUnavailable,
     /// 云同步补填：请求头格式不正确（须为「名称: 值」行或字符串值的 JSON 对象）。

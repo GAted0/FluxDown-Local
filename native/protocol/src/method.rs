@@ -368,16 +368,6 @@ pub const AGENT_LINK_CONTROL_CREDENTIAL: &str = "agent.link.controlCredential";
 /// `LinkDispatchParams` → `LinkDispatchResult`：下发下载到已配对设备。
 pub const AGENT_LINK_DISPATCH: &str = "agent.link.dispatch";
 
-pub const AGENT_PLAN_LIST: &str = "agent.plan.list";
-pub const AGENT_ORDER_CREATE: &str = "agent.order.create";
-pub const AGENT_ORDER_GET: &str = "agent.order.get";
-pub const AGENT_ORDER_LIST: &str = "agent.order.list";
-pub const AGENT_REFERRAL_SUMMARY: &str = "agent.referral.summary";
-pub const AGENT_REFERRAL_LIST_CODES: &str = "agent.referral.listCodes";
-pub const AGENT_REFERRAL_CREATE_CODE: &str = "agent.referral.createCode";
-pub const AGENT_REFERRAL_DELETE_CODE: &str = "agent.referral.deleteCode";
-pub const AGENT_REFERRAL_LIST_RECORDS: &str = "agent.referral.listRecords";
-pub const AGENT_REFERRAL_VALIDATE: &str = "agent.referral.validate";
 /// 插件市场收藏：公开计数 + （已登录时）本人收藏 → `PluginFavoritesDto`。
 pub const AGENT_PLUGIN_FAVORITE_LIST: &str = "agent.pluginFavorite.list";
 /// 收藏 / 取消收藏单个插件 → `PluginFavoriteResultDto`。
@@ -456,8 +446,6 @@ pub const CAPABILITY_DAEMON_SELECTIONS: &str = "daemon.selections";
 pub const CAPABILITY_DAEMON_FILES: &str = "daemon.files";
 pub const CAPABILITY_AGENT_GATEWAY: &str = "agent.gateway";
 pub const CAPABILITY_AGENT_AUTH: &str = "agent.auth";
-pub const CAPABILITY_AGENT_BILLING: &str = "agent.billing";
-pub const CAPABILITY_AGENT_REFERRALS: &str = "agent.referrals";
 pub const CAPABILITY_AGENT_DEVICE_LINK: &str = "agent.deviceLink";
 pub const CAPABILITY_AGENT_EXTERNAL_CAPTURE: &str = "agent.externalCapture";
 /// 本连接可调用 `agent.platform.openTask` / `revealTask`，在 agent 所在主机上打开 / 定位任务
@@ -680,16 +668,6 @@ pub const ALL_METHODS: &[&str] = &[
     AGENT_LINK_REFRESH,
     AGENT_LINK_CONTROL_CREDENTIAL,
     AGENT_LINK_DISPATCH,
-    AGENT_PLAN_LIST,
-    AGENT_ORDER_CREATE,
-    AGENT_ORDER_GET,
-    AGENT_ORDER_LIST,
-    AGENT_REFERRAL_SUMMARY,
-    AGENT_REFERRAL_LIST_CODES,
-    AGENT_REFERRAL_CREATE_CODE,
-    AGENT_REFERRAL_DELETE_CODE,
-    AGENT_REFERRAL_LIST_RECORDS,
-    AGENT_REFERRAL_VALIDATE,
     AGENT_PLUGIN_FAVORITE_LIST,
     AGENT_PLUGIN_FAVORITE_SET,
     AGENT_PRIVATE_PLUGIN_LIST,
@@ -822,8 +800,6 @@ pub const DAEMON_CAPABILITIES: &[&str] = &[
 pub const AGENT_CAPABILITIES: &[&str] = &[
     CAPABILITY_AGENT_GATEWAY,
     CAPABILITY_AGENT_AUTH,
-    CAPABILITY_AGENT_BILLING,
-    CAPABILITY_AGENT_REFERRALS,
     CAPABILITY_AGENT_DEVICE_LINK,
     CAPABILITY_AGENT_EXTERNAL_CAPTURE,
     CAPABILITY_AGENT_OPEN_TASK_FILES,

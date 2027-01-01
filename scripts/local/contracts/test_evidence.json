@@ -341,6 +341,38 @@
       ]
     },
     {
+      "id": "cloud-billing-api-removed",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/agent/src/gateway.rs",
+          "functions": [
+            "removed_cloud_billing_rpcs_over_authenticated_rpc_leave_state_unchanged",
+            "removed_cloud_device_rpcs_over_authenticated_rpc_leave_state_unchanged"
+          ]
+        },
+        {
+          "file": "native/agent/src/cloud/client.rs",
+          "functions": [
+            "removed_billing_error_codes_are_not_mapped"
+          ]
+        },
+        {
+          "file": "native/agent/tests/local_stack_recovery.rs",
+          "functions": [
+            "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
+            "cloud_observer_counts_only_matching_product_methods_and_paths"
+          ]
+        },
+        {
+          "file": "native/protocol/tests/protocol/agent_wire_safety.rs",
+          "functions": [
+            "subscription_fields_default_and_round_trip"
+          ]
+        }
+      ]
+    },
+    {
       "id": "cloud-device-api-removed",
       "level": "integration",
       "targets": [

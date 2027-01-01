@@ -86,9 +86,6 @@
       "agent.auth.",
       "agent.profile.",
       "agent.cloud.",
-      "agent.order.",
-      "agent.plan.",
-      "agent.referral.",
       "agent.privatePlugin.",
       "agent.plugin.",
       "agent.pluginFavorite.",
@@ -103,7 +100,10 @@
       "agent.sync.",
       "agent.remote.",
       "agent.offline.",
-      "agent.device."
+      "agent.device.",
+      "agent.plan.",
+      "agent.order.",
+      "agent.referral."
     ],
     "preserved_must_exist": [
       "system.hello",

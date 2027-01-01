@@ -133,8 +133,6 @@ impl GatewayService {
                 vec![
                     method::CAPABILITY_AGENT_GATEWAY.to_owned(),
                     method::CAPABILITY_AGENT_AUTH.to_owned(),
-                    method::CAPABILITY_AGENT_BILLING.to_owned(),
-                    method::CAPABILITY_AGENT_REFERRALS.to_owned(),
                     method::CAPABILITY_AGENT_EXTERNAL_CAPTURE.to_owned(),
                 ],
             ),
@@ -390,42 +388,6 @@ impl GatewayService {
             }
             method::AGENT_PROFILE_SET_AVATAR => self.set_avatar(request.params).await,
             method::AGENT_PROFILE_CLEAR_AVATAR => self.clear_avatar().await,
-            method::AGENT_PLAN_LIST => cloud_value(self.cloud.plans().await),
-            method::AGENT_ORDER_CREATE => cloud_value(
-                self.cloud
-                    .create_order(&params_or_empty(request.params))
-                    .await,
-            ),
-            method::AGENT_ORDER_GET => self.order_get(params_or_empty(request.params)).await,
-            method::AGENT_ORDER_LIST => cloud_value(self.cloud.orders().await),
-            method::AGENT_REFERRAL_SUMMARY => {
-                cloud_value(self.cloud.referral("/summary", Method::GET, None).await)
-            }
-            method::AGENT_REFERRAL_LIST_CODES => {
-                self.referral_list_codes(params_or_empty(request.params))
-                    .await
-            }
-            method::AGENT_REFERRAL_CREATE_CODE => cloud_value(
-                self.cloud
-                    .referral(
-                        "/codes",
-                        Method::POST,
-                        Some(&params_or_empty(request.params)),
-                    )
-                    .await,
-            ),
-            method::AGENT_REFERRAL_DELETE_CODE => {
-                self.referral_delete_code(params_or_empty(request.params))
-                    .await
-            }
-            method::AGENT_REFERRAL_LIST_RECORDS => {
-                self.referral_list_records(params_or_empty(request.params))
-                    .await
-            }
-            method::AGENT_REFERRAL_VALIDATE => {
-                self.referral_validate(params_or_empty(request.params))
-                    .await
-            }
             method::AGENT_PREFERENCES_PATCH => {
                 self.preferences_patch(params_or_empty(request.params))
                     .await
@@ -930,49 +892,6 @@ impl GatewayService {
         listener.map_err(|error| error.rpc_data())
     }
 
-    async fn order_get(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let order_no = required_string(&params, "orderNo")?;
-        let result = self.cloud.order(&order_no).await;
-        cloud_value(result)
-    }
-
-    async fn referral_list_codes(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let (page, page_size) = pagination(&params)?;
-        cloud_value(self.cloud.referral_codes(page, page_size).await)
-    }
-
-    async fn referral_delete_code(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let id = required_string(&params, "id")?;
-        cloud_value(self.cloud.delete_referral_code(&id).await)
-    }
-
-    async fn referral_list_records(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let (page, page_size) = pagination(&params)?;
-        let search = params.get("search").and_then(serde_json::Value::as_str);
-        cloud_value(self.cloud.referral_records(page, page_size, search).await)
-    }
-
-    async fn referral_validate(
-        &self,
-        params: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let code = required_string(&params, "code")?;
-        let plan_code = required_string(&params, "planCode")?;
-        cloud_value(self.cloud.validate_referral(&code, &plan_code).await)
-    }
-
     async fn preferences_patch(
         &self,
         params: serde_json::Value,
@@ -1332,22 +1251,6 @@ fn required_i64(params: &serde_json::Value, field: &str) -> Result<i64, RpcError
         .get(field)
         .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| invalid_field(field))
-}
-
-fn pagination(params: &serde_json::Value) -> Result<(u32, u32), RpcErrorData> {
-    let page = params
-        .get("page")
-        .map_or(Some(1), serde_json::Value::as_u64)
-        .and_then(|value| u32::try_from(value).ok())
-        .filter(|value| *value > 0)
-        .ok_or_else(|| invalid_field("page"))?;
-    let page_size = params
-        .get("pageSize")
-        .map_or(Some(20), serde_json::Value::as_u64)
-        .and_then(|value| u32::try_from(value).ok())
-        .filter(|value| (1..=100).contains(value))
-        .ok_or_else(|| invalid_field("pageSize"))?;
-    Ok((page, page_size))
 }
 
 /// 提示音试听失败 → RPC 错误：值非法 = `InvalidArgument(value)`；文件缺失 / 类型不支持 / 播放器失败
@@ -2334,12 +2237,9 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 7] = [
+    const CLOUD_PREFIXES: [&str; 4] = [
         "agent.auth.",
         "agent.profile.",
-        "agent.plan.",
-        "agent.order.",
-        "agent.referral.",
         "agent.pluginFavorite.",
         "agent.privatePlugin.",
     ];
@@ -5036,6 +4936,160 @@ mod tests {
             )
             .await;
         assert!(matches!(lan_ping, RpcResponse::Success(_)), "{lan_ping:?}");
+
+        stop.cancel();
+        outbound_server.await.expect("join outbound fixture");
+        host.finish().await;
+    }
+
+    #[tokio::test]
+    async fn removed_cloud_billing_rpcs_over_authenticated_rpc_leave_state_unchanged() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
+
+        fn task(task_id: &str) -> TaskDto {
+            serde_json::from_value(serde_json::json!({
+                "taskId": task_id, "url": "https://example.com/f",
+                "fileName": "f", "saveDir": "/tmp", "status": 2,
+                "downloadedBytes": 0, "totalBytes": 0, "createdAt": "1"
+            }))
+            .expect("task fixture")
+        }
+
+        fn queue() -> QueueDto {
+            QueueDto {
+                queue_id: "main".to_owned(),
+                name: "Main".to_owned(),
+                speed_limit_kbps: 0,
+                upload_limit_kbps: 0,
+                max_concurrent: 2,
+                default_save_dir: "/tmp".to_owned(),
+                position: 0,
+                default_segments: 8,
+                default_user_agent: String::new(),
+                is_running: true,
+                schedule_enabled: false,
+                schedule_start: String::new(),
+                schedule_stop: String::new(),
+                schedule_days: 127,
+            }
+        }
+
+        let host = TestGateway::new_server_mode("cloud_billing_rpc_socket", true, false).await;
+        host.patch_gateway(serde_json::json!({ "userToken": "flux2026abc" }))
+            .await;
+        host.service.events.replace_daemon_snapshot(DaemonSnapshot {
+            tasks: vec![task("fd-ci-before-1")],
+            queues: vec![queue()],
+            ..DaemonSnapshot::default()
+        });
+
+        let outbound_hits = Arc::new(AtomicUsize::new(0));
+        let hits = outbound_hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind outbound fixture");
+        let outbound_addr = listener.local_addr().expect("outbound fixture address");
+        let stop = tokio_util::sync::CancellationToken::new();
+        let stop_server = stop.clone();
+        let outbound_server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                axum::Router::new().fallback(move || {
+                    let hits = hits.clone();
+                    async move {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        (axum::http::StatusCode::NOT_FOUND, "{}")
+                    }
+                }),
+            )
+            .with_graceful_shutdown(stop_server.cancelled_owned())
+            .await
+            .expect("serve outbound fixture");
+        });
+        host.service
+            .cloud
+            .set_endpoint(&format!("http://{outbound_addr}"))
+            .await
+            .expect("set outbound fixture endpoint");
+
+        let before_wire = host.wire_snapshot().await;
+        let address = host.address().await;
+        let error = connect_rpc(address, "wrongkey000")
+            .await
+            .expect_err("wrong credential must be rejected");
+        assert!(rejected_with(&error, 401), "{error:?}");
+        let mut socket = connect_rpc(address, "flux2026abc")
+            .await
+            .expect("correct access key opens /rpc");
+        rpc_hello(&mut socket, 1).await;
+        let (mut next_id, before_tasks) = socket_task_fingerprint(&mut socket, 2).await;
+        let before_outbound = outbound_hits.load(Ordering::SeqCst);
+
+        let removed_methods = [
+            ("agent.plan.list", serde_json::json!({})),
+            (
+                "agent.order.create",
+                serde_json::json!({ "planCode": "pro", "paymentMethod": "alipay" }),
+            ),
+            ("agent.order.get", serde_json::json!({ "orderNo": "o1" })),
+            ("agent.order.list", serde_json::json!({})),
+            ("agent.referral.summary", serde_json::json!({})),
+            (
+                "agent.referral.listCodes",
+                serde_json::json!({ "page": 1, "pageSize": 20 }),
+            ),
+            (
+                "agent.referral.createCode",
+                serde_json::json!({ "code": "flux", "name": "Flux" }),
+            ),
+            ("agent.referral.deleteCode", serde_json::json!({ "id": "c1" })),
+            (
+                "agent.referral.listRecords",
+                serde_json::json!({ "page": 1, "pageSize": 20, "search": "x" }),
+            ),
+            (
+                "agent.referral.validate",
+                serde_json::json!({ "code": "flux", "planCode": "pro" }),
+            ),
+        ];
+        for (method, params) in removed_methods {
+            let response = socket_request(&mut socket, next_id, method, params).await;
+            next_id += 1;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method} must be explicitly rejected");
+            };
+            let data = failure.error.data.expect("application error data");
+            assert_eq!(
+                data.code,
+                ApplicationErrorCode::Unsupported,
+                "unexpected rejection for {method}"
+            );
+        }
+
+        let after_wire = host.wire_snapshot().await;
+        let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
+        assert_eq!(after_tasks, before_tasks);
+        assert_eq!(after_wire["sequence"], before_wire["sequence"]);
+        let before_snapshot = &before_wire["body"]["snapshot"];
+        let after_snapshot = &after_wire["body"]["snapshot"];
+        for key in [
+            "preferences",
+            "gateway",
+            "session",
+            "linkedDevices",
+            "linkPairingRequests",
+            "linkDiscovered",
+        ] {
+            assert_eq!(after_snapshot[key], before_snapshot[key], "{key} changed");
+        }
+        assert_eq!(
+            after_snapshot["daemon"]["queues"],
+            before_snapshot["daemon"]["queues"]
+        );
+        assert_eq!(outbound_hits.load(Ordering::SeqCst), before_outbound);
+        assert_rpc_alive(&mut socket, after_id).await;
 
         stop.cancel();
         outbound_server.await.expect("join outbound fixture");

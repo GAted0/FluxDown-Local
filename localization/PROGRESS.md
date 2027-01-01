@@ -26,6 +26,7 @@
 - **06-2 A1 当前状态**：Web 云账号入口（登录/注册、资料、云设备、会员/订单/推荐、账号活动栏与头像菜单）及独占包装器/类型已移除；保留本地访问密钥登录、设置、LAN 配对/批准/撤销、下载与本地通知；新代码待 CI。
 - **06-2 A2 当前状态**：Windows GPUI 云账号入口（登录/注册/验证码、资料、云设备、套餐/订单/推荐、云主题入口、账号活动栏/头像菜单/命令面板/设置页/弹窗）已移除；保留本地配对码/发现/SAS/批准/重命名/撤销、本地设置、gateway、任务与主题；提交 `773867d3bc19961324f2e108d88cb269878e6a16` 的 Local Check #224 六项 job 成功（含新增 `GPUI pairing and local entry regressions` 步骤）；当前 SHA 未运行 Local Build。
 - **06-2 B1 当前状态**：`agent.device.list/rename/delete/disconnect` 四个云设备 RPC、后台云设备刷新、`CloudDevicesChanged`、`AgentSnapshot.cloudDevices`、`CloudDevice` DTO、agent 云设备 HTTP 方法与 GPUI/Web 云设备消费已拆除；保留 `SessionDeviceDto` 最小登录设备字段、设备标识、LAN 配对/控制凭据与真实已配对设备；新代码待 CI。
+- **06-2 B2 当前状态**：`agent.plan.list`、`agent.order.create/get/list`、`agent.referral.summary/listCodes/createCode/deleteCode/listRecords/validate` 十个云套餐/订单/推荐 RPC、`CloudApi` 对应方法、`CloudOrder`/`CloudReferral*` DTO、`CAPABILITY_AGENT_BILLING/REFERRALS`、支付/套餐/推荐错误映射与 Web 错误表已拆除；保留登录会话的 `CloudPlan`/`CloudSubscription`、本地下载计划/调度器、LAN 与本地功能；新代码待 CI。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -222,6 +223,14 @@
 - **客户端/存储**：`crates/settings/src/store.rs` 移除 `cloud_devices` 字段与事件；`crates/downloads` 移除云设备名册、`other_devices`/`local_device_id` 与 `CloudDevicesChanged` 过滤，保留 `paired_devices`、旧 `cloud:` 目标不可用语义与 LAN 目标；Web 移除 `CloudDevice`、`cloudDevices` 快照字段、`cloudDevicesChanged` 事件与 apply 分支；`assistant_browser_check.mjs` 移除旧快照的 `cloudDevices` 字段。
 - **合同与测试**：`rpc_surface_contract.json` 将 `agent.device.` 移入 `forbidden_prefixes`；`outbound_baseline.json` 增加云设备 API 与事件/字段的防回归 token；`verify_contracts.py` 新增 `check_cloud_device_api_removed` 与 `restored_device` 自检；`gateway.rs` 新增真实 `/rpc` 负向测试 `removed_cloud_device_rpcs_over_authenticated_rpc_leave_state_unchanged`（有效凭据、错误凭据拒绝、LAN `Device` 会话 ping 成功、任务/队列/快照/出站零副作用），并加入 Local Check 的 `Cloud notify and sync removal regressions` 循环；`test_evidence.json` 新增 `cloud-device-api-removed`。
 - **保留与未验证**：`native/mobile` 上游源码仍保留旧 `CloudDevice`/`CloudDevicesChanged` 引用，按本轮约束不构建、不专项测试；G12/G13/G14 未关闭；本机未运行编译/测试/格式化，B1 新代码待 CI。
+
+## 06-2 B2 移除套餐、订单和推荐（本轮；待 CI 验证）
+
+- **协议**：删除 `AGENT_PLAN_LIST`、`AGENT_ORDER_CREATE`、`AGENT_ORDER_GET`、`AGENT_ORDER_LIST`、`AGENT_REFERRAL_SUMMARY`、`AGENT_REFERRAL_LIST_CODES`、`AGENT_REFERRAL_CREATE_CODE`、`AGENT_REFERRAL_DELETE_CODE`、`AGENT_REFERRAL_LIST_RECORDS`、`AGENT_REFERRAL_VALIDATE` 与 `ALL_METHODS` 注册；删除 `CAPABILITY_AGENT_BILLING`/`CAPABILITY_AGENT_REFERRALS`；删除 `CloudOrder`、`CloudReferral*` DTO、`default_order_status` 与支付/套餐/推荐 `ErrorReason` 变体；保留 `CloudPlan`/`CloudPlanCampaign`/`CloudSubscription`（登录会话元数据）与本地下载计划/调度器。
+- **agent**：删除 `gateway.rs` 十个云套餐/订单/推荐分发与 `order_get`/`referral_*` 处理函数、`pagination`、`lane_for` 的 `agent.plan.`/`agent.order.`/`agent.referral.` 通道前缀及 hello 的 BILLING/REFERRALS 能力；删除 `cloud/api.rs` 的 `plans`/`create_order`/`order`/`orders`/`referral`/`referral_codes`/`delete_referral_code`/`referral_records`/`validate_referral` 与 `cloud/client.rs` 的支付/套餐/推荐错误映射。
+- **Web/测试**：Web `error.ts` 与 `account/errorText.ts` 移除支付/套餐/推荐 reason；`assistant_browser_check.mjs` 的 clean/legacy 流程保留；`local_stack_recovery.rs` 的 legacy 控制改用保留的 `agent.pluginFavorite.list` 公共计数端点，观察器新增 `plugin_favorites` 计数并继续断言旧 `/api/v1/plans/catalog` 命中为 0。
+- **合同与测试**：`rpc_surface_contract.json` 将 `agent.plan.`/`agent.order.`/`agent.referral.` 移入 `forbidden_prefixes`；`outbound_baseline.json` 增加套餐/订单/推荐 API、能力、错误与 DTO 防回归 token；`verify_contracts.py` 新增 `check_cloud_billing_removed` 与 10 个旧 wire 名 self-test 反例；`gateway.rs` 新增真实 `/rpc` 负向测试 `removed_cloud_billing_rpcs_over_authenticated_rpc_leave_state_unchanged`（有效/无效凭据、10 个旧 wire 名、零出站、零任务/队列/快照变化），并加入 Local Check 的 `Cloud notify and sync removal regressions` 循环；`cloud/client.rs` 新增 `removed_billing_error_codes_are_not_mapped`；`test_evidence.json` 新增 `cloud-billing-api-removed`。
+- **保留与未验证**：本地下载、计划任务、队列、LAN 配对/批准/撤销与普通 Web clean/legacy 场景未改；`assets/i18n` 中旧套餐/推荐文案暂留待后续文案清理；G12/G13/G14 未关闭；本机未运行编译/测试/格式化，B2 新代码待 CI。
 
 ## 阶段表（P00–P11）
 

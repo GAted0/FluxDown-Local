@@ -188,6 +188,7 @@ jobs:
           for test_name in \
             removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged \
             removed_cloud_device_rpcs_over_authenticated_rpc_leave_state_unchanged \
+            removed_cloud_billing_rpcs_over_authenticated_rpc_leave_state_unchanged \
             daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy \
             run_agent_startup_serves_legacy_state_without_cloud_notify_requests; do
             cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib -E "test($test_name)"

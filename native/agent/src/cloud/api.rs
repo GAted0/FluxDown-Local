@@ -54,12 +54,6 @@ impl CloudApi {
         self.client.server_now_ms()
     }
 
-    pub async fn plans(&self) -> Result<Value, CloudError> {
-        self.client
-            .public::<Value, Value>(Method::GET, "/api/v1/plans/catalog", None)
-            .await
-    }
-
     /// 插件市场收藏概览：公开计数始终拉取；已登录时再拉本人收藏。
     /// 已登录判定读本机凭据；本人收藏请求失败（含 401）按错误返回，不静默降级。
     pub async fn plugin_favorites(
@@ -109,80 +103,6 @@ impl CloudApi {
                 self.request_epoch(),
             )
             .await
-    }
-
-    pub async fn create_order<P: Serialize>(&self, body: &P) -> Result<Value, CloudError> {
-        self.authed(Method::POST, "/api/v1/orders", Some(body))
-            .await
-    }
-
-    pub async fn order(&self, order_no: &str) -> Result<Value, CloudError> {
-        self.authed(
-            Method::GET,
-            &format!("/api/v1/orders/{}", encode(order_no)),
-            None::<&Value>,
-        )
-        .await
-    }
-
-    pub async fn orders(&self) -> Result<Value, CloudError> {
-        self.authed(Method::GET, "/api/v1/orders", None::<&Value>)
-            .await
-    }
-
-    pub async fn referral(
-        &self,
-        suffix: &str,
-        method: Method,
-        body: Option<&Value>,
-    ) -> Result<Value, CloudError> {
-        self.authed(method, &format!("/api/v1/referral{suffix}"), body)
-            .await
-    }
-
-    pub async fn referral_codes(&self, page: u32, page_size: u32) -> Result<Value, CloudError> {
-        self.referral(
-            &format!("/codes?page={page}&pageSize={page_size}"),
-            Method::GET,
-            None,
-        )
-        .await
-    }
-
-    pub async fn delete_referral_code(&self, id: &str) -> Result<Value, CloudError> {
-        self.referral(&format!("/codes/{}", encode(id)), Method::DELETE, None)
-            .await
-    }
-
-    pub async fn referral_records(
-        &self,
-        page: u32,
-        page_size: u32,
-        search: Option<&str>,
-    ) -> Result<Value, CloudError> {
-        let mut suffix = format!("/records?page={page}&pageSize={page_size}");
-        if let Some(search) = search.filter(|value| !value.trim().is_empty()) {
-            suffix.push_str("&search=");
-            suffix.push_str(&encode(search.trim()));
-        }
-        self.referral(&suffix, Method::GET, None).await
-    }
-
-    pub async fn validate_referral(
-        &self,
-        code: &str,
-        plan_code: &str,
-    ) -> Result<Value, CloudError> {
-        self.referral(
-            &format!(
-                "/validate?code={}&planCode={}",
-                encode(code),
-                encode(plan_code)
-            ),
-            Method::GET,
-            None,
-        )
-        .await
     }
 
     /// AI 助手端点（`/api/v1/ai{suffix}`，账号鉴权）的 JSON 调用；204 / 空正文解码为 JSON null。
