@@ -43,7 +43,7 @@ describe('static chrome catalog', () => {
       CHROME_CATALOG,
     )
     expect(layout.railBottom).toEqual(['settings'])
-    expect(layout.hidden).toEqual(['downloads'])
+    expect(layout.hidden).toEqual(['downloads', 'diskFree'])
     expect(CHROME_CATALOG.some((spec) => spec.id === 'settings')).toBe(true)
   })
 
