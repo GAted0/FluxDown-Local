@@ -363,6 +363,12 @@
             "legacy_sync_account_state_preserves_preferences_without_sync_requests",
             "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart"
           ]
+        },
+        {
+          "file": "native/agent/src/cloud/client.rs",
+          "functions": [
+            "removed_profile_error_codes_are_not_mapped"
+          ]
         }
       ]
     },

@@ -2021,28 +2021,15 @@ mod tests {
     }
 
     #[test]
-    fn origin_id_rejections_preserve_actionable_reasons_without_retrying() {
-        for (status, cloud_code, code, reason) in [
-            (409, "origin_id_taken", "conflict", "originIdTaken"),
-            (
-                403,
-                "origin_id_change_not_allowed",
-                "unsupported",
-                "originIdChangeNotAllowed",
-            ),
-            (
-                409,
-                "origin_id_already_changed",
-                "conflict",
-                "originIdAlreadyChanged",
-            ),
+    fn removed_profile_error_codes_are_not_mapped() {
+        for (status, cloud_code) in [
+            (409, "origin_id_taken"),
+            (403, "origin_id_change_not_allowed"),
+            (409, "origin_id_already_changed"),
+            (503, "storage_unavailable"),
         ] {
             let data = cloud_error(status, cloud_code).to_rpc_error();
-            assert_eq!(
-                serde_json::to_value(data).expect("serialize RPC rejection"),
-                json!({ "code": code, "retryable": false, "reason": reason }),
-                "{cloud_code}",
-            );
+            assert_eq!(data.reason, None, "{cloud_code}");
         }
     }
 
