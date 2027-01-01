@@ -821,7 +821,7 @@ def check_cloud_billing_removed() -> int:
         ("native/protocol/src/agent.rs", "pub struct CloudSubscription"),
         ("native/protocol/src/method.rs", "AGENT_PLUGIN_FAVORITE_LIST"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("native/agent/src/cloud/api.rs", "fn profile("),
+        ("native/agent/src/cloud/api.rs", "fn plugin_favorites("),
         ("web/src/lib/rpc/protocol/agent.ts", "CloudPlan"),
     ]:
         if marker not in read(rel):
@@ -993,7 +993,7 @@ def check_cloud_device_api_removed() -> int:
         ("native/protocol/src/method.rs", "CAPABILITY_AGENT_DEVICE_LINK"),
         ("native/protocol/src/agent.rs", "pub struct SessionDeviceDto"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("native/agent/src/cloud/api.rs", "fn profile("),
+        ("native/agent/src/cloud/api.rs", "fn plugin_favorites("),
         ("web/src/lib/rpc/protocol/agent.ts", "SessionDeviceDto"),
     ]:
         if marker not in read(rel):
