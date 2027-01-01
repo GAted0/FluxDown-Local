@@ -20,8 +20,9 @@
 - **D3 当前状态**：云任务远控生产路径已拆除：`remote` 模块、`RemoteTaskService` 启动/回收、Gateway remote 分发与能力、cloud remote HTTP/WS 端点、协议 `agent.remote.*` 方法与能力已移除；旧 5 个远控方法列入凭据拒绝回归，LAN/本地快照正例保留；已包含在提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 累计验证中。
 - **D4 当前状态**：协议 `AgentSnapshot.remote_tasks`/`RemoteTasksChanged`/远控 DTO/命令、`AgentState`/`AccountRuntimeData` 的 remote 元数据、GPUI 远控行/模型/Store 残留已移除；旧快照/旧状态含历史字段可读且不恢复远控；R1 observer 增加远控 REST/WS/SSE 零请求断言与可命中反向探测；提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **E1 当前状态**：GPUI 云离线下载页、导航/活动栏/命令面板/快捷键、`agent.offline.*` 调用与 visibility 后台轮询、新建下载云离线混合入口、旧布局/旧账号缓存消费与 `fluxdown_ui_offline` 依赖已移除；本地任务、配对 LAN 下发与 Web 原有无离线功能保留；提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
-- **E2 当前状态**：Agent `OfflineService`/`offline_task`/`with_offline`、`agent.offline.*` 七个方法、云离线 DTO/能力/错误原因、`native/agent/src/offline/**`、`native/protocol/src/cloud_offline.rs`、`native/offline_worker/**` 与账号离线绑定缓存已移除；旧离线状态/地址不再续签或删除；本地任务与普通下载链路保留；**待 CI 验证**。
-- **E3 当前状态**：已补构建作用域断言（Windows 三入口、Docker 仅 agent/daemon、拒绝 Worker/额外 CLI/移动端/扩展/NMH）与旧云绑定可重复原子本地迁移；历史无账号/旧配置/完成暂停失败/残缺记录/两次重启/保存失败均覆盖；**待 CI 验证**。
+- **E2 当前状态**：Agent `OfflineService`/`offline_task`/`with_offline`、`agent.offline.*` 七个方法、云离线 DTO/能力/错误原因、`native/agent/src/offline/**`、`native/protocol/src/cloud_offline.rs`、`native/offline_worker/**` 与账号离线绑定缓存已移除；旧离线状态/地址不再续签或删除；本地任务与普通下载链路保留；已包含在提交 `d24ef7c3676f896dee7135f69b0b6db1d046b702` 的 Local Check #216 累计验证中。
+- **E3 当前状态**：已补构建作用域断言（Windows 三入口、Docker 仅 agent/daemon、拒绝 Worker/额外 CLI/移动端/扩展/NMH）与旧云绑定可重复原子本地迁移；历史无账号/旧配置/完成暂停失败/残缺记录/两次重启/保存失败均覆盖；提交 `d24ef7c3676f896dee7135f69b0b6db1d046b702` 的 Local Check #216 成功；Local Build 未见同 SHA 结果。
+- **E4 当前状态**：06-1 第④⑤组已完成证据复核；Local Check #216（`d24ef7c36`）六项 job 成功；当前 SHA 未运行 Local Build，仅缺真实三工件构建验证；G12/G13/G14 保留，未启动 06-2。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -182,6 +183,15 @@
 - **验证状态**：本机未运行构建、测试、格式化或容器；E3 修改的 GitHub Actions 结果**待 CI 验证**。
 - **CI 修复**：E3 新增的构建脚本负向断言最初把 `fluxdown-offline-worker`/`fluxdown_offline_worker` 字面写入 Windows/Docker 脚本，触发了 `verify_contracts.py::check_product_build_scope` 的自身 token 检查；已改为后缀拒绝与最终镜像 `/app` 文件清单精确断言，不再在构建脚本中写入禁止名称。
 - **CI 修复**：`fdf0e6e0b` 的合同检查把 Docker `EXPOSE 17800`/说明中的 `-p 17800` 误识别为 Cargo package；已将 package 扫描限定到含 `cargo ` 的构建行，修复提交待同 SHA CI 验证。
+
+## E4 06-1 第④⑤组证据复核（本轮；仅缺当前 SHA Local Build）
+
+- **当前提交**：`d24ef7c3676f896dee7135f69b0b6db1d046b702`；Local Check #216 六项 job 全部成功（Static、Rust compile、Rust tests、contract-tests、GPUI Windows、Web）。
+- **第④组（云任务远控，D1–D4）**：`removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged` 以有效 `/rpc` 凭据覆盖 13 cloudNotify + 14 sync + 5 `agent.remote.*` + 7 `agent.offline.*`，错误密钥仍拒绝，前后任务/队列/偏好/会话/序列/LAN 绑定/出站计数不变；LAN 已批准控制与撤销测试、本地下载/暂停/恢复/重启、旧云状态迁移与 observer REST/SSE/WS 零请求证据均在 Local Check #216 或既有 D 组 CI 中通过。GPUI/Web 断言与合同见 D1–D4 记录。
+- **第⑤组（云离线，E1–E3）**：GPUI `fluxdown_ui_offline` 页面/导航/快捷键/混合模式/visibility 轮询已移除；Agent `OfflineService`、`agent.offline.*`、离线 DTO/能力/错误原因与 `offline_worker` 已移除；旧 `offlineBindings`/`accountStash`/`accountUid` 原子本地迁移、保存失败保留原文件、重复启动幂等与用户文件保留由 `legacy_cloud_bindings_migrate_once_and_preserve_user_files` 等覆盖；Windows/Docker 作用域断言拒绝 Worker、额外 CLI、移动端、扩展、NMH。上述通过 Local Check #216。
+- **正向保留证据**：Local stack 真实本地创建/暂停/恢复/重启与断网恢复、LAN 配对/批准/撤销、Web clean/legacy 真实点击/登录/分页/创建任务、设置持久化、自建 Webhook、媒体工具和本地通知断言继续由既有 Local Check 步骤执行；不把历史测试通过当作当前 SHA 新结果。
+- **缺失的构建证据**：当前 SHA 的 Local Build 未运行；最近成功 Local Build #25 属历史提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb`，不套用。需要在 `work/initial` 手动触发 `Local Build`（`full`），核对同一提交产出的三工件：`local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；Windows ZIP 路径/PE/媒体 SHA、Docker Debian 13 双架构/Web/无凭证拒绝/真实认证/挂载持久化/`image.tar` 摘要/媒体检测及最终 acceptance 全部通过后再补构建证据。
+- **转入后续复核**：未清理的账号、设备云 API、云配置/主题/套餐/推荐、插件宿主、更新、资源与品牌问题继续归 G12/G13/G14 后续复核；06-2 未启动，G12/G13/G14 未关闭，未批量标记历史条目完成。
 
 ## 阶段表（P00–P11）
 
@@ -396,7 +406,7 @@
 | G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态。`/mcp` 负向测试已由 P05 补齐 | 按 `CONTRACTS.md` §6 补强 |
 | G10 | P05 生成翻译与锁文件残留 | `website-v2/src/i18n/locales/*` 的 15 个非 en/zh 翻译 JSON、`assets/i18n` 的非 en/zh 语言与 `i18n/source-lock.json`/`i18n/website-lock.json` 仍保留旧 MCP 文案键（本机禁止运行 i18n 生成器；产品 UI 已无 MCP 开关/地址行，源码消息 en/zh 已清理） | 由维护者在可运行 i18n 工具的环境重生成翻译与锁文件，并补 `i18n` 相关 CI 检查 |
 | G11 | P06 剩余后台外联边界 | 本机无法运行实际网络尝试观测；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链及 update 手动检查仍待后续阶段；`native/agent/src/update` 官方端点仍在且 `outbound_baseline` 保留 update 锚点 | 由后续阶段删除并在 CI 用 outbound_guard/隔离网络验证；本阶段已移除 analytics/CDN/BT 云 worker、CDN 采样/待发数据与官方自动订阅默认值，并移除 update 自动/静默启动 |
-| G12 | P07 云账号/AI 主体移除未完成 | FluxCloud 登录注册、云同步、云任务、离线、云配置、AI 助手/工具及客户端 UI 仍存在；本轮仅移除了 `FLUXCLOUD_BASE_URL` 运行期/构建期地址注入与 Docker ARG/ENV（`native/agent/src/{runtime,embedded,cloud/client}.rs`、`docker/server.Dockerfile`） | 需在后续阶段按模块成批删除 `native/agent/src/{cloud,sync,remote,offline,assistant}`、`native/offline_worker`、对应 protocol/UI/mobile 引用，并补无账号、旧登录配置与本地密钥回归测试 |
+| G12 | P07 云账号/AI 主体移除未完成 | 历史阶段已分批移除云通知、同步、云任务远控、云离线与 `offline_worker`（D/E 组记录）；仍未清理 FluxCloud 登录/注册/设备云 API/账号配置/云主题/套餐/推荐与部分客户端账号入口，AI 助手/插件宿主/更新/资源/品牌问题按后续计划复核；不要把历史已完成条目当作本轮新交付 | 按原计划后续阶段复核账号主体与设备云 API、插件宿主、更新、资源和品牌，补无账号、旧登录配置与本地密钥回归；不启动 06-2，不因 G12 保留而恢复已移除云功能 |
 | G13 | P08 插件链与媒体工具内建化未实施 | P08 A 已实现可信路径解析、旧托管拒绝、符号链接逃逸拒绝、状态/执行一致性及缺失工具测试，并预留 `BundledToolTrust` 清单接口（当前为空，不伪造摘要）；P08 B 03-2 已实现真实 `create_tasks_batch` 入队；03-3 已新增共享协议与 daemon RPC；03-4 已修复预览解析绕过代理/站点规则的问题并补测试；GPUI/Web 界面、RPC 取消、插件 resolve 全部重试语义和 P08 C 清单仍在；`native/engine/src/plugin/**`、`crates/plugin_ui`、插件 RPC/UI/SDK/示例仍在（P08 审计见 `localization/P08-AUDIT.md`） | 接入 GPUI/Web 界面显式入口与 RPC 取消并补齐重试/出口语义，再完成 P08 C 固定版本/摘要清单与插件链删除 |
 | G14 | P09 UI/资源/本地方案未实施 | 本轮只完成只读审计并新增 `localization/P09-AUDIT.md`；云/AI/插件/更新/Cdn 等 UI 入口、共享 i18n、扩展分享、NMH 云嗅探规则、品牌 `FluxDown Local`、本地扩展 ID 与按需注册尚未改造 | 先落本地嗅探规则快照和品牌/ID/注册表清单，再分层删除 UI 入口与文案，补两个扩展 manifest/桥接、Web 无远程静态资源与关键交互验证 |
 
