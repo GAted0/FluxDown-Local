@@ -3,7 +3,7 @@
 import { CircleAlert, Package, Search, Star } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../../../../i18n'
-import { RpcError, rpc, useAgent } from '../../../../lib/rpc'
+import { RpcError, rpc } from '../../../../lib/rpc'
 import type { InstalledPlugin, MarketEntryDto, PluginDto } from '../../../../lib/rpc'
 import { Button, EmptyState, Icon, Select, Spinner } from '../../../../ui'
 import { BlockTitle, ListCard, MarketSearchInput } from './common'
@@ -51,11 +51,11 @@ export function MarketSection({
 }) {
   const t = useT()
   const [market, setMarket] = useState<MarketState>({ loading: false, error: null, entries: [] })
+  const [signedIn, setSignedIn] = useState(false)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(MARKET_PAGE_SIZE)
   const loadState = useRef<MarketLoadState>({ requested: false, retryOnReconnect: false, failed: false, loadedAt: null })
   const inflight = useRef<Promise<void> | null>(null)
-  const signedIn = useAgent((snapshot) => snapshot.session !== null && snapshot.session !== undefined, false)
   const [sort, setSort] = useState<MarketSort>('default')
   const [favoritesOnlyRaw, setFavoritesOnly] = useState(false)
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -67,11 +67,13 @@ export function MarketSection({
       const result = await rpc.agent.pluginFavorite.list()
       setCounts(result.counts)
       setMine(result.mine)
+      setSignedIn(result.signedIn)
       setFavorites({ failed: false })
     } catch {
       // 收藏失败不影响市场列表：计数清空、星标禁用并给出内联提示。
       setCounts({})
       setMine([])
+      setSignedIn(false)
       setFavorites({ failed: true })
     }
   }
@@ -100,17 +102,6 @@ export function MarketSection({
   }
   const loadRef = useRef(load)
   loadRef.current = load
-  const loadFavoritesRef = useRef(loadFavorites)
-  loadFavoritesRef.current = loadFavorites
-
-  // 登录态变化（登录 / 登出）且市场已请求过时重新拉收藏。
-  const lastSignedIn = useRef(signedIn)
-  useEffect(() => {
-    if (lastSignedIn.current === signedIn) return
-    lastSignedIn.current = signedIn
-    if (loadState.current.requested) void loadFavoritesRef.current()
-  }, [signedIn])
-
   // 进入插件页（含从组件页切回）且连接就绪时按需拉取：从未请求、断连失败待重试、或目录已超过
   // `MARKET_MAX_AGE_MS`（与 GPUI `ensure_market_loaded` 一致）；在途请求不重复发起。
   useEffect(() => {

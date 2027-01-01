@@ -9,9 +9,6 @@ import { cn } from '../lib/cn'
 import { ACTION_BUTTON, RAIL_BUTTON, resolveSide } from '../pages/downloads/statusbar/widget'
 import type { WidgetProps } from '../pages/downloads/statusbar/widget'
 import { Icon, MaskIcon, Tooltip } from '../ui'
-import { AccountAvatar } from './AccountAvatar'
-import { useAccountAvatar } from './accountAvatarState'
-import { AccountMenu } from './AccountMenu'
 import { isActivityActive } from './activity'
 import type { ActivityEntry } from './activity'
 
@@ -59,27 +56,5 @@ export function PluginItem({ entry, orientation = 'horizontal', side }: WidgetPr
         )}
       </Link>
     </Tooltip>
-  )
-}
-
-export function AccountItem({ entry, orientation = 'horizontal', side }: WidgetProps & { entry: ActivityEntry }) {
-  const t = useT()
-  const { pathname } = useLocation()
-  const account = useAccountAvatar()
-  const active = isActivityActive(entry, pathname)
-  const label = account.label ?? t('accountLogin')
-  return (
-    <AccountMenu
-      avatar={account}
-      side={orientation === 'rail' ? 'right' : 'bottom'}
-      trigger={(open) => (
-        <Tooltip content={label} side={resolveSide(orientation, side)}>
-          {/* 头像 24px，两种朝向都用 32px 方钮（账户只允许放活动栏 / 标题栏，40px 标题栏放得下）。 */}
-          <button type="button" aria-label={label} className={cn(RAIL_BUTTON, (active || open) && BUTTON_ACTIVE)}>
-            <AccountAvatar state={account} />
-          </button>
-        </Tooltip>
-      )}
-    />
   )
 }

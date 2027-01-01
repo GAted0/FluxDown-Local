@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { ACTIVITY_ENTRIES } from './activity'
 import { CHROME_CATALOG, getChromeCatalog, setPluginChromeSpecs, subscribeChromeCatalog } from './chromeCatalog'
 import { normalizeLayout } from './chromeLayout'
 
@@ -34,6 +35,18 @@ describe('dynamic chrome catalog', () => {
 })
 
 describe('static chrome catalog', () => {
+  test('云账号入口与旧 account 布局项被移除，其他本地入口保留', () => {
+    expect(CHROME_CATALOG.some((spec) => spec.id === 'account')).toBe(false)
+    expect(ACTIVITY_ENTRIES.some((entry) => entry.id === 'account')).toBe(false)
+    const layout = normalizeLayout(
+      { railBottom: ['account', 'settings'], hidden: ['account', 'downloads'] },
+      CHROME_CATALOG,
+    )
+    expect(layout.railBottom).toEqual(['settings'])
+    expect(layout.hidden).toEqual(['downloads'])
+    expect(CHROME_CATALOG.some((spec) => spec.id === 'settings')).toBe(true)
+  })
+
   test('assistantPanel 和旧 assistant 条目都不再出现在 chrome catalog', () => {
     const ids = CHROME_CATALOG.map((spec) => spec.id)
     expect(ids.includes('assistant')).toBe(false)

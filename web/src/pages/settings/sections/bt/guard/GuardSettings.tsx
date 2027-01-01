@@ -13,7 +13,7 @@ import { Button, ConfirmFooter, Dialog, Switch } from '../../../../../ui'
 import { DaemonEnumRow, DaemonNumberRow, DaemonSwitchRow, SettingsCustomRow, SettingsRow, SettingsSection, setDaemonBool, useDaemonBool } from '../../../kit'
 import { ListEditorRow } from '../../subscription'
 import { formatUnix } from '../../subscription/listFormat'
-import { useGuardState, useLoggedIn } from './useGuard'
+import { useGuardState } from './useGuard'
 import type { GuardStateResult } from './useGuard'
 import { ClientRulesSection } from './ClientRulesSection'
 
@@ -271,7 +271,7 @@ function FilterSection({ guard, disabled }: { guard: GuardStateResult; disabled:
 
 function ReportSection({ disabled }: { disabled: boolean }) {
   const t = useT()
-  const loggedIn = useLoggedIn()
+  const loggedIn = false
   const enabled = useDaemonBool('bt_guard_report_enabled')
   const [consent, setConsent] = useState(false)
   const needLogin = reportGate(loggedIn) === 'needLogin'

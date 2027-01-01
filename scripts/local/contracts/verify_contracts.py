@@ -233,6 +233,21 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed sync method returned: {name}")
         if name.startswith("agent.remote."):
             issues.append(f"{kind}: removed cloud remote method returned: {name}")
+        if kind == "web" and (
+            name == "agent.session.get"
+            or name.startswith(
+                (
+                    "agent.auth.",
+                    "agent.profile.",
+                    "agent.device.",
+                    "agent.plan.",
+                    "agent.order.",
+                    "agent.referral.",
+                    "agent.cloud.",
+                )
+            )
+        ):
+            issues.append(f"{kind}: removed cloud account method returned: {name}")
     return issues
 
 
@@ -602,6 +617,88 @@ def check_product_build_scope() -> int:
     return checked
 
 
+def check_web_cloud_account_removed() -> int:
+    removed_files = [
+        "web/src/shell/AccountMenu.tsx",
+        "web/src/shell/AccountAvatar.tsx",
+        "web/src/shell/accountAvatarState.ts",
+        "web/src/lib/cloud-presence.ts",
+        "web/src/pages/settings/sections/account/AuthDialogs.tsx",
+        "web/src/pages/settings/sections/account/ProfileCard.tsx",
+        "web/src/pages/settings/sections/account/SecurityCard.tsx",
+        "web/src/pages/settings/sections/account/DevicesCard.tsx",
+        "web/src/pages/settings/sections/account/PlanDialog.tsx",
+        "web/src/pages/settings/sections/account/PlanBadge.tsx",
+        "web/src/pages/settings/sections/account/CloudFeaturesCard.tsx",
+        "web/src/pages/settings/sections/account/AvatarCropDialog.tsx",
+        "web/src/pages/settings/sections/account/PasswordDialogs.tsx",
+        "web/src/pages/settings/sections/account/billing.ts",
+        "web/src/pages/settings/sections/account/deviceList.ts",
+        "web/src/pages/settings/sections/account/planBadgeText.ts",
+        "web/src/pages/settings/sections/account/profileEditing.ts",
+        "web/src/pages/settings/sections/account/passwordRules.ts",
+        "web/src/pages/settings/sections/account/sentCodes.ts",
+        "web/src/pages/settings/sections/account/useCodeForm.ts",
+        "web/src/pages/settings/sections/account/sessionNotice.ts",
+        "web/src/lib/rpc/protocol/avatar.test.ts",
+    ]
+    for rel in removed_files:
+        if (ROOT / rel).exists():
+            fail(f"Web cloud account removal incomplete, file still exists: {rel}")
+    for rel in [
+        "web/src/pages/auth/LoginPage.tsx",
+        "web/src/pages/auth/SetupPage.tsx",
+        "web/src/lib/access/setup.ts",
+        "web/src/pages/settings/sections/account/AccountSettings.tsx",
+        "web/src/pages/settings/sections/account/PairedDevicesCard.tsx",
+        "web/src/pages/settings/sections/account/AddDeviceDialog.tsx",
+        "web/src/pages/settings/sections/account/pairing.ts",
+    ]:
+        if not (ROOT / rel).is_file():
+            fail(f"local login/LAN page file missing: {rel}")
+    markers = [
+        "rpc.agent.auth.",
+        "rpc.agent.profile.",
+        "rpc.agent.device.",
+        "rpc.agent.plan.",
+        "rpc.agent.order.",
+        "rpc.agent.referral.",
+        "METHOD.AGENT_AUTH_",
+        "METHOD.AGENT_PROFILE_",
+        "METHOD.AGENT_DEVICE_",
+        "METHOD.AGENT_PLAN_",
+        "METHOD.AGENT_ORDER_",
+        "METHOD.AGENT_REFERRAL_",
+        "AGENT_SESSION_GET",
+        "AGENT_CLOUD_ENDPOINT_",
+        "LoginDialog",
+        "RegisterDialog",
+        "AccountMenu",
+        "AccountAvatar",
+        "accountAvatarOf",
+        "useAccountAvatar",
+        "cloudPresenceKnown",
+        "snapshot.session",
+    ]
+    checked = 0
+    for path in sorted((ROOT / "web/src").rglob("*")):
+        if path.suffix not in {".ts", ".tsx"} or not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for marker in markers:
+            if marker in text:
+                fail(
+                    "Web cloud account marker returned: "
+                    f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                )
+        checked += 1
+    print(
+        f"OK  Web cloud account removed: files_absent={len(removed_files)} "
+        f"local_files_retained=7 source_files_checked={checked}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -742,6 +839,12 @@ def self_test() -> None:
             "removed cloud remote method returned" in issue
             for issue in client_method_table_issues(kind, remote_source)
         )
+        if kind == "web":
+            account_source = source + "\n  ACCOUNT_PROBE: 'agent.auth.login',\n"
+            assert any(
+                "removed cloud account method returned" in issue
+                for issue in client_method_table_issues(kind, account_source)
+            )
         assert client_method_table_issues(kind, "")
     assert set(CLIENT_METHOD_TABLES) == {"rust", "web"}
     assert not any(
@@ -783,6 +886,7 @@ def main() -> int:
     check_gpui_offline_removed()
     check_cloud_offline_backend_removed()
     check_product_build_scope()
+    check_web_cloud_account_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

@@ -6,9 +6,6 @@ import type { ReactNode } from 'react'
 import { useT } from '../i18n'
 import { cn } from '../lib/cn'
 import { Icon } from '../ui'
-import { AccountAvatar } from './AccountAvatar'
-import { useAccountAvatar } from './accountAvatarState'
-import { AccountMenu } from './AccountMenu'
 import { isActivityActive } from './activity'
 import type { ActivityEntry } from './activity'
 import { useVisibleActivityEntries } from './useVisibleActivityEntries'
@@ -21,7 +18,6 @@ const TAB = 'flex min-h-touch min-w-touch flex-1 flex-col items-center justify-c
 export function BottomTabBar() {
   const t = useT()
   const location = useLocation()
-  const account = useAccountAvatar()
   const entries = useVisibleActivityEntries()
 
   const renderEntry = (entry: ActivityEntry) => {
@@ -34,25 +30,6 @@ export function BottomTabBar() {
         </span>
       </>
     )
-    if (entry.id === 'account') {
-      // 标签只放短标题；完整的昵称 · 徽标文字走无障碍标签。点击在底部 Sheet 展开账户卡片。
-      return (
-        <div key={entry.id} className="flex flex-1 [&>div]:flex-1">
-          <AccountMenu
-            avatar={account}
-            trigger={(open) => (
-              <button type="button" aria-label={account.label ?? t('accountLogin')} className={cn(TAB, 'w-full')}>
-                {content(
-                  <span className="flex h-6 items-center"><AccountAvatar state={account} /></span>,
-                  t(account.label === null ? 'accountLogin' : entry.labelKey),
-                  active || open,
-                )}
-              </button>
-            )}
-          />
-        </div>
-      )
-    }
     return (
       <Link key={entry.id} to={entry.to ?? '/'} aria-current={active ? 'page' : undefined} className={TAB}>
         {content(<Icon icon={entry.icon} size="xl" className={cn(active && 'text-nav-selected-icon')} />, t(entry.labelKey), active)}

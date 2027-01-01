@@ -4,8 +4,6 @@
 import { call } from '../client';
 import { METHOD } from '../protocol';
 import type {
-  AgentLoginResult,
-  AgentSessionDto,
   CaptureCreateGroupParams,
   CapturePreviewParams,
   CaptureResolveParams,
@@ -13,47 +11,25 @@ import type {
   CaptureSubmitParams,
   CaptureSubmitResult,
   CreateGroupResponse,
-  ChangeEmailParams,
-  ChangePasswordParams,
-  ChangeNicknameParams,
-  ProfileAvatarSetParams,
-  ChangeOriginIdParams,
-  CheckOriginIdParams,
-  CloudDevice,
-  CloudOrder,
-  CloudPlan,
-  CloudProfile,
-  CloudReferralValidateResult,
   InstalledPlugin,
   PrivatePluginInstallRequest,
   PrivatePluginListDto,
   PluginFavoriteResultDto,
   PluginFavoriteSetRequest,
   PluginFavoritesDto,
-  DeviceIdParams,
-  DeviceRenameParams,
   DiagnosticRepairParams,
   DiagnosticsReportDto,
   GatewayPatchParams,
   GatewayRevealTokenResult,
   GatewayStatusDto,
   JsonValue,
-  LoginParams,
-  LoginVerifyParams,
   LogPathsDto,
   OkResult,
-  OrderCreateParams,
-  OrderGetParams,
-  OriginIdCheckResult,
   PendingCaptureDto,
   PowerArmParams,
   PowerArmResult,
   PreferencesPatchParams,
   PreferencesPatchResult,
-  RandomOriginIdResult,
-  ReferralValidateParams,
-  RegisterParams,
-  RegisterVerifyParams,
   LinkAddressParams,
   LinkApproveParams,
   LinkControlCredentialDto,
@@ -71,11 +47,6 @@ import type {
   LinkRenameParams,
   LinkPairingCodeDto,
   ResolvePreviewResponse,
-  ResetPasswordParams,
-  SendCodeParams,
-  SendNewEmailCodeParams,
-  TtlResult,
-  VerifyCodeParams,
 } from '../protocol';
 
 /** 对端用户有 60s 决策窗口，服务端最长等待 70s。 */
@@ -87,73 +58,12 @@ const PAIR_FINISH_TIMEOUT_MS = 75_000;
  */
 const DIAGNOSTICS_TIMEOUT_MS = 60_000;
 
-const session = {
-  /** 当前会话；未登录为 null。 */
-  get: () => call<AgentSessionDto | null>(METHOD.AGENT_SESSION_GET),
-};
-
-const auth = {
-  /** 发码并建 pending 用户；结果一般为 `deviceVerificationRequired`（`ttlSeconds` 为验证码有效期）。 */
-  register: (params: RegisterParams) => call<AgentLoginResult>(METHOD.AGENT_AUTH_REGISTER, params),
-  registerVerify: (params: RegisterVerifyParams) =>
-    call<AgentLoginResult>(METHOD.AGENT_AUTH_REGISTER_VERIFY, params),
-  login: (params: LoginParams) => call<AgentLoginResult>(METHOD.AGENT_AUTH_LOGIN, params),
-  /** 新设备验证码登录，重新校验密码并消费验证码。 */
-  loginVerify: (params: LoginVerifyParams) =>
-    call<AgentLoginResult>(METHOD.AGENT_AUTH_LOGIN_VERIFY, params),
-  sendCode: (params: SendCodeParams) => call<TtlResult>(METHOD.AGENT_AUTH_SEND_CODE, params),
-  verifyCode: (params: VerifyCodeParams) =>
-    call<AgentLoginResult>(METHOD.AGENT_AUTH_VERIFY_CODE, params),
-  logout: () => call<OkResult>(METHOD.AGENT_AUTH_LOGOUT),
-  refreshProfile: () => call<CloudProfile>(METHOD.AGENT_AUTH_REFRESH_PROFILE),
-  /** 向该邮箱发送重置密码验证码；未注册邮箱同样成功（防枚举）。 */
-  sendPasswordResetCode: (params: SendCodeParams) =>
-    call<TtlResult>(METHOD.AGENT_AUTH_SEND_PASSWORD_RESET_CODE, params),
-  /** 重置成功后该账号全部设备会话失效，需用新密码重新登录。 */
-  resetPassword: (params: ResetPasswordParams) => call<OkResult>(METHOD.AGENT_AUTH_RESET_PASSWORD, params),
-};
-
-const profile = {
-  sendEmailCode: () => call<TtlResult>(METHOD.AGENT_PROFILE_SEND_EMAIL_CODE),
-  sendNewEmailCode: (params: SendNewEmailCodeParams) =>
-    call<TtlResult>(METHOD.AGENT_PROFILE_SEND_NEW_EMAIL_CODE, params),
-  changeEmail: (params: ChangeEmailParams) =>
-    call<CloudProfile>(METHOD.AGENT_PROFILE_CHANGE_EMAIL, params),
-  randomOriginId: () => call<RandomOriginIdResult>(METHOD.AGENT_PROFILE_RANDOM_ORIGIN_ID),
-  checkOriginId: (params: CheckOriginIdParams) =>
-    call<OriginIdCheckResult>(METHOD.AGENT_PROFILE_CHECK_ORIGIN_ID, params),
-  changeOriginId: (params: ChangeOriginIdParams) =>
-    call<CloudProfile>(METHOD.AGENT_PROFILE_CHANGE_ORIGIN_ID, params),
-  changeNickname: (params: ChangeNicknameParams) =>
-    call<CloudProfile>(METHOD.AGENT_PROFILE_CHANGE_NICKNAME, params),
-  /** 上传自定义头像（agent 居中裁方并缩小后上传）；同时推送 `SessionChanged`。 */
-  setAvatar: (params: ProfileAvatarSetParams) =>
-    call<AgentSessionDto>(METHOD.AGENT_PROFILE_SET_AVATAR, params),
-  /** 移除自定义头像，回到首字母头像。 */
-  clearAvatar: () => call<AgentSessionDto>(METHOD.AGENT_PROFILE_CLEAR_AVATAR),
-  /** 向当前绑定邮箱发送修改密码验证码。 */
-  sendPasswordCode: () => call<TtlResult>(METHOD.AGENT_PROFILE_SEND_PASSWORD_CODE),
-  /** 成功后其他设备会话失效，本设备保持登录并返回最新资料。 */
-  changePassword: (params: ChangePasswordParams) =>
-    call<CloudProfile>(METHOD.AGENT_PROFILE_CHANGE_PASSWORD, params),
-};
-
 const gateway = {
   get: () => call<GatewayStatusDto>(METHOD.AGENT_GATEWAY_GET),
   patch: (params: GatewayPatchParams) =>
     call<GatewayStatusDto>(METHOD.AGENT_GATEWAY_PATCH, params),
   /** 展示/复制用户 token；未配置为空串。 */
   revealToken: () => call<GatewayRevealTokenResult>(METHOD.AGENT_GATEWAY_REVEAL_TOKEN),
-};
-
-const device = {
-  /** FluxCloud 原样响应 `{ devices }`，同时会刷新快照中的 cloudDevices。 */
-  list: () => call<{ devices: CloudDevice[] }>(METHOD.AGENT_DEVICE_LIST),
-  rename: (params: DeviceRenameParams) => call<CloudDevice>(METHOD.AGENT_DEVICE_RENAME, params),
-  /** FluxCloud 原样响应（结构未固定）；删除当前设备会同时清除本机会话。 */
-  delete: (params: DeviceIdParams) => call<JsonValue>(METHOD.AGENT_DEVICE_DELETE, params),
-  /** 让同账号另一台在线设备下线释放在线名额（不删除设备）；不能对本机调用。 */
-  disconnect: (params: DeviceIdParams) => call<OkResult>(METHOD.AGENT_DEVICE_DISCONNECT, params),
 };
 
 const preferences = {
@@ -180,23 +90,6 @@ const link = {
     call<LinkControlCredentialDto>(METHOD.AGENT_LINK_CONTROL_CREDENTIAL, params),
   dispatch: (params: LinkDispatchParams) =>
     call<LinkDispatchResult>(METHOD.AGENT_LINK_DISPATCH, params),
-};
-
-const plan = {
-  /** 公开套餐目录（含下架但仍展示的套餐）。 */
-  list: () => call<CloudPlan[]>(METHOD.AGENT_PLAN_LIST),
-};
-
-const order = {
-  create: (params: OrderCreateParams) => call<CloudOrder>(METHOD.AGENT_ORDER_CREATE, params),
-  get: (params: OrderGetParams) => call<CloudOrder>(METHOD.AGENT_ORDER_GET, params),
-  /** 本人订单，创建时间倒序，最多 20 条。 */
-  list: () => call<CloudOrder[]>(METHOD.AGENT_ORDER_LIST),
-};
-
-const referral = {
-  validate: (params: ReferralValidateParams) =>
-    call<CloudReferralValidateResult>(METHOD.AGENT_REFERRAL_VALIDATE, params),
 };
 
 const pluginFavorite = {
@@ -261,16 +154,9 @@ const platform = {
 };
 
 export const agent = {
-  session,
-  auth,
-  profile,
   gateway,
-  device,
   preferences,
   link,
-  plan,
-  order,
-  referral,
   pluginFavorite,
   privatePlugin,
   capture,

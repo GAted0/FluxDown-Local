@@ -1,11 +1,10 @@
-// 全局账号 / 互联守卫：入站局域网配对请求确认 + 会话被撤销的一次性提示。挂在 AppShell，任何页面都生效。
+// 全局互联守卫：入站局域网配对请求确认 + BT 重复添加提示。挂在 AppShell，任何页面都生效。
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import { rpc, useAgent, useServiceEvents } from '../lib/rpc'
 import type { EventFrame, LinkDeviceInfo, LinkPairingRequestDto } from '../lib/rpc'
 import { accountErrorKey } from '../pages/settings/sections/account/errorText'
-import { sessionRevokedKey } from '../pages/settings/sections/account/sessionNotice'
 import { Button, Dialog, DialogFooter, FieldHint, toast } from '../ui'
 import { localDeadlineMs, secondsUntil } from '../pages/settings/sections/account/pairing'
 
@@ -134,19 +133,6 @@ function PairingRequestHost() {
   return first ? <RequestDialog key={first.sessionId} request={first} deadlineMs={deadlines.current.get(first.sessionId) ?? first.expiresAtUnixMs} onApproved={onApproved} /> : null
 }
 
-/** agent 推送的会话撤销通知（主动登出 / 删本设备不会发）：按 reason 一次性提示。 */
-function SessionRevokedNotice() {
-  useServiceEvents(
-    useCallback((frame: EventFrame) => {
-      const { event } = frame
-      if (event.service === 'agent' && event.event.type === 'sessionRevoked') {
-        toast.key(sessionRevokedKey(event.event.data), 'warning')
-      }
-    }, []),
-  )
-  return null
-}
-
 /** BT 重复添加：占位任务已被引擎删除，提示用户已有任务（协议要求宿主提示）。 */
 function DuplicateTorrentNotice() {
   useServiceEvents(
@@ -166,7 +152,6 @@ export function AccountGuards() {
   return (
     <>
       <PairingRequestHost />
-      <SessionRevokedNotice />
       <DuplicateTorrentNotice />
     </>
   )

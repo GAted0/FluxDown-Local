@@ -58,7 +58,7 @@ export interface CloudPlanCampaign {
   effectivePriceMinor: number;
 }
 
-/** 套餐（`agent.plan.list` 元素）。金额单位为「分」（`*Minor`）。 */
+/** 套餐（历史云账号快照元素；Web 已不再消费账号数据）。金额单位为「分」（`*Minor`）。 */
 export interface CloudPlan {
   code: string;
   name: string;
@@ -82,25 +82,12 @@ export interface CloudPlan {
   billingPeriodDays?: number | null;
 }
 
-/** 当前账户资料：用户字段平铺在顶层，与 `entitlements` / `currentPlan` 同级。 */
-export type CloudProfile = CloudUser & {
-  entitlements: Entitlements;
-  currentPlan: CloudPlan | null;
-  purchaseCreditMinor: number;
-  activeSubscription?: CloudSubscription | null;
-};
-
 /** 生效中的周期会员卡。 */
 export interface CloudSubscription {
   planCode: string;
   planName: string;
   startsAt: string;
   endsAt: string;
-}
-
-export interface OriginIdCheckResult {
-  available: boolean;
-  reason: string | null;
 }
 
 /** 受信任设备公开投影。 */
@@ -173,49 +160,6 @@ export interface AgentSessionDto {
   currentPlan: CloudPlan | null;
   activeSubscription?: CloudSubscription | null;
   device: CloudDevice;
-}
-
-/**
- * 登录/注册类方法的结果（`status` 内部标记）。
- * `agent.auth.register` / `sendCode` 路径没有 token 时同样返回 `deviceVerificationRequired`
- * （此时 `ttlSeconds` 是验证码有效期）。
- */
-export type AgentLoginResult =
-  | { status: 'ok'; session: AgentSessionDto }
-  | {
-      status: 'deviceVerificationRequired';
-      ttlSeconds: number;
-      willReplaceDevices: boolean;
-    };
-
-// ── 订单 / 推介 ──
-
-export interface CloudOrder {
-  orderNo: string;
-  planCode: string;
-  planName: string;
-  /** 默认 `pending`。 */
-  status: string;
-  amountMinor: number;
-  listPriceMinor: number;
-  creditMinor: number;
-  upgradeFromPlan: string | null;
-  currency: string;
-  campaignName: string | null;
-  stageLabel: string | null;
-  referralCode: string | null;
-  referralDiscountMinor: number;
-  /** 微信 Native 支付二维码链接。 */
-  codeUrl: string | null;
-  createdAt: string;
-  paidAt: string | null;
-  expiresAt: string;
-}
-
-export interface CloudReferralValidateResult {
-  valid: boolean;
-  discountMinor: number;
-  reason: string | null;
 }
 
 /** 插件市场收藏概览：`counts` 仅含收藏数大于 0 的插件；未登录时 `mine` 为空。 */

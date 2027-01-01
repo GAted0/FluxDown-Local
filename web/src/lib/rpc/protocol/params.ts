@@ -334,114 +334,7 @@ export interface PrepareLogExportResult {
   exportId: string;
 }
 
-// ── agent.auth / profile ──
-
-export interface RegisterParams {
-  email: string;
-  password: string;
-  nickname?: string;
-}
-
-export interface RegisterVerifyParams {
-  email: string;
-  code: string;
-}
-
-/** `account` 接受邮箱或纯数字 Origin ID。 */
-export interface LoginParams {
-  account: string;
-  password: string;
-}
-
-export interface LoginVerifyParams {
-  account: string;
-  password: string;
-  code: string;
-}
-
-export interface SendCodeParams {
-  email: string;
-}
-
-/** 验证码登录；邮箱不存在则自动注册（此时 `nickname` 生效）。 */
-export interface VerifyCodeParams {
-  email: string;
-  code: string;
-  nickname?: string;
-}
-
-/** 发送验证码类方法的结果。 */
-export interface TtlResult {
-  ttlSeconds: number;
-}
-
-export interface SendNewEmailCodeParams {
-  /** 新邮箱。 */
-  email: string;
-  /** 原邮箱收到的验证码。 */
-  code: string;
-}
-
-export interface ChangeEmailParams {
-  email: string;
-  oldCode: string;
-  newCode: string;
-}
-
-export interface RandomOriginIdResult {
-  originId: number;
-}
-
-export interface CheckOriginIdParams {
-  value: number;
-}
-
-export interface ChangeOriginIdParams {
-  /** >= 10000 的整数，全局仅可成功一次。 */
-  originId: number;
-}
-
-export interface ChangeNicknameParams {
-  /** 1-32 字符（服务端 trim 后校验）。 */
-  nickname: string;
-}
-
-/** `agent.profile.setAvatar` 源图片解码后的字节上限（10 MiB）；agent 规范化为方形小图后再上传。 */
-export const AVATAR_SOURCE_MAX_BYTES = 10 * 1024 * 1024;
-
-/**
- * 头像裁剪框，坐标系为按 EXIF 方向摆正后的源图（宽 W、高 H、短边 S）：
- * `x = 左边像素 / W`，`y = 上边像素 / H`，`size = 边长像素 / S`；`x`、`y` ∈ [0, 1)，`size` ∈ (0, 1]。
- */
-export interface AvatarCrop {
-  x: number;
-  y: number;
-  size: number;
-}
-
-/** `agent.profile.setAvatar` 参数：用户选择的原始图片（PNG / JPEG / WebP / GIF / BMP）的标准 base64；`crop` 缺省 = 居中最大正方形。 */
-export interface ProfileAvatarSetParams {
-  data: string;
-  crop?: AvatarCrop;
-}
-
-/** 已登录修改 / 设置密码：`currentPassword` 与 `code`（`sendPasswordCode` 发到绑定邮箱）二选一。 */
-export interface ChangePasswordParams {
-  /** 至少 8 位。 */
-  newPassword: string;
-  currentPassword?: string;
-  code?: string;
-}
-
-/** 未登录重置密码：`sendPasswordResetCode` 发到该邮箱的验证码 + 新密码。 */
-export interface ResetPasswordParams {
-  email: string;
-  code: string;
-  /** 至少 8 位。 */
-  newPassword: string;
-}
-
-// ── agent.gateway / device / preferences / power ──
+// ── agent.gateway / preferences / power ──
 
 export interface GatewayRevealTokenResult {
   /** 未配置为空串。 */
@@ -464,17 +357,6 @@ export interface GatewayPatchParams {
   userToken?: string;
   /** true 生成新的随机 token（优先于 `userToken`）。 */
   regenerateUserToken?: boolean;
-}
-
-export interface DeviceRenameParams {
-  /** `CloudDevice.id`（不是 deviceId）。 */
-  id: string;
-  /** 1-64 字符。 */
-  name: string;
-}
-
-export interface DeviceIdParams {
-  id: string;
 }
 
 export interface PreferencesPatchParams {
@@ -555,30 +437,6 @@ export interface LinkDispatchParams {
 
 export interface LinkDispatchResult {
   taskId: string;
-}
-
-// ── agent.plan / order / referral ──
-
-export interface OrderCreateParams {
-  planCode: string;
-  deviceId?: string;
-  referralCode?: string;
-}
-
-export interface OrderGetParams {
-  orderNo: string;
-}
-
-export interface PageParams {
-  /** 从 1 开始，缺省 1。 */
-  page?: number;
-  /** 1..=100，缺省 20。 */
-  pageSize?: number;
-}
-
-export interface ReferralValidateParams {
-  code: string;
-  planCode: string;
 }
 
 // ── agent.capture ──

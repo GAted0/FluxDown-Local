@@ -2,7 +2,7 @@
 // 后续「设置页」agent：为每个分类提供真实的 `Component`（替换 `SettingsCategoryStub`）。
 // 路由 `/settings/$category` 的 `$category` 即这里的 `id`。
 
-import { Code, Download, Gauge, Globe, HardDrive, Info, Magnet, Package, Palette, Settings, User } from 'lucide-react'
+import { Code, Download, Gauge, Globe, HardDrive, Info, Laptop, Magnet, Package, Palette, Settings } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { AboutSettings } from './sections/about'
@@ -41,7 +41,7 @@ export interface SettingsCategory {
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: 'general', labelKey: 'settingsCatGeneral', descKey: 'settingsCatGeneralDesc', icon: Settings, Component: GeneralSettings },
-  { id: 'account', labelKey: 'settingsCatAccount', descKey: 'settingsCatAccountDesc', icon: User, Component: AccountSettings },
+  { id: 'account', labelKey: 'linkedDevicesTitle', descKey: 'linkedDevicesDesc', icon: Laptop, Component: AccountSettings },
   { id: 'appearance', labelKey: 'settingsCatAppearance', descKey: 'settingsCatAppearanceDesc', icon: Palette, Component: AppearanceSettings },
   { id: 'download', labelKey: 'settingsCatDownload', descKey: 'settingsCatDownloadDesc', icon: Download, Component: DownloadSettings },
   { id: 'bt', labelKey: 'settingsCatBt', descKey: 'settingsCatBtDesc', icon: Magnet, Component: BtSettings },

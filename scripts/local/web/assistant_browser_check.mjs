@@ -37,6 +37,10 @@ if (![labels.showSidebarDevice, labels.settingsCatGeneral]
   .every((s) => typeof s === "string" && s.trim())) {
   throw new Error("missing local settings translation");
 }
+if (![labels.linkedDevicesTitle, labels.addDeviceEntry, labels.webLoginInvalidKey]
+  .every((s) => typeof s === "string" && s.trim())) {
+  throw new Error("missing local login or paired-device translation");
+}
 const tokenProtocol = "fluxdown.token." + Buffer.from(TEST_KEY, "utf8").toString("base64url");
 let authenticatedUpgrades = 0;
 let taskPages = 0;
@@ -66,6 +70,23 @@ const remoteControl = ["system.hello", "agent.remote.list", "agent.remote.reconn
 if (countRemoteRpc(remoteControl) !== 2) {
   throw new Error("remote RPC counter control failed");
 }
+const countRemovedAccountRpc = (methods) => methods.filter((name) =>
+  name === "agent.session.get"
+  || name.startsWith("agent.auth.")
+  || name.startsWith("agent.profile.")
+  || name.startsWith("agent.device.")
+  || name.startsWith("agent.plan.")
+  || name.startsWith("agent.order.")
+  || name.startsWith("agent.referral.")
+  || name.startsWith("agent.cloud.endpoint")).length;
+const removedAccountControl = [
+  "system.hello", "agent.session.get", "agent.auth.login", "agent.profile.changeNickname",
+  "agent.device.list", "agent.plan.list", "agent.order.create", "agent.referral.validate",
+  "agent.cloud.endpointGet", "agent.cloud.endpointSet",
+];
+if (countRemovedAccountRpc(removedAccountControl) !== 9) {
+  throw new Error("removed account RPC counter control failed");
+}
 let server;
 const rpcFrame = (id, result) => JSON.stringify({ jsonrpc: "2.0", id, result });
 const rpcError = (id, code, message) => JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
@@ -79,6 +100,20 @@ const fixtureTask = () => ({
   totalBytes: 1024,
   createdAt: "1",
 });
+const legacyAccountSession = {
+  user: {
+    id: "legacy-cloud-account", email: "legacy@example.invalid", nickname: "Legacy Cloud",
+    plan: "pro", status: "active", createdAt: "", lastLoginAt: null, originId: null,
+    originIdChanged: false, membershipOrdinal: 1, hasPassword: true, avatarUrl: null,
+  },
+  entitlements: {},
+  currentPlan: null,
+  device: {
+    id: "legacy-cloud-row", deviceId: "legacy-cloud-device", name: "Legacy Cloud Device",
+    platform: "linux", createdAt: "", lastSeenAt: "", lastIp: null, appVersion: null,
+    isOnline: false, isCurrent: true,
+  },
+};
 const newTask = () => ({
   ...fixtureTask(),
   taskId: createdTaskId,
@@ -134,12 +169,15 @@ const snapshot = () => ({
       },
       shell: { trayAvailable: false, trayUnavailableReason: null, resident: false },
       power: { armedDelaySecs: null, countdownRemainingSecs: null },
-      cloudDevices: [],
+      ...(scenario === "legacy" ? {
+        cloudConnection: { state: "connected" },
+      } : {}),
+      cloudDevices: scenario === "legacy" ? [legacyAccountSession.device] : [],
       linkedDevices: [],
       pendingCaptures: [],
       linkPairingRequests: [],
       linkDiscovered: [],
-      session: null,
+      session: scenario === "legacy" ? legacyAccountSession : null,
     },
   },
 });
@@ -335,6 +373,8 @@ function diagnostics() {
     syncControl: countSyncRpc(syncControl),
     remote: countRemoteRpc(rpcMethods),
     remoteControl: countRemoteRpc(remoteControl),
+    removedAccount: countRemovedAccountRpc(rpcMethods),
+    removedAccountControl: countRemovedAccountRpc(removedAccountControl),
     remoteCloudApiPaths: countRemoteCloudApiPaths(apiPaths),
     cloudApiPaths: apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
       || path.startsWith("/api/v1/sync/") || path === "/api/v1/devices/current").length,
@@ -389,6 +429,7 @@ async function readDownloads(target = "") {
   if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
   if (countSyncRpc(rpcMethods) !== 0) throw new Error("sync RPC observed");
   if (countRemoteRpc(rpcMethods) !== 0) throw new Error("cloud remote RPC observed");
+  if (countRemovedAccountRpc(rpcMethods) !== 0) throw new Error("removed cloud account RPC observed");
   if (countRemoteCloudApiPaths(apiPaths) !== 0) throw new Error("cloud remote HTTP request observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
@@ -451,8 +492,36 @@ try {
     `,
     args: [],
   });
+  stage = "login-invalid";
+  const invalidInput = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "#access-key" });
+  const invalidInputId = invalidInput["element-6066-11e4-a52e-4f735466cecf"];
+  const invalidKey = "wrong-ci-key-1234";
+  await wd("POST", `/session/${sessionId}/element/${invalidInputId}/value`, { text: invalidKey, value: [...invalidKey] });
+  const invalidSubmit = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "button[type=submit]" });
+  const invalidSubmitId = invalidSubmit["element-6066-11e4-a52e-4f735466cecf"];
+  if (!invalidSubmitId) throw new Error("missing login submit button");
+  await click(invalidSubmitId);
+  let invalidObserved;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    invalidObserved = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `return {
+        path: location.pathname,
+        rejected: document.body.innerText.includes(arguments[0]),
+        errors: window.__fdErrors ?? [],
+      };`,
+      args: [labels.webLoginInvalidKey],
+    });
+    if (invalidObserved.path === "/login" && invalidObserved.rejected) break;
+    await sleep(250);
+  }
+  if (!invalidObserved || invalidObserved.path !== "/login" || !invalidObserved.rejected) {
+    throw new Error("invalid local access key was not rejected on the login page");
+  }
+  if (invalidObserved.errors.length) throw new Error("uncaught browser error");
+  stage = "login-form";
   const input = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "#access-key" });
   const elementId = input["element-6066-11e4-a52e-4f735466cecf"];
+  await wd("POST", `/session/${sessionId}/element/${elementId}/clear`, {});
   await wd("POST", `/session/${sessionId}/element/${elementId}/value`, { text: TEST_KEY, value: [...TEST_KEY] });
   const submit = await wd("POST", `/session/${sessionId}/element`, { using: "css selector", value: "button[type=submit]" });
   const submitId = submit["element-6066-11e4-a52e-4f735466cecf"];
@@ -470,6 +539,9 @@ try {
           .some(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"
             && el.innerText.includes("fd-ci-before.bin")),
         navOrder: [...document.querySelectorAll('nav[aria-label="Activity"] a')].map((link) => new URL(link.href).pathname),
+        accountNav: [...document.querySelectorAll('nav[aria-label="Activity"] a')]
+          .some((link) => new URL(link.href).pathname === "/settings/account"),
+        legacyAccountVisible: /Legacy Cloud|legacy@example\\.invalid/.test(document.body.innerText),
         trigger: !!document.querySelector('[data-assistant-trigger]'),
         panel: !!document.querySelector('#assistant-panel'),
         hasAlert: !!document.querySelector('[role="alert"]'),
@@ -485,6 +557,8 @@ try {
   if (!observed || observed.path === "/login" || observed.path === "/setup") throw new Error("login did not leave /login or /setup");
   if (!observed.nav) throw new Error("Activity navigation missing");
   if (!observed.task) throw new Error("fixture task not visible");
+  if (observed.accountNav) throw new Error("cloud account navigation entry present");
+  if (observed.legacyAccountVisible) throw new Error("legacy cloud account rendered as local UI");
   stage = "layout";
   const rssAt = observed.navOrder.indexOf("/rss");
   const downloadsAt = observed.navOrder.indexOf("/");
@@ -595,6 +669,7 @@ try {
   if (countCloudNotifyRpc(rpcMethods) !== 0) throw new Error("cloud notify RPC observed");
   if (countSyncRpc(rpcMethods) !== 0) throw new Error("sync RPC observed");
   if (countRemoteRpc(rpcMethods) !== 0) throw new Error("cloud remote RPC observed");
+  if (countRemovedAccountRpc(rpcMethods) !== 0) throw new Error("removed cloud account RPC observed");
   if (countRemoteCloudApiPaths(apiPaths) !== 0) throw new Error("cloud remote HTTP request observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
@@ -680,6 +755,30 @@ try {
     throw new Error("local preference did not survive reload");
   }
   if (reloadedSettings.errors.length) throw new Error("uncaught browser error");
+  stage = "settings-account-local";
+  await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/settings/account` });
+  let accountSettingsUi;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    accountSettingsUi = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `return {
+        path: location.pathname,
+        title: [...document.querySelectorAll("h1")].some((el) => (el.innerText || "").trim() === arguments[0]),
+        addDevice: document.body.innerText.includes(arguments[1]),
+        cloudAccountVisible: /Sign in to FluxDown|Legacy Cloud|legacy@example\\.invalid/i.test(document.body.innerText),
+        errors: window.__fdErrors ?? [],
+      };`,
+      args: [labels.linkedDevicesTitle, labels.addDeviceEntry],
+    });
+    if (accountSettingsUi.path === "/settings/account" && accountSettingsUi.title
+      && accountSettingsUi.addDevice) break;
+    await sleep(250);
+  }
+  if (!accountSettingsUi || accountSettingsUi.path !== "/settings/account"
+    || !accountSettingsUi.title || !accountSettingsUi.addDevice) {
+    throw new Error("local paired-device settings page not rendered");
+  }
+  if (accountSettingsUi.cloudAccountVisible) throw new Error("cloud account UI still rendered on account route");
+  if (accountSettingsUi.errors.length) throw new Error("uncaught browser error");
   stage = "settings-return";
   await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/` });
   let reloadedTask = false;
@@ -698,6 +797,8 @@ try {
   if (syncRpc !== 0) throw new Error("sync RPC observed");
   const remoteRpc = countRemoteRpc(rpcMethods);
   if (remoteRpc !== 0) throw new Error("cloud remote RPC observed");
+  const removedAccountRpc = countRemovedAccountRpc(rpcMethods);
+  if (removedAccountRpc !== 0) throw new Error("removed cloud account RPC observed");
   const remoteCloudApiPaths = countRemoteCloudApiPaths(apiPaths);
   if (remoteCloudApiPaths !== 0) throw new Error("cloud remote HTTP request observed");
   const cloudApiPaths = apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
@@ -709,7 +810,7 @@ try {
     `preview=${previewOk} create_calls=${createCalls} created_visible=${createdVisible}`,
     `before_rows=${downloadUi.beforeRows} after_rows=${downloadUi.afterRows} dialogs=${downloadUi.dialogs}`,
     `local_settings_save_reload=passed`,
-    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 remote_rpc=${remoteRpc} remote_control=2 remote_cloud_api_paths=${remoteCloudApiPaths} cloud_api_paths=${cloudApiPaths}`,
+    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 remote_rpc=${remoteRpc} remote_control=2 removed_account_rpc=${removedAccountRpc} remote_cloud_api_paths=${remoteCloudApiPaths} cloud_api_paths=${cloudApiPaths}`,
     `assistant=${diagnostics().assistant} rpc_ids=${rpcIds.size}`,
   ].join(" ");
   summary.push(report);

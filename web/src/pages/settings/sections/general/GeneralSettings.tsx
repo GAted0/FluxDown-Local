@@ -10,16 +10,15 @@ import { usePluginActivityEntries } from '../../../plugins/usePluginContribution
 import { isHidden } from '../../../../shell/chromeLayout'
 import { setChromeItemHidden, useChromeLayout } from '../../../../shell/chromeStore'
 
-/** `ui.show_sidebar_devices` 三态：未设置 = 登录或有已配对局域网设备时自动显示；开关显示有效值。 */
+/** `ui.show_sidebar_devices` 三态：未设置 = 有已配对局域网设备时自动显示；开关显示有效值。 */
 function SidebarDevicesRow() {
   const t = useT()
   const raw = usePrefRaw('ui.show_sidebar_devices')
-  const loggedIn = useAgent((snapshot) => snapshot.session !== null && snapshot.session !== undefined, false)
   const hasOtherDevices = useAgent(
     (snapshot) => snapshot.linkedDevices.some((device) => !device.revoked),
     false,
   )
-  const checked = typeof raw === 'boolean' ? raw : loggedIn || hasOtherDevices
+  const checked = typeof raw === 'boolean' ? raw : hasOtherDevices
   return (
     <SettingsRow title={t('showSidebarDevice')} description={t('showSidebarDeviceDesc')} compact>
       <Switch checked={checked} onCheckedChange={(next) => setPref('ui.show_sidebar_devices', next)} aria-label={t('showSidebarDevice')} />
@@ -45,7 +44,6 @@ export function GeneralSettings() {
       <SettingsSection title={t('activityBarSection')} subtitle={t('activityBarSectionDesc')}>
         <PrefSwitchRow prefKey="ui.show_activity_rss" fallback titleKey="showActivityRss" descKey="showActivityRssDesc" />
         <PrefSwitchRow prefKey="ui.show_activity_webhooks" fallback titleKey="showActivityWebhooks" descKey="showActivityWebhooksDesc" />
-        <PrefSwitchRow prefKey="ui.show_activity_account" fallback titleKey="showActivityAccount" descKey="showActivityAccountDesc" />
         {pluginEntries.map((entry) => {
           const visible = !isHidden(layout, entry.id)
           return (

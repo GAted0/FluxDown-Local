@@ -22,7 +22,7 @@ import type { ReactNode } from 'react'
 import { useT } from '../../../i18n'
 import { categoryIconByKey } from '../../../lib/category-icons'
 import { cn } from '../../../lib/cn'
-import { LATER_QUEUE_ID, MAIN_QUEUE_ID, rpc, useAgent, useConnection, usePref, usePrefBool } from '../../../lib/rpc'
+import { LATER_QUEUE_ID, MAIN_QUEUE_ID, rpc, useConnection, usePref, usePrefBool } from '../../../lib/rpc'
 import type { CustomCategoryDto, LinkDeviceInfo, QueueDto } from '../../../lib/rpc'
 import { ContextMenuArea, Icon, confirmDialog } from '../../../ui'
 import { toastRpcError } from '../../../lib/rpcToast'
@@ -185,14 +185,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const showStatus = usePrefBool(SIDEBAR_SECTION_PREFS.status, true)
   const showQueues = usePrefBool(SIDEBAR_SECTION_PREFS.queues, true)
   const showCategory = usePrefBool(SIDEBAR_SECTION_PREFS.category, true)
-  const loggedIn = useAgent((snapshot) => snapshot.session !== null && snapshot.session !== undefined, false)
   const devicesPref = usePref<unknown>(SIDEBAR_SECTION_PREFS.devices)
   // 下载页设备区只保留本机与已配对局域网设备；云账号设备在账号页管理，不再作为任务筛选来源。
   const linkEntries = useMemo(() => buildLinkTargets(linkedDevices, { local: localReady }), [linkedDevices, localReady])
   const [renamingLink, setRenamingLink] = useState<LinkDeviceInfo | null>(null)
-  // 设备区三态：显式设置按值；未设置时登录或有任何其他设备才显示。
+  // 设备区三态：显式设置按值；未设置时有已配对局域网设备才显示。
   const showDevices =
-    typeof devicesPref === 'boolean' ? devicesPref : loggedIn || linkEntries.length > 0
+    typeof devicesPref === 'boolean' ? devicesPref : linkEntries.length > 0
 
   const categoryEntries = useMemo<CustomCategoryDto[]>(
     () => categories.visible().map((rule) => rule.dto).filter((dto) => dto.builtinType !== 'all'),

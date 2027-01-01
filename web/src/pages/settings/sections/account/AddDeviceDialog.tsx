@@ -1,5 +1,4 @@
-// 添加设备（GPUI add-device 对话框）：账号方式（同账号登录即自动出现）/ 局域网直连配对
-// （发现、手动地址含 https、配对码、SAS 确认、本机配对码展示）。
+// 添加设备：仅局域网直连配对（发现、手动地址含 https、配对码、SAS 确认、本机配对码展示）。
 
 import { Copy, Laptop, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -7,31 +6,13 @@ import { useT } from '../../../../i18n'
 import { copyText } from '../../../../lib/copy'
 import { rpc, useAgent } from '../../../../lib/rpc'
 import type { LinkDeviceInfo, LinkDiscoveredPeer, LinkPairBeginResponse, LinkPairingCodeDto } from '../../../../lib/rpc'
-import { Button, ConfirmFooter, Dialog, FieldError, FieldHint, Form, FormField, Icon, Input, SegmentedTabs, Spinner, Tooltip, toast } from '../../../../ui'
+import { Button, ConfirmFooter, Dialog, FieldError, FieldHint, Form, FormField, Icon, Input, Spinner, Tooltip, toast } from '../../../../ui'
 import { accountErrorKey } from './errorText'
 import { isManualAddressValid, isPairingCodeComplete, localDeadlineMs, normalizePairingCode, peerAddress, renewDelayMs, secondsUntil, unpairedPeers } from './pairing'
 import { useCountdown } from './useCountdown'
 
 const NO_PEERS: readonly LinkDiscoveredPeer[] = []
 const NO_LINKED: readonly LinkDeviceInfo[] = []
-
-type Tab = 'account' | 'local'
-
-function AccountTab() {
-  const t = useT()
-  const email = useAgent((snapshot) => snapshot.session?.user.email ?? null, null)
-  return (
-    <div className="flex flex-col gap-3">
-      <FieldHint>{t('addDeviceHint')}</FieldHint>
-      {email ? (
-        <div className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">{t('addDeviceAccountSynced', { account: email })}</div>
-      ) : (
-        <FieldError>{t('addDeviceLoginRequired')}</FieldError>
-      )}
-      <FieldHint>{t('addDeviceAccountFooter')}</FieldHint>
-    </div>
-  )
-}
 
 const NO_REQUESTS: readonly { sessionId: string }[] = []
 /** 发现开启 / 重新搜索后的「搜索中」窗口。 */
@@ -428,9 +409,6 @@ function LocalTab({ onDone }: { onDone: () => void }) {
 
 export function AddDeviceDialog({ onClose }: { onClose: () => void }) {
   const t = useT()
-  const loggedIn = useAgent((snapshot) => snapshot.session !== null && snapshot.session !== undefined, false)
-  // 未登录默认直连页签。
-  const [tab, setTab] = useState<Tab>(loggedIn ? 'account' : 'local')
   return (
     <Dialog
       open
@@ -440,16 +418,7 @@ export function AddDeviceDialog({ onClose }: { onClose: () => void }) {
       footer={<ConfirmFooter okLabel={t('close')} cancelLabel={null} onCancel={onClose} onOk={onClose} />}
     >
       <div className="flex flex-col gap-3 pb-2">
-        <SegmentedTabs
-          value={tab}
-          onValueChange={setTab}
-          aria-label={t('addDeviceEntry')}
-          items={[
-            { value: 'account', label: t('addDeviceTabAccount') },
-            { value: 'local', label: t('addDeviceTabLocal') },
-          ]}
-        />
-        {tab === 'account' ? <AccountTab /> : <LocalTab onDone={onClose} />}
+        <LocalTab onDone={onClose} />
       </div>
     </Dialog>
   )

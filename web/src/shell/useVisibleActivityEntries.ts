@@ -6,11 +6,9 @@ import type { ActivityEntry } from './activity'
 export function useActivityEntryVisible(): (entry: ActivityEntry) => boolean {
   const rss = usePrefBoolean('ui.show_activity_rss', true)
   const webhooks = usePrefBoolean('ui.show_activity_webhooks', true)
-  const account = usePrefBoolean('ui.show_activity_account', true)
   const visible: Record<string, boolean> = {
     'ui.show_activity_rss': rss,
     'ui.show_activity_webhooks': webhooks,
-    'ui.show_activity_account': account,
   }
   return (entry) => entry.prefKey === undefined || visible[entry.prefKey] !== false
 }

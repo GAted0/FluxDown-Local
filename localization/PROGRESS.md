@@ -22,7 +22,8 @@
 - **E1 当前状态**：GPUI 云离线下载页、导航/活动栏/命令面板/快捷键、`agent.offline.*` 调用与 visibility 后台轮询、新建下载云离线混合入口、旧布局/旧账号缓存消费与 `fluxdown_ui_offline` 依赖已移除；本地任务、配对 LAN 下发与 Web 原有无离线功能保留；提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **E2 当前状态**：Agent `OfflineService`/`offline_task`/`with_offline`、`agent.offline.*` 七个方法、云离线 DTO/能力/错误原因、`native/agent/src/offline/**`、`native/protocol/src/cloud_offline.rs`、`native/offline_worker/**` 与账号离线绑定缓存已移除；旧离线状态/地址不再续签或删除；本地任务与普通下载链路保留；已包含在提交 `d24ef7c3676f896dee7135f69b0b6db1d046b702` 的 Local Check #216 累计验证中。
 - **E3 当前状态**：已补构建作用域断言（Windows 三入口、Docker 仅 agent/daemon、拒绝 Worker/额外 CLI/移动端/扩展/NMH）与旧云绑定可重复原子本地迁移；历史无账号/旧配置/完成暂停失败/残缺记录/两次重启/保存失败均覆盖；提交 `d24ef7c3676f896dee7135f69b0b6db1d046b702` 的 Local Check #216 成功；Local Build 未见同 SHA 结果。
-- **E4 当前状态**：06-1 第④⑤组已完成证据复核；Local Check #216（`d24ef7c36`）六项 job 成功；Local Build #26（`c26c1c5f2`）Windows 与 Docker arm64 成功，amd64 因 Cargo 1.101 默认 git CLI 抓取 `zerx-lab/rqbit` 锁定 rev 失败；已固定 `net.git-fetch-with-cli = false` 并补静态检查，修复提交待 CI；G12/G13/G14 保留，未启动 06-2。
+- **E4 当前状态**：06-1 第④⑤组已完成证据复核；Local Check #216（`d24ef7c36`）六项 job 成功；Local Build #26（`c26c1c5f2`）为历史失败（amd64 因 Cargo 1.101 默认 git CLI 抓取 `zerx-lab/rqbit` 锁定 rev 失败，Windows/arm64 成功）；修复提交 `2faf505252039583bfcefe86d56789ea77eb622e` 的 Local Build #27 成功（Reuse Local Check 六项、三目标、Final acceptance；run https://github.com/Gated0/FluxDown-Local/actions/runs/53103789559）；#218 对 `2faf505` 被并发取消，不写 #218 成功；G12/G13/G14 保留。
+- **06-2 A1 当前状态**：Web 云账号入口（登录/注册、资料、云设备、会员/订单/推荐、账号活动栏与头像菜单）及独占包装器/类型已移除；保留本地访问密钥登录、设置、LAN 配对/批准/撤销、下载与本地通知；新代码待 CI。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -192,7 +193,16 @@
 - **正向保留证据**：Local stack 真实本地创建/暂停/恢复/重启与断网恢复、LAN 配对/批准/撤销、Web clean/legacy 真实点击/登录/分页/创建任务、设置持久化、自建 Webhook、媒体工具和本地通知断言继续由既有 Local Check 步骤执行；不把历史测试通过当作当前 SHA 新结果。
 - **缺失的构建证据**：Local Build #26 仅 Windows 与 Docker arm64 成功，amd64 失败，三工件 acceptance 未完成；最近成功 Local Build #25 属历史提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb`，不套用。需在修复提交上重新手动触发 `Local Build`（`full`），核对同一提交产出的三工件：`local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；Windows ZIP 路径/PE/媒体 SHA、Docker Debian 13 双架构/Web/无凭证拒绝/真实认证/挂载持久化/`image.tar` 摘要/媒体检测及最终 acceptance 全部通过后再补构建证据。
 - **Local Build #26 失败修复**：提交 `c26c1c5f2` 的 amd64 Docker 构建在 `cargo build --release --locked` 时失败：`failed to clone into /usr/local/cargo/git/db/rqbit-... / revision 7910c145... not found / git fetch failed for https://github.com/zerx-lab/rqbit`。该提交在 Windows 与 Docker arm64 均构建成功，确认不是源码编译错误；Cargo 1.101 起默认使用系统 git CLI 的锁定 rev 抓取在新鲜 Docker 缓存下不稳定。`.cargo/config.toml` 固定 `[net] git-fetch-with-cli = false`（回到此前成功的内置 git 抓取），`check_build_scripts.py` 仅允许该项；修复提交待 CI，Local Build 需重跑。
-- **转入后续复核**：未清理的账号、设备云 API、云配置/主题/套餐/推荐、插件宿主、更新、资源与品牌问题继续归 G12/G13/G14 后续复核；06-2 未启动，G12/G13/G14 未关闭，未批量标记历史条目完成。
+- **转入后续复核**：未清理的账号、设备云 API、云配置/主题/套餐/推荐、插件宿主、更新、资源与品牌问题继续归 G12/G13/G14 后续复核；E4 当时未启动 06-2（历史；本轮已授权 06-2 A1），G12/G13/G14 未关闭，未批量标记历史条目完成。
+
+## 06-2 A1 Web 云账号入口移除（本轮；待 CI 验证）
+
+- **入口与页面**：删除 `web/src/shell/{AccountMenu,AccountAvatar,accountAvatarState}.tsx|ts` 与活动栏 `account` 入口；`activity.ts`、`chromeCatalog.ts`、`useVisibleActivityEntries.ts`、`BottomTabBar.tsx`、`ActivityItem.tsx`、`ChromeItem.tsx` 移除账户头像/菜单与旧 `account` 布局项；旧布局里的 `account` 被丢弃，`/settings/account` 保留为本地已配对设备页（分类标题改用 `linkedDevicesTitle`）。
+- **混合页面拆分**：`AccountSettings.tsx` 只保留 `PairedDevicesCard`（LAN 已配对设备）；`PairedDevicesCard.tsx` 移除 `cloudDevices` 同账号标签依赖；`AddDeviceDialog.tsx` 移除账号方式页签/邮箱登录态，只保留局域网直连配对；`AccountGuards.tsx` 移除云账号 `sessionRevoked` 提示，保留入站配对确认与 BT 重复提示。
+- **独占云账号 UI/类型/包装器**：删除 `AuthDialogs`、`ProfileCard`、`SecurityCard`、`DevicesCard`、`PlanDialog`、`PlanBadge`、`CloudFeaturesCard`、`AvatarCropDialog`、`PasswordDialogs`、头像/密码/套餐/设备/资料编辑/验证码/会话提示等独占模块及测试；`web/src/lib/rpc/methods/agent.ts` 移除 `session/auth/profile/device/plan/order/referral` 包装器；`method.ts` 移除对应方法、`CAPABILITY_AGENT_AUTH/BILLING/REFERRALS` 与云端点常量；`params.ts`/`protocol/agent.ts` 清除无引用的云账号 DTO；`apply.ts`/事件类型保留仍用于快照镜像的字段，但 Web UI 不再读取 `snapshot.session`/`cloudDevices`/`cloudConnection`。
+- **插件/本地功能保留**：插件页保留 `pluginFavorite`/`privatePlugin` 依赖，移除 `LoginDialog` 与云账号登录按钮，收藏登录态改由插件 RPC 返回；BT guard 不再读取云账号 session；保留 `gateway`、`preferences`、`link`、`media`、本地设置、下载和 `lib/access` 本地登录。
+- **浏览器与合同断言**：`scripts/local/web/assistant_browser_check.mjs` 增加移除账号 RPC 计数器与对照、clean/legacy 旧账号快照字段（旧 `session`/`cloudDevices`/`cloudConnection`）、旧账号不显示/不误判为本地登录、无效本地访问密钥拒绝后正常登录、`/settings/account` 本地配对页真实渲染、`removed_account_rpc == 0`；`chromeCatalog.test.ts` 断言旧 `account` 布局项被丢弃且本地入口保留；`verify_contracts.py` 新增 Web 方法表移除账号前缀与 `check_web_cloud_account_removed` 静态防回归。
+- **上一轮证据**：`2faf505252039583bfcefe86d56789ea77eb622e` 的独立 Local Check #218 被并发取消（不作为成功）；Local Build #27 的 Reuse Local Check 六项、三个保留目标和 Final acceptance 成功，运行链接 https://github.com/Gated0/FluxDown-Local/actions/runs/53103789559 ；Local Build #26 为历史失败。A1 新代码仍**待 CI**。
 
 ## 阶段表（P00–P11）
 

@@ -204,38 +204,9 @@ export const METHOD = {
   DAEMON_MIGRATION_GATEWAY_EXPORT: 'daemon.migration.gatewayExport',
   DAEMON_MIGRATION_GATEWAY_ACK: 'daemon.migration.gatewayAck',
 
-  AGENT_SESSION_GET: 'agent.session.get',
-  AGENT_AUTH_REGISTER: 'agent.auth.register',
-  AGENT_AUTH_REGISTER_VERIFY: 'agent.auth.registerVerify',
-  AGENT_AUTH_LOGIN: 'agent.auth.login',
-  AGENT_AUTH_LOGIN_VERIFY: 'agent.auth.loginVerify',
-  AGENT_AUTH_SEND_CODE: 'agent.auth.sendCode',
-  AGENT_AUTH_VERIFY_CODE: 'agent.auth.verifyCode',
-  AGENT_AUTH_LOGOUT: 'agent.auth.logout',
-  AGENT_AUTH_REFRESH_PROFILE: 'agent.auth.refreshProfile',
-  AGENT_AUTH_SEND_PASSWORD_RESET_CODE: 'agent.auth.sendPasswordResetCode',
-  AGENT_AUTH_RESET_PASSWORD: 'agent.auth.resetPassword',
-  AGENT_PROFILE_SEND_EMAIL_CODE: 'agent.profile.sendEmailCode',
-  AGENT_PROFILE_SEND_NEW_EMAIL_CODE: 'agent.profile.sendNewEmailCode',
-  AGENT_PROFILE_CHANGE_EMAIL: 'agent.profile.changeEmail',
-  AGENT_PROFILE_RANDOM_ORIGIN_ID: 'agent.profile.randomOriginId',
-  AGENT_PROFILE_CHECK_ORIGIN_ID: 'agent.profile.checkOriginId',
-  AGENT_PROFILE_CHANGE_ORIGIN_ID: 'agent.profile.changeOriginId',
-  AGENT_PROFILE_CHANGE_NICKNAME: 'agent.profile.changeNickname',
-  AGENT_PROFILE_SET_AVATAR: 'agent.profile.setAvatar',
-  AGENT_PROFILE_CLEAR_AVATAR: 'agent.profile.clearAvatar',
-  AGENT_PROFILE_SEND_PASSWORD_CODE: 'agent.profile.sendPasswordCode',
-  AGENT_PROFILE_CHANGE_PASSWORD: 'agent.profile.changePassword',
-  AGENT_PROFILE_SEND_DELETE_CODE: 'agent.profile.sendDeleteCode',
-  AGENT_PROFILE_DELETE_ACCOUNT: 'agent.profile.deleteAccount',
-
   AGENT_GATEWAY_GET: 'agent.gateway.get',
   AGENT_GATEWAY_PATCH: 'agent.gateway.patch',
   AGENT_GATEWAY_REVEAL_TOKEN: 'agent.gateway.revealToken',
-  AGENT_DEVICE_LIST: 'agent.device.list',
-  AGENT_DEVICE_RENAME: 'agent.device.rename',
-  AGENT_DEVICE_DELETE: 'agent.device.delete',
-  AGENT_DEVICE_DISCONNECT: 'agent.device.disconnect',
   AGENT_PREFERENCES_PATCH: 'agent.preferences.patch',
   AGENT_LINK_PAIRING_CODE: 'agent.link.pairingCode',
   AGENT_LINK_STOP_PAIRING: 'agent.link.stopPairing',
@@ -249,14 +220,6 @@ export const METHOD = {
   AGENT_LINK_REFRESH: 'agent.link.refresh',
   AGENT_LINK_CONTROL_CREDENTIAL: 'agent.link.controlCredential',
   AGENT_LINK_DISPATCH: 'agent.link.dispatch',
-  AGENT_CLOUD_ENDPOINT_GET: 'agent.cloud.endpointGet',
-  AGENT_CLOUD_ENDPOINT_SET: 'agent.cloud.endpointSet',
-
-  AGENT_PLAN_LIST: 'agent.plan.list',
-  AGENT_ORDER_CREATE: 'agent.order.create',
-  AGENT_ORDER_GET: 'agent.order.get',
-  AGENT_ORDER_LIST: 'agent.order.list',
-  AGENT_REFERRAL_VALIDATE: 'agent.referral.validate',
   AGENT_PLUGIN_FAVORITE_LIST: 'agent.pluginFavorite.list',
   AGENT_PLUGIN_FAVORITE_SET: 'agent.pluginFavorite.set',
   AGENT_PRIVATE_PLUGIN_LIST: 'agent.privatePlugin.list',
@@ -314,9 +277,6 @@ export const CAPABILITY_DAEMON_WEBHOOKS = 'daemon.webhooks';
 export const CAPABILITY_DAEMON_SELECTIONS = 'daemon.selections';
 export const CAPABILITY_DAEMON_FILES = 'daemon.files';
 export const CAPABILITY_AGENT_GATEWAY = 'agent.gateway';
-export const CAPABILITY_AGENT_AUTH = 'agent.auth';
-export const CAPABILITY_AGENT_BILLING = 'agent.billing';
-export const CAPABILITY_AGENT_REFERRALS = 'agent.referrals';
 export const CAPABILITY_AGENT_DEVICE_LINK = 'agent.deviceLink';
 export const CAPABILITY_AGENT_EXTERNAL_CAPTURE = 'agent.externalCapture';
 /** 按连接下发：本连接可在 agent 所在主机上打开 / 定位任务产物（`agent.platform.openTask` / `revealTask`）。 */
