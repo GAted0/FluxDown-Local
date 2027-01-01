@@ -2,7 +2,6 @@
 
 use std::{rc::Rc, sync::Arc};
 
-use fluxdown_ui_account::AccountRailButton;
 use fluxdown_ui_components::FluxIcon;
 use fluxdown_ui_downloads::{DownloadHostActions, DownloadView};
 use fluxdown_ui_rss::RssView;
@@ -100,21 +99,6 @@ fn open_with(cx: &mut App, focus: bool) -> Option<WindowHandle<Root>> {
                     Icon::new(FluxIcon::Webhook),
                     push.clone().into(),
                 )),
-                ActivityEntry::Account => {
-                    let host = Desktop::global(cx).account_host.clone();
-                    let button = cx.new(|cx| {
-                        AccountRailButton::new(
-                            host,
-                            ShellView::ACTION_BUTTON_SIZE,
-                            |_, cx| activity::open_account(cx),
-                            cx,
-                        )
-                    });
-                    actions.push(
-                        ShellAction::view(button_id, entry.label_key(), button.into())
-                            .layout_id(entry.layout_id()),
-                    );
-                }
                 ActivityEntry::Settings => actions.push(
                     ShellAction::new(
                         button_id,

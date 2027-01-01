@@ -31,8 +31,6 @@ pub(crate) fn catalog() -> Vec<ChromeItemSpec> {
             ActivityEntry::Downloads | ActivityEntry::Rss | ActivityEntry::Webhooks => {
                 (ChromeZone::RailTop, ChromeFamilies::ALL)
             }
-            // 账户头像是固定 32px 的自绘视图，高于状态栏。
-            ActivityEntry::Account => (ChromeZone::RailBottom, ChromeFamilies::RAIL_TITLE),
             ActivityEntry::Settings => (ChromeZone::RailBottom, ChromeFamilies::ALL),
         };
         Some(ChromeItemSpec::new(entry.layout_id(), zone, families))
@@ -197,7 +195,12 @@ mod tests {
         let ids: Vec<String> = items.iter().map(|item| item.id.to_string()).collect();
         assert!(
             !ids.iter()
-                .any(|id| { id == "assistant" || id == "assistantPanel" || id == "offline" })
+                .any(|id| {
+                    id == "assistant"
+                        || id == "assistantPanel"
+                        || id == "offline"
+                        || id == "account"
+                })
         );
         for kept in [
             "downloads",
@@ -213,6 +216,7 @@ mod tests {
         }
         let stored = json!({
             "railTop": ["rss", "assistantPanel", "offline", "assistant", "downloads"],
+            "railBottom": ["account", "settings"],
             "statusTrailing": ["downloadLimit", "assistantPanel", "appVersion"],
             "hidden": ["assistantPanel", "offline", "diskFree"],
         });
@@ -220,6 +224,7 @@ mod tests {
         assert_eq!(layout.zone_of("assistantPanel"), None);
         assert_eq!(layout.zone_of("assistant"), None);
         assert_eq!(layout.zone_of("offline"), None);
+        assert_eq!(layout.zone_of("account"), None);
         assert_eq!(layout.zone_of("downloads"), Some(ChromeZone::RailTop));
         assert_eq!(layout.zone_of("settings"), Some(ChromeZone::RailBottom));
         assert_eq!(
@@ -237,5 +242,20 @@ mod tests {
         assert!(layout.is_hidden("diskFree"));
         assert!(!layout.is_hidden("assistantPanel"));
         assert!(!layout.is_hidden("offline"));
+    }
+
+    #[test]
+    fn legacy_account_entry_is_dropped_without_affecting_local_entries() {
+        let items = catalog();
+        assert!(items.iter().all(|item| item.id.as_ref() != "account"));
+        let stored = json!({
+            "railBottom": ["account", "settings"],
+            "hidden": ["account", "diskFree"],
+        });
+        let layout = ChromeLayout::from_value(Some(&stored), &items);
+        assert_eq!(layout.zone_of("account"), None);
+        assert_eq!(layout.zone_of("settings"), Some(ChromeZone::RailBottom));
+        assert!(!layout.is_hidden("account"));
+        assert!(layout.is_hidden("diskFree"));
     }
 }

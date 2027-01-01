@@ -27,7 +27,7 @@ use super::{
     plugins::{MARKET_PAGE_SIZE, list_card},
 };
 use crate::{
-    ExtensionsEvent, ExtensionsView,
+    ExtensionsView,
     market::{filter_private, latest_per_plugin, market_action, page_of, private_search_visible},
     ui,
 };
@@ -393,24 +393,10 @@ impl ExtensionsView {
                 .w_full()
                 .p(tokens.spacing.md)
                 .child(
-                    h_flex()
-                        .w_full()
-                        .items_center()
-                        .justify_between()
-                        .gap(tokens.spacing.md)
-                        .child(ui::meta_text(
-                            translator.text("privatePluginsSignInHint").to_owned(),
-                            frame,
-                        ))
-                        .child(
-                            Button::new("private-plugins-sign-in")
-                                .primary()
-                                .control(cx)
-                                .label(translator.text("accountLogin").to_owned())
-                                .on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(ExtensionsEvent::OpenAccount);
-                                })),
-                        ),
+                    ui::meta_text(
+                        translator.text("privatePluginsSignInHint").to_owned(),
+                        frame,
+                    ),
                 )
                 .into_any_element(),
             PrivateView::List => self.render_private_rows(installed_by_id, query, frame, cx),

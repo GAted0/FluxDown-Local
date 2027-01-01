@@ -24,6 +24,7 @@
 - **E3 当前状态**：已补构建作用域断言（Windows 三入口、Docker 仅 agent/daemon、拒绝 Worker/额外 CLI/移动端/扩展/NMH）与旧云绑定可重复原子本地迁移；历史无账号/旧配置/完成暂停失败/残缺记录/两次重启/保存失败均覆盖；提交 `d24ef7c3676f896dee7135f69b0b6db1d046b702` 的 Local Check #216 成功；Local Build 未见同 SHA 结果。
 - **E4 当前状态**：06-1 第④⑤组已完成证据复核；Local Check #216（`d24ef7c36`）六项 job 成功；Local Build #26（`c26c1c5f2`）为历史失败（amd64 因 Cargo 1.101 默认 git CLI 抓取 `zerx-lab/rqbit` 锁定 rev 失败，Windows/arm64 成功）；修复提交 `2faf505252039583bfcefe86d56789ea77eb622e` 的 Local Build #27 成功（Reuse Local Check 六项、三目标、Final acceptance；run https://github.com/Gated0/FluxDown-Local/actions/runs/53103789559）；#218 对 `2faf505` 被并发取消，不写 #218 成功；G12/G13/G14 保留。
 - **06-2 A1 当前状态**：Web 云账号入口（登录/注册、资料、云设备、会员/订单/推荐、账号活动栏与头像菜单）及独占包装器/类型已移除；保留本地访问密钥登录、设置、LAN 配对/批准/撤销、下载与本地通知；新代码待 CI。
+- **06-2 A2 当前状态**：Windows GPUI 云账号入口（登录/注册/验证码、资料、云设备、套餐/订单/推荐、云主题入口、账号活动栏/头像菜单/命令面板/设置页/弹窗）已移除；保留本地配对码/发现/SAS/批准/重命名/撤销、本地设置、gateway、任务与主题；新代码待 CI。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -203,6 +204,14 @@
 - **插件/本地功能保留**：插件页保留 `pluginFavorite`/`privatePlugin` 依赖，移除 `LoginDialog` 与云账号登录按钮，收藏登录态改由插件 RPC 返回；BT guard 不再读取云账号 session；保留 `gateway`、`preferences`、`link`、`media`、本地设置、下载和 `lib/access` 本地登录。
 - **浏览器与合同断言**：`scripts/local/web/assistant_browser_check.mjs` 增加移除账号 RPC 计数器与对照、clean/legacy 旧账号快照字段（旧 `session`/`cloudDevices`/`cloudConnection`）、旧账号不显示/不误判为本地登录、无效本地访问密钥拒绝后正常登录、`/settings/account` 本地配对页真实渲染、`removed_account_rpc == 0`；`chromeCatalog.test.ts` 断言旧 `account` 布局项被丢弃且本地入口保留；`verify_contracts.py` 新增 Web 方法表移除账号前缀与 `check_web_cloud_account_removed` 静态防回归。
 - **上一轮证据**：`2faf505252039583bfcefe86d56789ea77eb622e` 的独立 Local Check #218 被并发取消（不作为成功）；Local Build #27 的 Reuse Local Check 六项、三个保留目标和 Final acceptance 成功，运行链接 https://github.com/Gated0/FluxDown-Local/actions/runs/53103789559 ；Local Build #26 为历史失败。A1 新代码仍**待 CI**。
+
+## 06-2 A2 Windows GPUI 云账号入口移除（本轮；待 CI 验证）
+
+- **账号入口/导航**：删除 `crates/account/src/rail.rs`（`AccountRailButton`）与 `crates/app/src/activity.rs` 的 `ActivityEntry::Account`；主窗口不再注册账户头像按钮，命令面板移除 `cmd.open_account`，chrome 布局目录移除 `account`，旧布局里的 `account` 被丢弃。设置窗口 `account` 槽位改名为本地「配对设备」页（`linkedDevicesTitle`/`linkedDevicesDesc`，`FluxIcon::Link`），`/settings/account` 语义保留给本地配对设备；`crates/settings` 的 `SectionContext.open_account` 与跳转已移除。
+- **页面与弹窗**：删除 `crates/account` 的登录/注册/验证码/资料/安全/云功能/服务器地址页与头像、密码、邮箱、套餐购买、云设备管理对话框及 `avatar*`、`billing`、`device_list`（云设备部分）、`profile_edit`、`rpc`、`assets` 等独占实现；`AccountHost` 只保留配对事件、已配对设备确认与快照状态；`AccountController` 只保留 `linked_devices`/`link_discovered`/`link_pairing_requests`/LAN 标志；`AccountView` 只渲染 `PairedDevicesCard` 等价的本地配对设备列表与刷新。`add_device` 对话框移除账号页签、邮箱登录态与登录按钮，仅保留直连配对（发现、配对码、SAS、批准/拒绝、本机码、LAN 设置入口）；`device` 对话框仅保留已配对设备重命名与解除配对。
+- **本地能力保留**：`agent.link.*` 配对/发现/批准/重命名/撤销/控制凭据路径未改；本地 gateway、访问密钥、偏好、下载/队列/任务、本地主题、本地通知与 Webhook 保持；`crates/extensions` 的私有插件登录按钮与 `ExtensionsEvent::OpenAccount` 已移除（插件主体后续处理）。
+- **测试**：`crates/account/src/controller.rs` 新增/迁移配对请求一次通知、设备/发现事件、LAN 事件与非配对事件不刷新测试；`device_list.rs` 保留名称校验/平台文案；`errors.rs` 保留配对错误上下文；`link.rs` 原有配对输入/流程正例保留；`crates/app/src/chrome_layout.rs` 新增旧 `account` 布局项丢弃测试；`crates/app/src/activity.rs` 新增活动入口/开关不含云账号且本地入口保留测试；`verify_contracts.py` 新增 `check_gpui_cloud_account_removed` 静态防回归。
+- **未验证/后续**：本机未运行编译、测试或格式化；GPUI 图形点击/真实 Windows 交互未在本机验证（以 GitHub Actions 的 `gpui-check` 编译与现有测试为准）；云账号协议/agent 后端与插件宿主仍按 G12/G13/G14 后续复核，未批量关闭。
 
 ## 阶段表（P00–P11）
 

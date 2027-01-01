@@ -284,12 +284,6 @@ fn commands(labels: &Labels, cx: &App) -> Vec<PaletteItem> {
                     .keywords([page.to_owned()]),
                 );
             }
-            ActivityEntry::Account => items.push(labels.command(
-                "cmd.open_account",
-                label_key,
-                FluxIcon::User,
-                |_, cx| crate::activity::open_account(cx),
-            )),
             ActivityEntry::Settings => items.push(labels.command(
                 "cmd.open_settings",
                 label_key,
@@ -413,6 +407,7 @@ mod tests {
     fn removed_assistant_commands_and_legacy_layout_entries_are_not_registered() {
         assert_eq!(command_shortcut_id("cmd.toggle_assistant"), None);
         assert_eq!(pref_key_for_layout_id("assistantPanel"), None);
+        assert_eq!(pref_key_for_layout_id("account"), None);
     }
 }
 

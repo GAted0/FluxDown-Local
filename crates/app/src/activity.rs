@@ -30,16 +30,14 @@ pub(crate) enum ActivityEntry {
     Downloads,
     Rss,
     Webhooks,
-    Account,
     Settings,
 }
 
 impl ActivityEntry {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 4] = [
         Self::Downloads,
         Self::Rss,
         Self::Webhooks,
-        Self::Account,
         Self::Settings,
     ];
 
@@ -49,7 +47,6 @@ impl ActivityEntry {
             Self::Downloads => "activity-downloads",
             Self::Rss => "activity-rss",
             Self::Webhooks => "activity-webhooks",
-            Self::Account => "activity-account",
             Self::Settings => "activity-settings",
         }
     }
@@ -61,7 +58,6 @@ impl ActivityEntry {
             Self::Downloads => DOWNLOADS_ID,
             Self::Rss => RSS_ID,
             Self::Webhooks => WEBHOOKS_ID,
-            Self::Account => "account",
             Self::Settings => "settings",
         }
     }
@@ -72,7 +68,6 @@ impl ActivityEntry {
             Self::Downloads => fluxdown_ui_i18n::keys::MOBILE_NAV_DOWNLOADS,
             Self::Rss => "sidebarRss",
             Self::Webhooks => "pushNavTitle",
-            Self::Account => "settingsCatAccount",
             Self::Settings => fluxdown_ui_i18n::keys::SETTINGS,
         }
     }
@@ -83,7 +78,7 @@ impl ActivityEntry {
             Self::Downloads => Some(DOWNLOADS_ROUTE),
             Self::Rss => Some(RSS_ROUTE),
             Self::Webhooks => Some(WEBHOOKS_ROUTE),
-            Self::Account | Self::Settings => None,
+            Self::Settings => None,
         }
     }
 
@@ -100,11 +95,6 @@ impl ActivityEntry {
                 pref_key: "ui.show_activity_webhooks",
                 title_key: "showActivityWebhooks",
                 desc_key: "showActivityWebhooksDesc",
-            }),
-            Self::Account => Some(ActivityBarToggle::Pref {
-                pref_key: "ui.show_activity_account",
-                title_key: "showActivityAccount",
-                desc_key: "showActivityAccountDesc",
             }),
         }
     }
@@ -170,18 +160,6 @@ pub(crate) fn apply_visibility(
     }
 }
 
-/// 活动栏账户按钮 / 命令面板：打开设置窗口并定位到账户页（登录、资料与套餐都在这里）。
-pub(crate) fn open_account(cx: &mut App) {
-    crate::windows::settings::reveal(
-        cx,
-        fluxdown_ui_settings::SettingsTarget {
-            page: "account",
-            tab: "",
-            row: None,
-        },
-    );
-}
-
 /// 命令面板的明暗切换：只写 [`THEME_MODE_KEY`]，换肤由偏好投影统一完成——
 /// 直接改内存主题会在下一次偏好快照 / 事件回流时被旧偏好覆盖。
 pub(crate) fn toggle_theme(_window: &mut Window, cx: &mut App) {
@@ -191,4 +169,26 @@ pub(crate) fn toggle_theme(_window: &mut Window, cx: &mut App) {
         ThemePreference::Dark
     };
     Desktop::set_pref(cx, THEME_MODE_KEY, target.wire_name().into());
+}
+
+#[cfg(test)]
+mod tests {
+    use fluxdown_ui_settings::ActivityBarToggle;
+
+    use super::{ActivityEntry, isActivityActive};
+
+    #[test]
+    fn activity_entries_exclude_cloud_account_and_keep_local_entries() {
+        let ids: Vec<&str> = ActivityEntry::ALL.iter().map(|entry| entry.layout_id()).collect();
+        assert_eq!(ids, ["downloads", "rss", "webhooks", "settings"]);
+        assert!(ActivityEntry::ALL.iter().all(|entry| entry.button_id() != "activity-account"));
+        assert!(ActivityEntry::ALL.iter().all(|entry| {
+            entry.toggle().is_none_or(|toggle| match toggle {
+                ActivityBarToggle::Pref { pref_key, .. } => pref_key != "ui.show_activity_account",
+                ActivityBarToggle::Plugin { .. } => true,
+            })
+        }));
+        assert!(isActivityActive(ActivityEntry::Settings, "/settings/account"));
+        assert!(!isActivityActive(ActivityEntry::Downloads, "/settings/account"));
+    }
 }

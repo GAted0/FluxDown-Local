@@ -1,30 +1,21 @@
-//! 跨窗口共享的账户状态：一个会话消费者，设置窗口的账户页、「添加设备」对话框、
-//! 入站配对确认框都读同一份数据；需要窗口的一次性提示（会话被结束、入站配对请求）
-//! 以事件抛给 app，由 app 选窗口展示。
+//! 跨窗口共享的局域网配对状态：设置窗口的配对设备页、「添加设备」对话框与入站配对确认框
+//! 读同一份数据；需要窗口的一次性提示（入站配对请求、已配对成功）以事件抛给 app，由 app 选窗口展示。
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
-use fluxdown_protocol::{
-    AgentEvent, AgentSnapshot, ErrorReason, LinkPairingRequestDto, ServiceEvent,
-};
+use fluxdown_protocol::{AgentSnapshot, LinkPairingRequestDto, ServiceEvent};
 use fluxdown_ui_i18n::Translator;
-use gpui::{Context, Entity, EventEmitter, Image, SharedString};
+use gpui::{Context, Entity, EventEmitter, SharedString};
 
-use crate::avatar::{self, AvatarSlot, AvatarState};
 use crate::controller::AccountController;
-use crate::verification::SentCodes;
-use crate::{AccountCommand, AccountPort, PortFuture};
+use crate::AccountPort;
 
 /// 需要 app 在某个窗口里展示的一次性提示。
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AccountHostEvent {
     /// 收到新的入站配对请求（`session_id`）：应弹出确认框。
     PairingRequested(String),
-    /// 会话被非用户主动结束（agent 的 `SessionRevoked`）：应给出一次性提示；
-    /// 提示尚未展示前原因保留在 [`AccountHost::take_pending_revocation`]。
-    SessionRevoked(ErrorReason),
-    /// 收到连接后的全量快照（账户页据此清除旧错误）。
+    /// 收到连接后的全量快照（配对设备页据此清除旧错误）。
     SnapshotReplaced,
     /// 用户在「添加设备」对话框里点了「前往设置」：由 app 打开设置窗口并定位到
     /// 「API 服务 → 允许局域网 / 组网访问」。
@@ -48,16 +39,8 @@ struct AwaitedPairing {
 pub struct AccountHost {
     translator: Entity<Translator>,
     pub(crate) controller: AccountController,
-    /// 已收到、尚未有窗口展示的撤销原因（两个承载窗口都没开时保留，下次打开主窗口补弹一次）。
-    pending_revocation: Option<ErrorReason>,
-    /// 已发出的验证码（跨对话框实例），重开对话框时恢复倒计时而不是重复发码。
-    pub(crate) sent_codes: SentCodes,
     /// 本机已批准、正等待已配对列表出现对端指纹的入站配对。
     awaited_pairings: Vec<AwaitedPairing>,
-    /// 正在「让其下线」的云设备 id：对应按钮转菊花并拒绝重入。
-    disconnecting: HashSet<String>,
-    /// 当前会话头像地址的取回结果；渲染只读它，不在渲染期发请求。
-    avatar: Option<AvatarSlot>,
 }
 
 impl EventEmitter<AccountHostEvent> for AccountHost {}
@@ -72,11 +55,7 @@ impl AccountHost {
         Self {
             translator,
             controller: AccountController::new(port),
-            pending_revocation: None,
-            sent_codes: SentCodes::default(),
             awaited_pairings: Vec::new(),
-            disconnecting: HashSet::new(),
-            avatar: None,
         }
     }
 
@@ -109,24 +88,14 @@ impl AccountHost {
         cx.emit(AccountHostEvent::SnapshotReplaced);
         self.emit_transition(transition, cx);
         self.resolve_awaited_pairings(cx);
-        // 重连后的全量快照：此前加载失败的头像值得重试一次。
-        self.sync_avatar(true, cx);
         cx.notify();
     }
 
     pub fn apply_event(&mut self, event: &ServiceEvent, cx: &mut Context<Self>) {
-        // 重新登录后，此前未展示的撤销提示作废。
-        if matches!(
-            event,
-            ServiceEvent::Agent(AgentEvent::SessionChanged(session)) if session.is_some()
-        ) {
-            self.pending_revocation = None;
-        }
         let transition = self.controller.apply_event(event);
         let changed = transition.changed;
         self.emit_transition(transition, cx);
         self.resolve_awaited_pairings(cx);
-        self.sync_avatar(false, cx);
         if changed {
             cx.notify();
         }
@@ -188,74 +157,6 @@ impl AccountHost {
         }
     }
 
-    /// 按当前会话头像地址维护缓存槽位：地址变化（含登录 / 退出）立即换槽并发起取回；
-    /// `retry_failed` 为真时同地址的失败槽位也重试。
-    fn sync_avatar(&mut self, retry_failed: bool, cx: &mut Context<Self>) {
-        let current = self
-            .controller
-            .session()
-            .and_then(avatar::avatar_url)
-            .map(str::to_owned);
-        let Some(url) = current else {
-            if self.avatar.take().is_some() {
-                cx.notify();
-            }
-            return;
-        };
-        if let Some(slot) = &self.avatar
-            && slot.url == url
-            && !(retry_failed && matches!(slot.state, AvatarState::Failed))
-        {
-            return;
-        }
-        self.avatar = Some(AvatarSlot {
-            url: url.clone(),
-            state: AvatarState::Loading,
-        });
-        let future = self.controller.port().fetch_avatar(url.clone());
-        cx.spawn(async move |this, cx| {
-            let state = match future.await {
-                Ok(bytes) => match avatar::sniff_format(&bytes) {
-                    Some(format) => AvatarState::Ready(Arc::new(Image::from_bytes(format, bytes))),
-                    None => {
-                        log::warn!("avatar response is not a supported image");
-                        AvatarState::Failed
-                    }
-                },
-                Err(error) => {
-                    log::warn!("avatar fetch failed: {:?}", error.code);
-                    AvatarState::Failed
-                }
-            };
-            let Ok(()) = this.update(cx, |this, cx| {
-                // 期间头像地址已变（换头像 / 退出）：丢弃过期结果。
-                if let Some(slot) = this.avatar.as_mut()
-                    && slot.url == url
-                {
-                    slot.state = state;
-                    cx.notify();
-                }
-            }) else {
-                // 宿主实体已释放，结束回调。
-                return;
-            };
-        })
-        .detach();
-    }
-
-    /// 当前会话头像已取回的图片；加载中 / 失败 / 未设置为 `None`（调用方回退首字母）。
-    #[must_use]
-    pub(crate) fn avatar_image(&self) -> Option<Arc<Image>> {
-        let url = avatar::avatar_url(self.controller.session()?)?;
-        match &self.avatar {
-            Some(AvatarSlot {
-                url: loaded,
-                state: AvatarState::Ready(image),
-            }) if loaded == url => Some(image.clone()),
-            _ => None,
-        }
-    }
-
     pub fn mark_stale(&mut self, cx: &mut Context<Self>) {
         self.controller.mark_stale();
         cx.notify();
@@ -268,10 +169,6 @@ impl AccountHost {
     ) {
         for id in transition.new_pairing_requests {
             cx.emit(AccountHostEvent::PairingRequested(id));
-        }
-        if let Some(reason) = transition.session_revoked {
-            self.pending_revocation = Some(reason);
-            cx.emit(AccountHostEvent::SessionRevoked(reason));
         }
     }
 
@@ -309,63 +206,5 @@ impl AccountHost {
             .iter()
             .map(|request| request.session_id.clone())
             .collect()
-    }
-
-    /// 取走尚未展示的撤销原因（展示时调用；无窗口可展示时不调用，原因留待补弹）。
-    pub fn take_pending_revocation(&mut self) -> Option<ErrorReason> {
-        self.pending_revocation.take()
-    }
-
-    /// 尚未展示的撤销原因（只读）。
-    #[must_use]
-    pub fn pending_revocation(&self) -> Option<ErrorReason> {
-        self.pending_revocation
-    }
-
-    /// 一次性「登录已结束」提示文案。
-    #[must_use]
-    pub fn session_revoked_message(&self, reason: ErrorReason, cx: &gpui::App) -> SharedString {
-        crate::t(
-            self.translator.read(cx),
-            crate::errors::session_revoked_key(reason),
-        )
-    }
-
-    /// 删除云设备（删除本机设备时 agent 随后清会话，不发撤销提示）。
-    pub(crate) fn delete_device(&mut self, device_id: &str) -> PortFuture<serde_json::Value> {
-        self.controller.port().execute(AccountCommand::Device {
-            method: fluxdown_protocol::method::AGENT_DEVICE_DELETE,
-            params: serde_json::json!({ "id": device_id }),
-        })
-    }
-
-    /// 该云设备的「让其下线」请求是否在途。
-    #[must_use]
-    pub(crate) fn is_disconnecting(&self, device_id: &str) -> bool {
-        self.disconnecting.contains(device_id)
-    }
-
-    /// 让同账号另一台在线设备下线以释放在线名额（不删除设备；不能对本机调用）。
-    /// 已在途时返回 `None`（拒绝重入）；否则登记在途并通知，调用方须在完成后调用 [`Self::finish_disconnect`]。
-    pub(crate) fn begin_disconnect(
-        &mut self,
-        device_id: &str,
-        cx: &mut Context<Self>,
-    ) -> Option<PortFuture<serde_json::Value>> {
-        if !self.disconnecting.insert(device_id.to_owned()) {
-            return None;
-        }
-        cx.notify();
-        Some(self.controller.port().execute(AccountCommand::Device {
-            method: fluxdown_protocol::method::AGENT_DEVICE_DISCONNECT,
-            params: serde_json::json!({ "id": device_id }),
-        }))
-    }
-
-    /// 「让其下线」完成（成功或失败）：清除在途标记。
-    pub(crate) fn finish_disconnect(&mut self, device_id: &str, cx: &mut Context<Self>) {
-        if self.disconnecting.remove(device_id) {
-            cx.notify();
-        }
     }
 }

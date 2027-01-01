@@ -70,11 +70,7 @@ impl Render for PushView {
         let translator = self.translator.read(cx).clone();
         let feedback = self.feedback(cx);
 
-        let ctx = SectionContext {
-            store: &self.store,
-            translator: &translator,
-            open_account: None,
-        };
+        let ctx = SectionContext { store: &self.store, translator: &translator };
         let sections = [
             webhook::endpoints_group(&ctx, cx),
             webhook::delivery_log_group(&ctx, cx),

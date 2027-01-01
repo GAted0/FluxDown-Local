@@ -77,11 +77,7 @@ fn pages_for(
     activity_bar: &[ActivityBarToggle],
     cx: &mut App,
 ) -> Vec<SettingsPage> {
-    let ctx = SectionContext {
-        store,
-        translator,
-        open_account: None,
-    };
+    let ctx = SectionContext { store, translator };
     build_pages(&ctx, activity_bar, None, None, cx)
 }
 

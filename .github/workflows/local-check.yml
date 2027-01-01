@@ -304,6 +304,19 @@ jobs:
             printf '%s\n' "$one" | grep -F "running 1 test"
             printf '%s\n' "$one" | grep -F "test ${test_name} ... ok"
           done
+      - name: GPUI pairing and local entry regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
+          cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_account --lib
+          listing="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_app --bin fluxdown-desktop -- --list)"
+          printf '%s\n' "$listing" | grep -Fx "chrome_layout::tests::legacy_account_entry_is_dropped_without_affecting_local_entries: test"
+          printf '%s\n' "$listing" | grep -Fx "activity::tests::activity_entries_exclude_cloud_account_and_keep_local_entries: test"
+          one="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_app --bin fluxdown-desktop -- chrome_layout::tests::legacy_account_entry_is_dropped_without_affecting_local_entries --exact)"
+          printf '%s\n' "$one" | grep -F "running 1 test"
+          two="$(cargo test --locked --target x86_64-pc-windows-msvc -p fluxdown_ui_app --bin fluxdown-desktop -- activity::tests::activity_entries_exclude_cloud_account_and_keep_local_entries --exact)"
+          printf '%s\n' "$two" | grep -F "running 1 test"
 
   web:
     name: Web SPA lint, test and build

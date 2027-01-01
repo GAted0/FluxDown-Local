@@ -48,17 +48,13 @@ use fluxdown_ui_i18n::Translator;
 use gpui::{AnyView, App, Entity, ParentElement as _, SharedString};
 use gpui_component::Icon;
 
-use crate::push_view::WindowAction;
 use crate::store::SettingsStore;
 use crate::ui::{Control, SettingsPage, SettingsRow, SettingsSection, SettingsTab, meta_text};
 
-/// 分区构建上下文：存储实体 + 当前语言的翻译快照 + 宿主动作。
+/// 分区构建上下文：存储实体 + 当前语言的翻译快照。
 pub(crate) struct SectionContext<'a> {
     pub store: &'a Entity<SettingsStore>,
     pub translator: &'a Translator,
-    /// 打开独立更新窗口；搜索索引等无宿主场景为 `None`。
-    /// 跳转到账户页（登录）；账户页未注入或搜索索引等无宿主场景为 `None`。
-    pub open_account: Option<WindowAction>,
 }
 
 impl SectionContext<'_> {

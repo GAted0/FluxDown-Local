@@ -1,6 +1,6 @@
-//! 「添加设备」对话框：「账号（推荐）」说明页 + 「直连配对」页。
+//! 「添加设备」对话框：仅局域网直连配对。
 //!
-//! 直连配对页：本机配对码（供对端输入）、局域网发现列表 / 手动地址、输入对端配对码 →
+//! 本机配对码（供对端输入）、局域网发现列表 / 手动地址、输入对端配对码 →
 //! `pairBegin` → 核对 SAS → `pairFinish`。对话框存活期间开启发现与配对广播，关闭时收回。
 
 use fluxdown_protocol::{
@@ -10,7 +10,7 @@ use fluxdown_protocol::{
 use fluxdown_ui_components::toast;
 use fluxdown_ui_components::{
     BusyExt as _, ControlExt as _, dialog_scroll_body, field_error, field_hint, field_label,
-    form_field, input_with_action, segmented_tabs, tabular_numbers,
+    form_field, input_with_action, tabular_numbers,
 };
 use fluxdown_ui_theme::active_theme;
 use gpui::{
@@ -69,15 +69,8 @@ async fn abandon_session(port: Arc<dyn AccountPort>, token: String) {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Tab {
-    Account,
-    Direct,
-}
-
 struct AddDeviceDialog {
     host: Entity<AccountHost>,
-    tab: Tab,
     address_input: Entity<InputState>,
     code_input: Entity<InputState>,
     /// 直连页已开启发现 / 配对广播（关闭时需要收回）。
@@ -100,7 +93,7 @@ struct AddDeviceDialog {
     generation: u64,
 }
 
-/// 打开「添加设备」对话框。已登录时默认停在「账号」页，否则直接进「直连配对」。
+/// 打开「添加设备」对话框（局域网直连配对）。
 pub fn open(host: &Entity<AccountHost>, window: &mut Window, cx: &mut App) {
     let title = t(host.read(cx).translator().read(cx), "addDeviceEntry");
     let view = cx.new(|cx| AddDeviceDialog::new(host.clone(), window, cx));
@@ -134,11 +127,9 @@ impl AddDeviceDialog {
         })
         .detach();
         cx.observe(&translator, |_, _, cx| cx.notify()).detach();
-        let logged_in = host.read(cx).controller.session().is_some();
         let seen_incoming = host.read(cx).pending_pairing_requests().len();
         let mut this = Self {
             host,
-            tab: if logged_in { Tab::Account } else { Tab::Direct },
             address_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder(address_placeholder)),
             code_input: cx.new(|cx| InputState::new(window, cx).placeholder(code_placeholder)),
@@ -194,9 +185,7 @@ impl AddDeviceDialog {
             },
         )
         .detach();
-        if this.tab == Tab::Direct {
-            this.start_direct(cx);
-        }
+        this.start_direct(cx);
         this
     }
 
@@ -214,19 +203,6 @@ impl AddDeviceDialog {
             .read(cx)
             .port()
             .execute(AccountCommand::Link { method, params })
-    }
-
-    fn select_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if self.tab == tab {
-            return;
-        }
-        self.tab = tab;
-        match tab {
-            Tab::Direct => self.start_direct(cx),
-            // 离开直连页 = 对直连而言等同关闭对话框：停发现、撤回广播、放弃进行中的发起流程。
-            Tab::Account => self.stop_direct(cx),
-        }
-        cx.notify();
     }
 
     fn lan_active(&self, cx: &App) -> bool {
@@ -613,52 +589,6 @@ impl AddDeviceDialog {
     }
 
     // ───────────────────────── 渲染 ─────────────────────────
-
-    fn render_account_tab(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let tokens = active_theme(cx).tokens().clone();
-        let translator = self.host.read(cx).translator().read(cx).clone();
-        let session = self.host.read(cx).controller.session().cloned();
-        let logged_in = session.is_some();
-        let body = match session {
-            Some(session) => t_with(
-                &translator,
-                "addDeviceAccountSynced",
-                &[("account", &session.user.email)],
-            ),
-            None => t(&translator, "addDeviceLoginRequired"),
-        };
-        v_flex()
-            .w_full()
-            .gap(tokens.spacing.md)
-            .child(
-                div()
-                    .text_size(tokens.typography.sm.size)
-                    .line_height(tokens.typography.sm.line_height)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(tokens.colors.foreground)
-                    .child(body),
-            )
-            .child(field_hint(t(&translator, "addDeviceHint"), cx))
-            .child(field_hint(t(&translator, "addDeviceAccountFooter"), cx))
-            .when(!logged_in, |column| {
-                column.child(
-                    h_flex().w_full().justify_start().child(
-                        Button::new("add-device-login")
-                            .primary()
-                            .label(t(&translator, "accountLogin"))
-                            .control(cx)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                let translator = this.host.read(cx).translator().clone();
-                                let port = this.host.read(cx).port();
-                                this.shutdown(cx);
-                                window.close_dialog(cx);
-                                crate::dialogs::login::open(translator, port, window, cx);
-                            })),
-                    ),
-                )
-            })
-            .into_any_element()
-    }
 
     fn render_own_code(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let tokens = active_theme(cx).tokens().clone();
@@ -1068,34 +998,11 @@ impl AddDeviceDialog {
 impl Render for AddDeviceDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = active_theme(cx).tokens().clone();
-        let labels = [
-            self.t("addDeviceTabAccount", cx),
-            self.t("addDeviceTabLocal", cx),
-        ];
-        let selected = usize::from(self.tab == Tab::Direct);
-        let view = cx.entity();
-        let body = match self.tab {
-            Tab::Account => self.render_account_tab(cx),
-            Tab::Direct => self.render_direct_tab(cx),
-        };
+        let body = self.render_direct_tab(cx);
         v_flex()
             .w_full()
             .min_h_0()
             .gap(tokens.spacing.lg)
-            .child(segmented_tabs(
-                "add-device-tabs",
-                labels,
-                selected,
-                move |index, _, cx| {
-                    let tab = if index == 0 {
-                        Tab::Account
-                    } else {
-                        Tab::Direct
-                    };
-                    view.update(cx, |this, cx| this.select_tab(tab, cx));
-                },
-                cx,
-            ))
             .child(dialog_scroll_body(
                 "add-device-body",
                 Some(px(460.)),

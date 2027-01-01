@@ -3,7 +3,6 @@
 //! 按分类与子 Tab 分区；宽视口使用双列分组卡片。
 
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::time::Duration;
 
 use fluxdown_ui_components::toast;
@@ -24,7 +23,6 @@ use gpui_component::{
     v_flex,
 };
 
-use crate::push_view::WindowAction;
 use crate::search::SettingsTarget;
 use crate::sections::{
     self, SectionContext, about, api, appearance, bt, doctor, download, ed2k, general, notify,
@@ -40,7 +38,7 @@ const SIDEBAR_WIDTH: f32 = 200.;
 /// BT 端口映射状态的轮询间隔。
 const PORT_STATUS_POLL_INTERVAL: Duration = Duration::from_secs(5);
 
-/// app 注入的外部内容与宿主动作：账户 / 推介页与扩展页由对应 capability 提供；活动栏开关由
+/// app 注入的外部内容：配对设备页与扩展页由对应 capability 提供；活动栏开关由
 /// app 的活动栏注册表派生。
 #[derive(Default)]
 pub struct SettingsContentSlots {
@@ -193,26 +191,7 @@ impl SettingsView {
 
     fn pages(&self, cx: &mut Context<Self>) -> Vec<SettingsPage> {
         let translator = self.translator.read(cx).clone();
-        // 账户页由 app 注入；有账户页才能引导登录。
-        let open_account = self.slots.account.is_some().then(|| {
-            let view = cx.entity().downgrade();
-            Rc::new(move |window: &mut Window, cx: &mut App| {
-                let target = SettingsTarget {
-                    page: "account",
-                    tab: "",
-                    row: None,
-                };
-                let Ok(()) = view.update(cx, |this, cx| this.reveal(&target, window, cx)) else {
-                    // 设置视图已释放，结束回调，不再更新状态。
-                    return;
-                };
-            }) as WindowAction
-        });
-        let ctx = SectionContext {
-            store: &self.store,
-            translator: &translator,
-            open_account,
-        };
+        let ctx = SectionContext { store: &self.store, translator: &translator };
         build_pages(
             &ctx,
             &self.slots.activity_bar,
@@ -453,9 +432,9 @@ pub(crate) fn build_pages(
         sections::slot_page(
             ctx,
             "account",
-            "settingsCatAccount",
-            "settingsCatAccountDesc",
-            FluxIcon::User,
+            "linkedDevicesTitle",
+            "linkedDevicesDesc",
+            FluxIcon::Link,
             account,
         ),
     ];

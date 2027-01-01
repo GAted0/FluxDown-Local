@@ -1,9 +1,8 @@
-//! 设备分组：云账号受信任设备（在线状态 / 重命名 / 删除 / 详情 / 管理全部）
-//! 与局域网已配对设备（在线 / 解除配对 / 刷新），以及「添加设备」入口。
+//! 已配对局域网设备：在线状态、刷新、重命名、解除配对与「添加设备」入口。
 
-use fluxdown_protocol::{CloudConnectionState, CloudDevice, LinkDeviceInfo};
+use fluxdown_protocol::LinkDeviceInfo;
 use fluxdown_ui_components::{
-    BusyExt as _, Button as BaseButton, ButtonVariant, FluxIcon, IconControlExt as _, button, card,
+    Button as BaseButton, ButtonVariant, FluxIcon, IconControlExt as _, button, card,
     loading_button,
 };
 use fluxdown_ui_i18n::Translator;
@@ -12,27 +11,20 @@ use gpui::{
     App, ClickEvent, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled,
     div, prelude::FluentBuilder as _,
 };
-use gpui_component::{
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
-};
+use gpui_component::{button::Button, h_flex, v_flex};
 
-use crate::device_list::{platform_label_key, summarize};
-use crate::dialogs::device::{
-    confirm_delete, confirm_unpair, disconnect_device, open_detail, open_manage_all, open_rename,
-};
+use crate::device_list::platform_label_key;
+use crate::dialogs::device::confirm_unpair;
 use crate::host::AccountHost;
 use crate::view::AccountView;
-use crate::{t, t_with, ui};
+use crate::{t, ui};
 
 pub(crate) struct DevicesState<'a> {
     pub host: &'a Entity<AccountHost>,
-    pub devices: &'a [CloudDevice],
     pub linked: &'a [LinkDeviceInfo],
-    pub logged_in: bool,
     pub disabled: bool,
     pub refreshing: bool,
-    pub linked_refreshing: bool,
+    pub last_error: Option<SharedString>,
 }
 
 pub(crate) fn render(
@@ -42,8 +34,8 @@ pub(crate) fn render(
     cx: &mut Context<AccountView>,
 ) -> impl IntoElement {
     let mut column = div().flex().flex_col().gap(tokens.spacing.xl);
-    if state.logged_in {
-        column = column.child(render_cloud(translator, tokens, state, cx));
+    if let Some(error) = state.last_error.clone() {
+        column = column.child(ui::notice(ui::NoticeTone::Warning, error, cx));
     }
     column.child(render_linked(translator, tokens, state, cx))
 }
@@ -65,230 +57,6 @@ fn add_device_button(
     .on_click(move |_, window, cx| crate::dialogs::add_device::open(&host, window, cx))
 }
 
-fn render_cloud(
-    translator: &Translator,
-    tokens: &SemanticThemeTokens,
-    state: &DevicesState<'_>,
-    cx: &mut Context<AccountView>,
-) -> impl IntoElement {
-    let title = t(translator, "accountDevicesTitle");
-    let desc = t(translator, "accountDevicesDesc");
-    let controller = &state.host.read(cx).controller;
-    let retry_label = t(
-        translator,
-        if controller.cloud_connected() {
-            "accountDevicesRetry"
-        } else {
-            "cloudConnectionRetry"
-        },
-    );
-    let connection = controller.cloud_connection();
-    let status_key = if controller.is_stale() {
-        "localServiceDisconnected"
-    } else {
-        match connection.state {
-            CloudConnectionState::Connected => "cloudConnectionConnected",
-            CloudConnectionState::Connecting => "cloudConnectionConnecting",
-            CloudConnectionState::Reconnecting => "cloudConnectionReconnecting",
-            CloudConnectionState::Disconnected => "cloudConnectionDisconnected",
-        }
-    };
-    let error_key = (!controller.is_stale()
-        && !controller.cloud_connected()
-        && (connection.last_error.is_some() || connection.last_error_reason.is_some()))
-    .then(|| {
-        connection
-            .last_error_reason
-            .and_then(|reason| crate::errors::reason_key(reason))
-            .unwrap_or("accountErrorNetwork")
-    });
-    let empty_label = t(translator, "accountDevicesEmpty");
-    let (visible, hidden) = summarize(
-        state.devices,
-        !controller.is_stale() && controller.cloud_connected(),
-    );
-    let host = state.host.clone();
-    let disabled = state.disabled;
-    let refreshing = state.refreshing;
-    let total = state.devices.len();
-    let waiting = controller.online_limit_waiting();
-    let max_online = controller.max_online_devices();
-
-    let rows: Vec<_> = visible
-        .iter()
-        .enumerate()
-        .map(|(index, device)| {
-            device_row(
-                state.host,
-                "account-devices",
-                device,
-                index > 0,
-                translator,
-                cx,
-            )
-            .into_any_element()
-        })
-        .collect();
-
-    div()
-        .flex()
-        .flex_col()
-        .gap(tokens.spacing.sm)
-        .child(
-            h_flex()
-                .w_full()
-                .justify_between()
-                .items_center()
-                .child(ui::group_heading(title, Some(desc), cx))
-                .child(
-                    h_flex()
-                        .gap(tokens.spacing.sm)
-                        .child(add_device_button(translator, &host, disabled, cx))
-                        .child(
-                            loading_button(
-                                "account-devices-refresh",
-                                retry_label,
-                                ButtonVariant::Secondary,
-                                refreshing,
-                                cx,
-                            )
-                            .disabled(disabled || refreshing)
-                            .on_click(cx.listener(
-                                move |view, _: &ClickEvent, window: &mut gpui::Window, cx| {
-                                    view.refresh_devices(window, cx);
-                                },
-                            )),
-                        ),
-                ),
-        )
-        .child(ui::group_heading(
-            t(translator, status_key),
-            Some(t(translator, "cloudConnectionStatusHint")),
-            cx,
-        ))
-        .children(
-            error_key
-                .filter(|_| !waiting)
-                .map(|key| ui::group_heading(t(translator, key), None, cx)),
-        )
-        .children(waiting.then(|| online_limit_notice(translator, tokens, state, max_online, cx)))
-        .child(card(cx).w_full().map(|card| {
-            if rows.is_empty() {
-                card.p(tokens.spacing.lg).flex().justify_center().child(
-                    div()
-                        .text_size(tokens.typography.xs.size)
-                        .line_height(tokens.typography.xs.line_height)
-                        .text_color(tokens.colors.muted_foreground)
-                        .child(empty_label),
-                )
-            } else {
-                card.flex()
-                    .flex_col()
-                    .children(rows)
-                    .when(hidden > 0, |card| {
-                        let host = host.clone();
-                        card.child(ui::row_divider(cx)).child(
-                            h_flex()
-                                .w_full()
-                                .justify_center()
-                                .py(tokens.spacing.xs)
-                                .child(
-                                    button(
-                                        "account-devices-manage-all",
-                                        t_with(
-                                            translator,
-                                            "accountDevicesManageAll",
-                                            &[("count", &total.to_string())],
-                                        ),
-                                        ButtonVariant::Link,
-                                        cx,
-                                    )
-                                    .on_click(
-                                        move |_, window, cx| {
-                                            open_manage_all(&host, window, cx);
-                                        },
-                                    ),
-                                ),
-                        )
-                    })
-            }
-        }))
-}
-
-/// 在线名额已满、本机等待时的提示：说明上限，并列出占用名额的其他在线设备，可逐个让其下线。
-fn online_limit_notice(
-    translator: &Translator,
-    tokens: &SemanticThemeTokens,
-    state: &DevicesState<'_>,
-    max_online: Option<u64>,
-    cx: &App,
-) -> impl IntoElement {
-    let text = match max_online {
-        Some(max) => t_with(
-            translator,
-            "cloudOnlineLimitNotice",
-            &[("max", &max.to_string())],
-        ),
-        None => t(translator, "cloudOnlineLimitNoticeNoMax"),
-    };
-    let rows: Vec<_> = state
-        .devices
-        .iter()
-        .filter(|device| device.is_online && !device.is_current)
-        .map(|device| {
-            let host = state.host.clone();
-            let disconnecting = host.read(cx).is_disconnecting(&device.id);
-            let target = device.clone();
-            h_flex()
-                .w_full()
-                .items_center()
-                .justify_between()
-                .gap(tokens.spacing.md)
-                .px(tokens.spacing.md)
-                .child(
-                    div()
-                        .min_w_0()
-                        .text_size(tokens.typography.sm.size)
-                        .line_height(tokens.typography.sm.line_height)
-                        .text_color(tokens.colors.foreground)
-                        .truncate()
-                        .child(device.name.clone()),
-                )
-                .child(
-                    loading_button(
-                        SharedString::from(format!(
-                            "account-online-limit-disconnect-{}",
-                            device.id
-                        )),
-                        t(translator, "accountDeviceDisconnectAction"),
-                        ButtonVariant::Secondary,
-                        disconnecting,
-                        cx,
-                    )
-                    .on_click(move |_, window, cx| {
-                        disconnect_device(&host, &target, window, cx);
-                    }),
-                )
-                .into_any_element()
-        })
-        .collect();
-    v_flex()
-        .w_full()
-        .gap(tokens.spacing.sm)
-        .child(ui::notice(ui::NoticeTone::Warning, text, cx))
-        .when(!rows.is_empty(), |this| {
-            this.child(
-                div()
-                    .px(tokens.spacing.md)
-                    .text_size(tokens.typography.xs.size)
-                    .line_height(tokens.typography.xs.line_height)
-                    .text_color(tokens.colors.muted_foreground)
-                    .child(t(translator, "cloudOnlineLimitListTitle")),
-            )
-            .children(rows)
-        })
-}
-
 fn render_linked(
     translator: &Translator,
     tokens: &SemanticThemeTokens,
@@ -301,7 +69,7 @@ fn render_linked(
     let refresh_label = t(translator, "linkedDeviceRefresh");
     let host = state.host.clone();
     let disabled = state.disabled;
-    let refreshing = state.linked_refreshing;
+    let refreshing = state.refreshing;
     let mut linked = state.linked.to_vec();
     linked.sort_by(|a, b| {
         b.online
@@ -329,9 +97,7 @@ fn render_linked(
                 .child(
                     h_flex()
                         .gap(tokens.spacing.sm)
-                        .when(!state.logged_in, |this| {
-                            this.child(add_device_button(translator, &host, disabled, cx))
-                        })
+                        .child(add_device_button(translator, &host, disabled, cx))
                         .child(
                             loading_button(
                                 "account-linked-refresh",
@@ -383,169 +149,7 @@ fn platform_text(translator: &Translator, platform: Option<&str>) -> String {
         .map_or_else(|| platform.to_owned(), |key| t(translator, key).to_string())
 }
 
-/// 云设备一行：在线点 + 名称（本机徽标）+ 平台/版本，右侧详情 / 重命名 / 删除。
-pub(crate) fn device_row(
-    host: &Entity<AccountHost>,
-    scope: &'static str,
-    device: &CloudDevice,
-    with_divider: bool,
-    translator: &Translator,
-    cx: &App,
-) -> impl IntoElement {
-    let theme = active_theme(cx);
-    let tokens = theme.tokens().clone();
-    let extended = theme.extended().clone();
-    let badge_radius = theme.components().badge_radius;
-    let subtitle = [
-        platform_text(translator, device.platform.as_deref()),
-        device.app_version.clone().unwrap_or_default(),
-    ]
-    .into_iter()
-    .filter(|part| !part.is_empty())
-    .collect::<Vec<_>>()
-    .join(" · ");
-    let id = device.id.clone();
-    let element_id = |kind: &'static str| {
-        gpui::ElementId::from(SharedString::from(format!("{scope}-{kind}-{id}")))
-    };
-    let (detail_host, rename_host, delete_host, disconnect_host) =
-        (host.clone(), host.clone(), host.clone(), host.clone());
-    let (detail_device, rename_device, delete_device, disconnect_target) = (
-        device.clone(),
-        device.clone(),
-        device.clone(),
-        device.clone(),
-    );
-    let can_disconnect = host.read(cx).controller.can_disconnect_device(device);
-    let disconnecting = host.read(cx).is_disconnecting(&device.id);
-    let status = t(
-        translator,
-        host.read(cx).controller.device_presence_key(device),
-    );
-
-    div()
-        .w_full()
-        .when(with_divider, |this| this.child(ui::row_divider(cx)))
-        .child(
-            h_flex()
-                .w_full()
-                .items_center()
-                .justify_between()
-                .gap(tokens.spacing.md)
-                .px(tokens.spacing.md)
-                .py(tokens.spacing.sm)
-                .child(
-                    h_flex()
-                        .min_w_0()
-                        .items_center()
-                        .gap(tokens.spacing.sm)
-                        .child(presence_dot(
-                            host.read(cx).controller.device_presence(device) == Some(true),
-                            cx,
-                        ))
-                        .child(
-                            v_flex()
-                                .min_w_0()
-                                .gap(tokens.spacing.xxs)
-                                .child(
-                                    h_flex()
-                                        .items_center()
-                                        .gap(tokens.spacing.sm)
-                                        .child(
-                                            div()
-                                                .text_size(tokens.typography.sm.size)
-                                                .line_height(tokens.typography.sm.line_height)
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(tokens.colors.foreground)
-                                                .truncate()
-                                                .child(device.name.clone()),
-                                        )
-                                        .when(device.is_current, |this| {
-                                            this.child(
-                                                div()
-                                                    .px(tokens.spacing.xs)
-                                                    .py(tokens.spacing.xxs)
-                                                    .rounded(badge_radius)
-                                                    .bg(tokens.colors.accent)
-                                                    .text_size(extended.caption.size)
-                                                    .line_height(extended.caption.line_height)
-                                                    .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(tokens.colors.accent_foreground)
-                                                    .child(t(translator, "accountDeviceCurrent")),
-                                            )
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(tokens.typography.xs.size)
-                                        .line_height(tokens.typography.xs.line_height)
-                                        .text_color(tokens.colors.muted_foreground)
-                                        .truncate()
-                                        .child(if subtitle.is_empty() {
-                                            status.to_string()
-                                        } else {
-                                            format!("{status} · {subtitle}")
-                                        }),
-                                ),
-                        ),
-                )
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .gap(tokens.spacing.xs)
-                        .when(can_disconnect, |this| {
-                            this.child(
-                                Button::new(element_id("disconnect"))
-                                    .ghost()
-                                    .control_icon(cx)
-                                    .icon(FluxIcon::Power)
-                                    .busy(disconnecting)
-                                    .tooltip(t(translator, "accountDeviceDisconnectAction"))
-                                    .on_click(move |_, window, cx| {
-                                        disconnect_device(
-                                            &disconnect_host,
-                                            &disconnect_target,
-                                            window,
-                                            cx,
-                                        );
-                                    }),
-                            )
-                        })
-                        .child(
-                            Button::new(element_id("detail"))
-                                .ghost()
-                                .control_icon(cx)
-                                .icon(FluxIcon::Info)
-                                .tooltip(t(translator, "accountDeviceDetailTitle"))
-                                .on_click(move |_, window, cx| {
-                                    open_detail(&detail_host, &detail_device, window, cx);
-                                }),
-                        )
-                        .child(
-                            Button::new(element_id("rename"))
-                                .ghost()
-                                .control_icon(cx)
-                                .icon(FluxIcon::Pen)
-                                .tooltip(t(translator, "accountDeviceRenameTitle"))
-                                .on_click(move |_, window, cx| {
-                                    open_rename(&rename_host, &rename_device, window, cx);
-                                }),
-                        )
-                        .child(
-                            Button::new(element_id("delete"))
-                                .ghost()
-                                .control_icon(cx)
-                                .icon(FluxIcon::Trash2)
-                                .tooltip(t(translator, "accountDeviceDeleteAction"))
-                                .on_click(move |_, window, cx| {
-                                    confirm_delete(&delete_host, &delete_device, window, cx);
-                                }),
-                        ),
-                ),
-        )
-}
-
-/// 小徽标（与云设备行的「本机」徽标同款）。
+/// 小徽标（对方已解除 / 授权控制）。
 fn tag_badge(text: SharedString, cx: &App) -> impl IntoElement {
     let theme = active_theme(cx);
     let tokens = theme.tokens().clone();
@@ -563,7 +167,7 @@ fn tag_badge(text: SharedString, cx: &App) -> impl IntoElement {
         .child(text)
 }
 
-/// 局域网已配对设备一行：在线点 + 名称（备注名优先）+ 标签（对方已解除 / 同一账号）+ 平台，
+/// 局域网已配对设备一行：在线点 + 名称（备注名优先）+ 标签（对方已解除 / 授权控制）+ 平台，
 /// 右侧「重命名」「解除配对」。对方已解除配对的记录只能删除。
 fn linked_row(
     host: &Entity<AccountHost>,
@@ -574,13 +178,6 @@ fn linked_row(
 ) -> impl IntoElement {
     let tokens = active_theme(cx).tokens().clone();
     let stale = host.read(cx).controller.is_stale();
-    let same_account = device.cloud_device_id.as_deref().is_some_and(|cloud_id| {
-        host.read(cx)
-            .controller
-            .devices()
-            .iter()
-            .any(|cloud| cloud.id == cloud_id)
-    });
     let status_key = if device.revoked {
         "linkedDeviceRevokedDesc"
     } else if stale {
@@ -650,12 +247,6 @@ fn linked_row(
                                         .when(device.revoked, |this| {
                                             this.child(tag_badge(
                                                 t(translator, "linkedDeviceRevokedTag"),
-                                                cx,
-                                            ))
-                                        })
-                                        .when(same_account, |this| {
-                                            this.child(tag_badge(
-                                                t(translator, "linkedDeviceSameAccountTag"),
                                                 cx,
                                             ))
                                         })

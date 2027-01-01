@@ -341,6 +341,53 @@
       ]
     },
     {
+      "id": "gpui-cloud-account-removed",
+      "level": "unit",
+      "targets": [
+        {
+          "file": "crates/account/src/controller.rs",
+          "functions": [
+            "pairing_requests_are_reported_once_until_they_disappear",
+            "linked_devices_and_discovery_events_update_state",
+            "only_pairing_and_link_events_report_change"
+          ]
+        },
+        {
+          "file": "crates/account/src/device_list.rs",
+          "functions": [
+            "rename_input_is_trimmed_and_bounded_by_characters",
+            "platform_labels_cover_known_platforms_only"
+          ]
+        },
+        {
+          "file": "crates/account/src/errors.rs",
+          "functions": [
+            "pairing_invalid_argument_is_address_error_not_generic_argument",
+            "reasonless_unavailable_in_pairing_is_a_local_disconnect_not_peer_unreachable"
+          ]
+        },
+        {
+          "file": "crates/account/src/link.rs",
+          "functions": [
+            "pair_input_accepts_any_address_form_and_normalizes_the_code",
+            "pair_flow_happy_path_reaches_done_with_the_reported_device_name"
+          ]
+        },
+        {
+          "file": "crates/app/src/chrome_layout.rs",
+          "functions": [
+            "legacy_account_entry_is_dropped_without_affecting_local_entries"
+          ]
+        },
+        {
+          "file": "crates/app/src/activity.rs",
+          "functions": [
+            "activity_entries_exclude_cloud_account_and_keep_local_entries"
+          ]
+        }
+      ]
+    },
+    {
       "id": "local-settings-write-path",
       "level": "unit",
       "targets": [

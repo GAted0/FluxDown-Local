@@ -1,12 +1,12 @@
-//! 账户能力状态：登录会话、云设备、局域网配对与配置同步的快照/事件应用，
-//! 以及需要一次性提示的状态转换（会话被结束、新的入站配对请求）。
+//! 局域网配对与已配对设备状态：从快照 / 事件应用链路状态，并产出一次性配对请求通知。
+//!
+//! FluxCloud 账号会话、云设备名册与云连接状态已从 Windows GPUI 入口移除。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fluxdown_protocol::{
-    AgentEvent, AgentSessionDto, AgentSnapshot, CloudConnectionDto, CloudConnectionState,
-    CloudDevice, ErrorReason, LinkDeviceInfo, LinkDiscoveredPeer, LinkPairingRequestDto,
+    AgentEvent, AgentSnapshot, LinkDeviceInfo, LinkDiscoveredPeer, LinkPairingRequestDto,
     ServiceEvent,
 };
 
@@ -17,17 +17,12 @@ use crate::AccountPort;
 pub(crate) struct Transition {
     /// 首次出现的入站配对请求（`session_id`）。
     pub new_pairing_requests: Vec<String>,
-    /// agent 通知会话被非用户主动结束（`deviceUntrusted` / `sessionExpired` / `accountDisabled`）。
-    pub session_revoked: Option<ErrorReason>,
-    /// 账户相关状态是否发生变化；无关的服务事件（下载进度等）为 `false`，宿主据此跳过重渲染。
+    /// 配对 / 设备相关状态是否发生变化；无关的服务事件（下载进度等）为 `false`，宿主据此跳过重渲染。
     pub changed: bool,
 }
 
 pub struct AccountController {
     pub(crate) port: Arc<dyn AccountPort>,
-    session: Option<AgentSessionDto>,
-    devices: Vec<CloudDevice>,
-    cloud_connection: CloudConnectionDto,
     linked: Vec<LinkDeviceInfo>,
     discovered: Vec<LinkDiscoveredPeer>,
     pairing_requests: Vec<LinkPairingRequestDto>,
@@ -43,9 +38,6 @@ impl AccountController {
     pub fn new(port: Arc<dyn AccountPort>) -> Self {
         Self {
             port,
-            session: None,
-            devices: Vec::new(),
-            cloud_connection: CloudConnectionDto::default(),
             linked: Vec::new(),
             discovered: Vec::new(),
             pairing_requests: Vec::new(),
@@ -57,14 +49,6 @@ impl AccountController {
     }
 
     pub(crate) fn replace_snapshot(&mut self, snapshot: &AgentSnapshot) -> Transition {
-        self.session.clone_from(&snapshot.session);
-        self.devices.clone_from(&snapshot.cloud_devices);
-        self.cloud_connection = if self.session.is_some() {
-            snapshot.cloud_connection.clone()
-        } else {
-            self.devices.clear();
-            CloudConnectionDto::default()
-        };
         self.linked.clone_from(&snapshot.linked_devices);
         self.discovered.clone_from(&snapshot.link_discovered);
         self.pairing_requests
@@ -74,7 +58,6 @@ impl AccountController {
         self.stale = false;
         Transition {
             new_pairing_requests: self.take_new_requests(),
-            session_revoked: None,
             changed: true,
         }
     }
@@ -85,30 +68,6 @@ impl AccountController {
         };
         let mut transition = Transition::default();
         match event {
-            AgentEvent::SessionChanged(session) => {
-                transition.changed = true;
-                self.session.clone_from(session.as_ref());
-                if self.session.is_none() {
-                    // 会话结束后账号维度的数据随之失效，不留旧账号的设备。
-                    self.devices.clear();
-                    self.cloud_connection = CloudConnectionDto::default();
-                }
-            }
-            AgentEvent::CloudConnectionChanged(connection) => {
-                transition.changed = true;
-                if self.session.is_some() {
-                    self.cloud_connection.clone_from(connection);
-                }
-            }
-            // agent 只在非用户主动结束时发送（登出 / 删除本机设备不发）。
-            AgentEvent::SessionRevoked(reason) => {
-                transition.changed = true;
-                transition.session_revoked = Some(*reason);
-            }
-            AgentEvent::CloudDevicesChanged(devices) => {
-                transition.changed = true;
-                self.devices.clone_from(devices);
-            }
             AgentEvent::LinkedDevicesChanged(devices) => {
                 transition.changed = true;
                 self.linked.clone_from(devices);
@@ -165,58 +124,6 @@ impl AccountController {
     }
 
     #[must_use]
-    pub fn session(&self) -> Option<&AgentSessionDto> {
-        self.session.as_ref()
-    }
-
-    #[must_use]
-    pub fn devices(&self) -> &[CloudDevice] {
-        &self.devices
-    }
-
-    pub(crate) fn cloud_connection(&self) -> &CloudConnectionDto {
-        &self.cloud_connection
-    }
-
-    pub(crate) fn cloud_connected(&self) -> bool {
-        self.session.is_some() && self.cloud_connection.state == CloudConnectionState::Connected
-    }
-
-    pub(crate) fn device_presence(&self, device: &CloudDevice) -> Option<bool> {
-        (!self.stale && self.cloud_connected()).then_some(device.is_online)
-    }
-
-    /// 因同时在线设备数已达上限而在等待名额（连接未建立，原因为 `OnlineDeviceLimit`）。
-    pub(crate) fn online_limit_waiting(&self) -> bool {
-        !self.stale
-            && self.session.is_some()
-            && !self.cloud_connected()
-            && self.cloud_connection.last_error_reason == Some(ErrorReason::OnlineDeviceLimit)
-    }
-
-    /// 能否让该设备下线：非本机、列表标记在线，且在线状态可信（已连接）或正在等待名额。
-    pub(crate) fn can_disconnect_device(&self, device: &CloudDevice) -> bool {
-        !device.is_current
-            && device.is_online
-            && (self.device_presence(device) == Some(true) || self.online_limit_waiting())
-    }
-
-    /// 套餐的同时在线设备上限（`maxOnlineDevices`）；缺失或 0（不限）为 `None`。
-    pub(crate) fn max_online_devices(&self) -> Option<u64> {
-        self.session
-            .as_ref()
-            .and_then(|session| crate::device_list::max_online_devices(&session.entitlements))
-    }
-
-    pub(crate) fn device_presence_key(&self, device: &CloudDevice) -> &'static str {
-        match self.device_presence(device) {
-            Some(true) => "deviceOnline",
-            Some(false) => "deviceOffline",
-            None => "devicePresenceUnknown",
-        }
-    }
-
-    #[must_use]
     pub fn linked_devices(&self) -> &[LinkDeviceInfo] {
         &self.linked
     }
@@ -248,7 +155,7 @@ impl AccountController {
         self.stale
     }
 
-    /// 供页面渲染函数发起额外命令（设备刷新、登出、同步开关……）。
+    /// 供页面渲染函数发起额外命令（设备刷新、配对等）。
     #[must_use]
     pub(crate) fn port(&self) -> Arc<dyn AccountPort> {
         self.port.clone()
@@ -260,9 +167,7 @@ impl AccountController {
 mod tests {
     use std::sync::Arc;
 
-    use fluxdown_protocol::{
-        AgentSessionDto, CloudUser, Entitlements, GatewayStatusDto, LinkPairingRequestDto,
-    };
+    use fluxdown_protocol::{GatewayStatusDto, LinkPairingRequestDto};
 
     use super::*;
     use crate::{AccountCommand, PortFuture};
@@ -272,50 +177,6 @@ mod tests {
     impl AccountPort for NoopPort {
         fn execute(&self, _command: AccountCommand) -> PortFuture<serde_json::Value> {
             Box::pin(async { Ok(serde_json::Value::Null) })
-        }
-
-        fn fetch_avatar(&self, _url: String) -> PortFuture<Vec<u8>> {
-            Box::pin(async { Ok(Vec::new()) })
-        }
-    }
-
-    fn device(id: &str, current: bool) -> CloudDevice {
-        CloudDevice {
-            id: id.to_owned(),
-            device_id: id.to_owned(),
-            name: id.to_owned(),
-            platform: None,
-            created_at: String::new(),
-            last_seen_at: String::new(),
-            last_ip: None,
-            app_version: None,
-            is_online: false,
-            is_current: current,
-            default_save_dir: None,
-            path_style: None,
-        }
-    }
-
-    fn session() -> AgentSessionDto {
-        AgentSessionDto {
-            user: CloudUser {
-                id: "u".to_owned(),
-                email: "a@b.c".to_owned(),
-                nickname: String::new(),
-                plan: String::new(),
-                status: fluxdown_protocol::CloudUserStatus::Active,
-                created_at: String::new(),
-                last_login_at: None,
-                origin_id: None,
-                origin_id_changed: false,
-                membership_ordinal: None,
-                has_password: Some(true),
-                avatar_url: None,
-            },
-            entitlements: Entitlements::default(),
-            current_plan: None,
-            active_subscription: None,
-            device: device("me", true),
         }
     }
 
@@ -332,146 +193,8 @@ mod tests {
         }
     }
 
-    fn snapshot_with_session() -> AgentSnapshot {
-        AgentSnapshot {
-            session: Some(session()),
-            cloud_devices: vec![device("me", true), device("other", false)],
-            gateway: GatewayStatusDto::default(),
-            ..AgentSnapshot::default()
-        }
-    }
-
     fn controller() -> AccountController {
         AccountController::new(Arc::new(NoopPort))
-    }
-
-    fn session_changed(session: Option<AgentSessionDto>) -> ServiceEvent {
-        ServiceEvent::Agent(AgentEvent::SessionChanged(Box::new(session)))
-    }
-
-    #[test]
-    fn presence_requires_cloud_connection_and_fresh_local_service() {
-        let mut controller = controller();
-        let mut snapshot = snapshot_with_session();
-        snapshot.cloud_devices[1].is_online = true;
-        controller.replace_snapshot(&snapshot);
-        assert_eq!(controller.device_presence(&snapshot.cloud_devices[1]), None);
-        for state in [
-            CloudConnectionState::Connecting,
-            CloudConnectionState::Reconnecting,
-            CloudConnectionState::Disconnected,
-        ] {
-            let transition = controller.apply_event(&ServiceEvent::Agent(
-                AgentEvent::CloudConnectionChanged(CloudConnectionDto {
-                    state,
-                    ..CloudConnectionDto::default()
-                }),
-            ));
-            assert!(transition.changed);
-            assert_eq!(
-                controller.device_presence_key(&snapshot.cloud_devices[1]),
-                "devicePresenceUnknown"
-            );
-        }
-        controller.apply_event(&ServiceEvent::Agent(AgentEvent::CloudConnectionChanged(
-            CloudConnectionDto {
-                state: CloudConnectionState::Connected,
-                ..CloudConnectionDto::default()
-            },
-        )));
-        assert_eq!(
-            controller.device_presence(&snapshot.cloud_devices[1]),
-            Some(true)
-        );
-        // 本机标签不是在线证据。
-        assert_eq!(
-            controller.device_presence(&snapshot.cloud_devices[0]),
-            Some(false)
-        );
-        controller.mark_stale();
-        assert_eq!(controller.device_presence(&snapshot.cloud_devices[1]), None);
-        assert_eq!(
-            controller.cloud_connection().state,
-            CloudConnectionState::Connected
-        );
-        snapshot.cloud_connection.state = CloudConnectionState::Connected;
-        controller.replace_snapshot(&snapshot);
-        assert_eq!(
-            controller.device_presence(&snapshot.cloud_devices[1]),
-            Some(true)
-        );
-    }
-
-    #[test]
-    fn sign_out_clears_cloud_connection_and_ignores_late_connection_events() {
-        let mut controller = controller();
-        let mut snapshot = snapshot_with_session();
-        snapshot.cloud_connection = CloudConnectionDto {
-            state: CloudConnectionState::Reconnecting,
-            last_error: Some("private diagnostic".to_owned()),
-            last_error_reason: Some(ErrorReason::CloudUnreachable),
-        };
-        controller.replace_snapshot(&snapshot);
-        assert_eq!(
-            controller.cloud_connection().last_error_reason,
-            Some(ErrorReason::CloudUnreachable)
-        );
-        controller.apply_event(&session_changed(None));
-        assert_eq!(
-            controller.cloud_connection().state,
-            CloudConnectionState::Disconnected
-        );
-        assert!(controller.cloud_connection().last_error.is_none());
-        controller.apply_event(&ServiceEvent::Agent(AgentEvent::CloudConnectionChanged(
-            snapshot.cloud_connection.clone(),
-        )));
-        assert!(controller.cloud_connection().last_error.is_none());
-        snapshot.session = None;
-        controller.replace_snapshot(&snapshot);
-        assert!(controller.devices().is_empty());
-        assert!(!controller.cloud_connected());
-    }
-
-    #[test]
-    fn session_end_clears_devices_and_only_the_revoked_event_notifies() {
-        let mut controller = controller();
-        controller.replace_snapshot(&snapshot_with_session());
-        assert_eq!(controller.devices().len(), 2);
-
-        // 主动登出 / 删除本机设备：agent 只发 SessionChanged(None)，不提示。
-        let transition = controller.apply_event(&session_changed(None));
-        assert_eq!(transition.session_revoked, None);
-        assert!(controller.devices().is_empty());
-        assert!(controller.session().is_none());
-    }
-
-    #[test]
-    fn revoked_event_carries_the_reason_through() {
-        let mut controller = controller();
-        controller.replace_snapshot(&snapshot_with_session());
-        for reason in [
-            ErrorReason::DeviceUntrusted,
-            ErrorReason::SessionExpired,
-            ErrorReason::AccountDisabled,
-        ] {
-            let transition =
-                controller.apply_event(&ServiceEvent::Agent(AgentEvent::SessionRevoked(reason)));
-            assert_eq!(transition.session_revoked, Some(reason));
-        }
-        // 事件本身不改会话；随后的 SessionChanged(None) 才清空。
-        assert!(controller.session().is_some());
-        controller.apply_event(&session_changed(None));
-        assert!(controller.session().is_none());
-    }
-
-    #[test]
-    fn reconnect_snapshot_never_fabricates_a_revocation() {
-        let mut controller = controller();
-        controller.replace_snapshot(&snapshot_with_session());
-        // 重连快照里会话消失（可能是任何窗口主动登出）：没有 SessionRevoked 就不提示。
-        let transition = controller.replace_snapshot(&AgentSnapshot::default());
-        assert_eq!(transition.session_revoked, None);
-        assert!(controller.session().is_none());
     }
 
     #[test]
@@ -519,10 +242,51 @@ mod tests {
     }
 
     #[test]
-    fn only_account_events_report_change() {
+    fn linked_devices_and_discovery_events_update_state() {
         let mut controller = controller();
-        assert!(controller.apply_event(&session_changed(None)).changed);
-        // 下载进度等与账户无关的事件不应唤醒账户视图。
+        let device = LinkDeviceInfo {
+            fingerprint: "fp".to_owned(),
+            name: "Peer".to_owned(),
+            platform: None,
+            online: true,
+            paired_at: 1,
+            last_seen_at: 1,
+            default_save_dir: None,
+            path_style: None,
+            custom_name: None,
+            app_version: None,
+            cloud_device_id: None,
+            grants_control: false,
+            controllable: false,
+            revoked: false,
+        };
+        let linked_event = ServiceEvent::Agent(AgentEvent::LinkedDevicesChanged(vec![device]));
+        assert!(controller.apply_event(&linked_event).changed);
+        assert_eq!(controller.linked_devices().len(), 1);
+        let peer = LinkDiscoveredPeer {
+            fingerprint: None,
+            name: "Peer".to_owned(),
+            platform: None,
+            host: "192.168.1.2".to_owned(),
+            port: 17800,
+            app_version: None,
+            source: "mdns".to_owned(),
+        };
+        let discovered_event = ServiceEvent::Agent(AgentEvent::LinkDiscoveredChanged(vec![peer]));
+        assert!(controller.apply_event(&discovered_event).changed);
+        assert_eq!(controller.discovered().len(), 1);
+        controller.mark_stale();
+        assert!(controller.is_stale());
+    }
+
+    #[test]
+    fn only_pairing_and_link_events_report_change() {
+        let mut controller = controller();
+        let first = request("a");
+        let requests_event =
+            ServiceEvent::Agent(AgentEvent::LinkPairingRequestsChanged(vec![first]));
+        assert!(controller.apply_event(&requests_event).changed);
+        // 下载进度等与配对无关的事件不应唤醒设备视图。
         let unrelated = ServiceEvent::Daemon(fluxdown_protocol::DaemonEvent::TaskDeleted {
             task_id: "t".to_owned(),
         });

@@ -501,10 +501,10 @@ impl SettingsStore {
     pub fn shell(&self) -> &ShellStatusDto {
         &self.shell
     }
-    /// 是否存在「其他设备」（云账号的其他设备或已配对的局域网设备）。
+    /// 是否存在已配对的局域网设备。
     #[must_use]
     pub fn has_other_devices(&self) -> bool {
-        self.cloud_devices.iter().any(|device| !device.is_current) || self.linked_devices > 0
+        self.linked_devices > 0
     }
     #[must_use]
     pub fn session(&self) -> Option<&fluxdown_protocol::AgentSessionDto> {

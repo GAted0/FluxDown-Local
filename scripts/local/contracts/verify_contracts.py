@@ -699,6 +699,93 @@ def check_web_cloud_account_removed() -> int:
     return checked
 
 
+GPUI_ACCOUNT_MARKERS = [
+    "AccountRailButton",
+    "open_plan_purchase",
+    "AccountCommand::Auth",
+    "AccountCommand::Profile",
+    "AccountCommand::Device",
+    "AccountCommand::Plan",
+    "AccountCommand::Order",
+    "AccountCommand::Referral",
+    "AccountCommand::CloudEndpoint",
+    "AGENT_AUTH_",
+    "AGENT_PROFILE_",
+    "AGENT_DEVICE_",
+    "AGENT_PLAN_",
+    "AGENT_ORDER_",
+    "AGENT_REFERRAL_",
+    "AGENT_CLOUD_ENDPOINT_",
+    "AccountHostEvent::SessionRevoked",
+    "open_account",
+    "fetch_avatar",
+    "AccountAssets",
+    "CLOUD_ICON_PATH",
+    "CROWN_ICON_PATH",
+    "ActivityEntry::Account",
+    "settingsCatAccount",
+    "accountLoginDialogTitle",
+]
+
+
+def check_gpui_cloud_account_removed() -> int:
+    gpui_account_removed = [
+        "crates/account/src/avatar.rs",
+        "crates/account/src/avatar_crop.rs",
+        "crates/account/src/billing.rs",
+        "crates/account/src/profile_edit.rs",
+        "crates/account/src/rail.rs",
+        "crates/account/src/rpc.rs",
+        "crates/account/src/assets.rs",
+        "crates/account/src/pages/hero.rs",
+        "crates/account/src/pages/profile.rs",
+        "crates/account/src/pages/security.rs",
+        "crates/account/src/pages/cloud_features.rs",
+        "crates/account/src/pages/server_address.rs",
+        "crates/account/src/dialogs/avatar_crop.rs",
+        "crates/account/src/dialogs/code_step.rs",
+        "crates/account/src/dialogs/email.rs",
+        "crates/account/src/dialogs/login.rs",
+        "crates/account/src/dialogs/password.rs",
+        "crates/account/src/dialogs/password_field.rs",
+        "crates/account/src/dialogs/password_reset.rs",
+        "crates/account/src/dialogs/plan_purchase.rs",
+        "crates/account/src/dialogs/profile.rs",
+        "crates/account/src/dialogs/register.rs",
+    ]
+    for rel in gpui_account_removed:
+        if (ROOT / rel).exists():
+            fail(f"GPUI cloud account removal incomplete, file still exists: {rel}")
+    for rel in [
+        "crates/account/src/controller.rs",
+        "crates/account/src/host.rs",
+        "crates/account/src/link.rs",
+        "crates/account/src/view.rs",
+        "crates/account/src/pages/devices.rs",
+        "crates/account/src/dialogs/add_device.rs",
+        "crates/account/src/dialogs/device.rs",
+        "crates/account/src/dialogs/pairing_prompt.rs",
+    ]:
+        if not (ROOT / rel).is_file():
+            fail(f"GPUI pairing/local page file missing: {rel}")
+    checked = 0
+    for base in ["crates/account/src", "crates/app/src", "crates/settings/src", "crates/extensions/src"]:
+        for path in sorted((ROOT / base).rglob("*.rs")):
+            text = path.read_text(encoding="utf-8")
+            for marker in GPUI_ACCOUNT_MARKERS:
+                if marker in text:
+                    fail(
+                        "GPUI cloud account marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+            checked += 1
+    print(
+        f"OK  GPUI cloud account removed: files_absent={len(gpui_account_removed)} "
+        f"pairing_files_retained=8 source_files_checked={checked}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -860,6 +947,13 @@ def self_test() -> None:
         "SyncScopeView"
     ]
     assert gpui_sync_markers("fn local_settings_write() {}") == []
+    assert any(
+        marker in "AccountCommand::Auth { method, params }"
+        for marker in GPUI_ACCOUNT_MARKERS
+    )
+    assert not any(
+        marker in "fn local_pairing() {}" for marker in GPUI_ACCOUNT_MARKERS
+    )
     try:
         json.loads("{broken")
     except json.JSONDecodeError:
@@ -887,6 +981,7 @@ def main() -> int:
     check_cloud_offline_backend_removed()
     check_product_build_scope()
     check_web_cloud_account_removed()
+    check_gpui_cloud_account_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

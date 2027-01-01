@@ -220,7 +220,7 @@ fn task_list_section(ctx: &SectionContext) -> SettingsSection {
         ))
 }
 
-/// `ui.show_sidebar_devices` 三态：未设置 = 有其他设备（云账号其他设备 / 已配对设备）时
+/// `ui.show_sidebar_devices` 三态：未设置 = 有已配对局域网设备时
 /// 自动显示，与侧栏的判定一致。开关显示有效值。
 ///
 /// 该键不在云同步目录内：写入走设备本地路径（`sync:false`），隐藏设备区只影响本机。
