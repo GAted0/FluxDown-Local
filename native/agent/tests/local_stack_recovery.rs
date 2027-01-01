@@ -781,6 +781,7 @@ async fn legacy_sync_account_state_preserves_preferences_without_sync_requests()
         );
         assert!(snapshot["body"]["snapshot"].get("sync").is_none());
         observer.assert_no_legacy_sync_endpoints();
+        assert_eq!(observer.avatar_hits(), 0, "legacy avatar must not be fetched");
         if restart == 0 {
             let patched = rpc_call(
                 &mut client,
@@ -1310,6 +1311,7 @@ fn legacy_agent_state_fixture(observer_url: &str, with_account: bool) -> Value {
                     "email": "legacy@example.invalid",
                     "lastLoginAt": null,
                     "originId": null,
+                    "avatarUrl": format!("{observer_url}/api/v1/avatars/legacy-account.png"),
                     "membershipOrdinal": null
                 },
                 "entitlements": {},
@@ -1501,6 +1503,7 @@ struct ObserverCounts {
     remote_sse: AtomicUsize,
     remote_ws: AtomicUsize,
     offline: AtomicUsize,
+    avatar: AtomicUsize,
 }
 
 struct CloudObserver {
@@ -1625,6 +1628,10 @@ impl CloudObserver {
         self.counts.offline.load(Ordering::SeqCst)
     }
 
+    fn avatar_hits(&self) -> usize {
+        self.counts.avatar.load(Ordering::SeqCst)
+    }
+
     fn assert_no_product_cloud_hits(&self) {
         assert_eq!(self.product_hits(), 0, "unexpected product cloud request");
         assert_eq!(self.plan_catalog_hits(), 0, "removed plan catalog request");
@@ -1694,6 +1701,9 @@ async fn serve_cloud_observer(
         }
         if path.starts_with("/api/v1/offline/") {
             counts.offline.fetch_add(1, Ordering::SeqCst);
+        }
+        if path.starts_with("/api/v1/avatars/") {
+            counts.avatar.fetch_add(1, Ordering::SeqCst);
         }
         if path.starts_with("/api/v1/notifications/") {
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"

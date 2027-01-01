@@ -1,5 +1,5 @@
 use fluxdown_protocol::{
-    AgentLoginResult, AgentSessionDto, CloudPlan, CloudProfile, CloudUser, CloudUserStatus,
+    AgentLoginResult, AgentSessionDto, CloudPlan, CloudSubscription, CloudUser, CloudUserStatus,
     Entitlements, GatewayPatchParams, SessionDeviceDto,
 };
 use serde_json::json;
@@ -12,22 +12,14 @@ fn subscription_fields_default_and_round_trip() -> Result<(), serde_json::Error>
         serde_json::from_value(json!({ "code": "m30", "billingPeriodDays": 30 }))?;
     assert_eq!(card.billing_period_days, Some(30));
 
-    let legacy: CloudProfile =
-        serde_json::from_value(json!({ "id": "u", "email": "a@b.c", "currentPlan": null }))?;
-    assert_eq!(legacy.active_subscription, None);
-    let profile: CloudProfile = serde_json::from_value(json!({
-        "id": "u", "email": "a@b.c", "currentPlan": null,
-        "activeSubscription": {
-            "planCode": "m30", "planName": "月卡",
-            "startsAt": "2026-10-01T00:00:00Z", "endsAt": "2026-10-31T00:00:00Z"
-        }
+    let legacy: CloudSubscription = serde_json::from_value(json!({}))?;
+    assert_eq!(legacy.plan_code, "");
+    let sub: CloudSubscription = serde_json::from_value(json!({
+        "planCode": "m30", "planName": "月卡",
+        "startsAt": "2026-10-01T00:00:00Z", "endsAt": "2026-10-31T00:00:00Z"
     }))?;
-    let sub = profile.active_subscription.as_ref();
-    assert_eq!(sub.map(|s| s.plan_code.as_str()), Some("m30"));
-    assert_eq!(
-        sub.map(|s| s.ends_at.as_str()),
-        Some("2026-10-31T00:00:00Z")
-    );
+    assert_eq!(sub.plan_code, "m30");
+    assert_eq!(sub.ends_at, "2026-10-31T00:00:00Z");
 
     Ok(())
 }
@@ -46,7 +38,6 @@ fn session() -> AgentSessionDto {
             origin_id_changed: false,
             membership_ordinal: Some(7),
             has_password: Some(true),
-            avatar_url: None,
         },
         entitlements: Entitlements::default(),
         current_plan: None,

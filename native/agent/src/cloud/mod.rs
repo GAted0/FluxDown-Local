@@ -2,16 +2,11 @@
 
 mod api;
 mod auth;
-mod avatar;
 mod client;
 mod models;
 
 pub use api::CloudApi;
 pub(crate) use api::encode as encode_path_segment;
 pub use auth::CloudAuthService;
-pub(crate) use avatar::{
-    AvatarError, decode_param as decode_avatar_param, normalize as normalize_avatar,
-    resolve_value as resolve_avatar_value,
-};
 pub(crate) use client::RequestEpoch;
 pub use client::{CloudClient, CloudError};

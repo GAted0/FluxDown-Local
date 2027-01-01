@@ -43,11 +43,11 @@ pub use task_activity::{
 };
 
 pub use agent::{
-    AVATAR_SOURCE_MAX_BYTES, AgentLoginResult, AgentPreferencesDto, AgentPreferencesPatchResult,
-    AgentSessionDto, AuthVerificationDto, AvatarCrop, CUSTOM_CATEGORIES_PREF_KEY,
+    AgentLoginResult, AgentPreferencesDto, AgentPreferencesPatchResult, AgentSessionDto,
+    AuthVerificationDto, CUSTOM_CATEGORIES_PREF_KEY,
     CaptureCreateGroupParams, CapturePreviewParams, CaptureResolveParams, CategoryRouteDto,
     CategoryRuleDto, CloudConnectionDto, CloudConnectionState, CloudEndpointDto,
-    CloudEndpointSetParams, CloudPlan, CloudPlanCampaign, CloudPlanCampaignStage, CloudProfile,
+    CloudEndpointSetParams, CloudPlan, CloudPlanCampaign, CloudPlanCampaignStage,
     CloudSubscription, CloudUser, CloudUserStatus, CustomCategoryDto, DiagnosticCheckDto,
     DiagnosticLevel, DiagnosticRepairParams, DiagnosticsReportDto, Entitlements,
     FILE_ICON_PER_FILE_EXTENSIONS, GAME_MODE_CPU_THRESHOLD_PREF, GAME_MODE_DEFAULT_CPU_THRESHOLD,
@@ -65,7 +65,7 @@ pub use agent::{
     PlatformIntegrationDto, PlatformOpenPathParams, PlatformToggleParams,
     PlatformUrlProtocolParams, PluginFavoriteResultDto, PluginFavoriteSetRequest,
     PluginFavoritesDto, PowerAction, PowerArmParams, PowerLowSpeedCondition, PowerStatusDto,
-    PrivatePluginInstallRequest, PrivatePluginListDto, ProfileAvatarSetParams, ReleaseNoteDto,
+    PrivatePluginInstallRequest, PrivatePluginListDto, ReleaseNoteDto,
     SessionDeviceDto, ShellStatusDto, TrayUnavailableReason, UpdateFailure, UpdateInstallKind,
     UpdateManualReason, UpdatePhase, UpdateStatusDto,
 };

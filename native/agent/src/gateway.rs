@@ -28,7 +28,6 @@ use fluxdown_protocol::{
     RpcResponse, ServiceHello, ServiceRole, validate_first_request,
 };
 use futures_util::StreamExt;
-use reqwest::Method;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -307,87 +306,6 @@ impl GatewayService {
                 let token = self.state.lock().await.gateway_user_token.clone();
                 Ok(serde_json::json!({ "userToken": token }))
             }
-            method::AGENT_PROFILE_SEND_EMAIL_CODE => {
-                self.profile_request(Method::POST, "/email/code", None, false)
-                    .await
-            }
-            method::AGENT_PROFILE_SEND_NEW_EMAIL_CODE => {
-                self.profile_request(
-                    Method::POST,
-                    "/email/code/new",
-                    Some(params_or_empty(request.params)),
-                    false,
-                )
-                .await
-            }
-            method::AGENT_PROFILE_CHANGE_EMAIL => {
-                self.profile_request(
-                    Method::POST,
-                    "/email",
-                    Some(params_or_empty(request.params)),
-                    true,
-                )
-                .await
-            }
-            method::AGENT_PROFILE_SEND_PASSWORD_CODE => {
-                self.profile_request(Method::POST, "/password/code", None, false)
-                    .await
-            }
-            method::AGENT_PROFILE_CHANGE_PASSWORD => {
-                self.profile_request(
-                    Method::POST,
-                    "/password",
-                    Some(params_or_empty(request.params)),
-                    true,
-                )
-                .await
-            }
-            method::AGENT_PROFILE_SEND_DELETE_CODE => {
-                self.profile_request(Method::POST, "/delete/code", None, false)
-                    .await
-            }
-            method::AGENT_PROFILE_DELETE_ACCOUNT => {
-                self.delete_account(params_or_empty(request.params)).await
-            }
-            method::AGENT_PROFILE_RANDOM_ORIGIN_ID => {
-                self.profile_request(Method::GET, "/origin-id/random", None, false)
-                    .await
-            }
-            method::AGENT_PROFILE_CHECK_ORIGIN_ID => {
-                let params = params_or_empty(request.params);
-                match required_i64(&params, "value") {
-                    Ok(value) => {
-                        self.profile_request(
-                            Method::GET,
-                            &format!("/origin-id/check?value={value}"),
-                            None,
-                            false,
-                        )
-                        .await
-                    }
-                    Err(error) => Err(error),
-                }
-            }
-            method::AGENT_PROFILE_CHANGE_ORIGIN_ID => {
-                self.profile_request(
-                    Method::PUT,
-                    "/origin-id",
-                    Some(params_or_empty(request.params)),
-                    true,
-                )
-                .await
-            }
-            method::AGENT_PROFILE_CHANGE_NICKNAME => {
-                self.profile_request(
-                    Method::PUT,
-                    "/nickname",
-                    Some(params_or_empty(request.params)),
-                    true,
-                )
-                .await
-            }
-            method::AGENT_PROFILE_SET_AVATAR => self.set_avatar(request.params).await,
-            method::AGENT_PROFILE_CLEAR_AVATAR => self.clear_avatar().await,
             method::AGENT_PREFERENCES_PATCH => {
                 self.preferences_patch(params_or_empty(request.params))
                     .await
@@ -586,109 +504,6 @@ impl GatewayService {
             }
             _ => Err(RpcErrorData::new(ApplicationErrorCode::Unsupported, false)),
         }
-    }
-
-    /// 删除云账号：服务端 204 后按用户主动路径清本地会话（不发 `SessionRevoked`）。
-    /// 服务端同时广播的 `session.revoked(accountDeleted)` 可能先一步清掉会话，此时视为已完成。
-    async fn delete_account(
-        &self,
-        body: serde_json::Value,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let epoch = self.cloud.request_epoch();
-        self.cloud
-            .at_epoch(epoch)
-            .profile_call(Method::POST, "/delete", Some(&body))
-            .await
-            .map_err(cloud_error_data)?;
-        match self.cloud.clear_session_epoch(epoch).await {
-            Ok(()) => {}
-            Err(error) if error.code.as_deref() == Some("session_changed") => {}
-            Err(error) => return Err(cloud_error_data(error)),
-        }
-        Ok(serde_json::json!({ "ok": true }))
-    }
-
-    async fn profile_request(
-        &self,
-        method: Method,
-        suffix: &str,
-        body: Option<serde_json::Value>,
-        persist: bool,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let epoch = self.cloud.request_epoch();
-        let value = self
-            .cloud
-            .at_epoch(epoch)
-            .profile_call(method, suffix, body.as_ref())
-            .await
-            .map_err(cloud_error_data)?;
-        if persist {
-            self.cloud
-                .persist_profile(epoch, value.clone())
-                .await
-                .map_err(cloud_error_data)?;
-        }
-        drop(
-            self.cloud
-                .lock_epoch(epoch)
-                .await
-                .map_err(cloud_error_data)?,
-        );
-        // 原样透传的 `MeResponse` 里头像是云端相对路径：与会话投影一致地解析成绝对地址。
-        let mut value = value;
-        crate::cloud::resolve_avatar_value(&self.cloud.endpoint().base_url, &mut value);
-        Ok(value)
-    }
-
-    /// `agent.profile.setAvatar`：解码并规范化用户图片（阻塞线程池），上传后写回会话。
-    async fn set_avatar(
-        &self,
-        params: Option<serde_json::Value>,
-    ) -> Result<serde_json::Value, RpcErrorData> {
-        let params = parse_params::<fluxdown_protocol::ProfileAvatarSetParams>(params)?;
-        let avatar = tokio::task::spawn_blocking(move || {
-            crate::cloud::decode_avatar_param(&params.data)
-                .and_then(|source| crate::cloud::normalize_avatar(&source, params.crop))
-        })
-        .await
-        .map_err(|error| internal_error("avatar normalize join", error))?
-        .map_err(|error| {
-            tracing::debug!(error = %error, "avatar image rejected");
-            match error {
-                crate::cloud::AvatarError::Crop => invalid_field("crop"),
-                _ => invalid_field("data"),
-            }
-        })?;
-        let epoch = self.cloud.request_epoch();
-        let value = self
-            .cloud
-            .at_epoch(epoch)
-            .upload_avatar(avatar)
-            .await
-            .map_err(cloud_error_data)?;
-        let session = self
-            .cloud
-            .persist_profile(epoch, value)
-            .await
-            .map_err(cloud_error_data)?;
-        to_value(session)
-    }
-
-    /// `agent.profile.clearAvatar`：删除云端头像后写回会话。
-    async fn clear_avatar(&self) -> Result<serde_json::Value, RpcErrorData> {
-        let epoch = self.cloud.request_epoch();
-        let value = self
-            .cloud
-            .at_epoch(epoch)
-            .profile_call::<serde_json::Value>(Method::DELETE, "/avatar", None)
-            .await
-            .map_err(cloud_error_data)?;
-        let session = self
-            .cloud
-            .persist_profile(epoch, value)
-            .await
-            .map_err(cloud_error_data)?;
-        to_value(session)
     }
 
     // Keep prepare, link update, persistence, commit and their rollbacks in one serialized
@@ -1243,13 +1058,6 @@ fn required_string(params: &serde_json::Value, field: &str) -> Result<String, Rp
         .and_then(serde_json::Value::as_str)
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
-        .ok_or_else(|| invalid_field(field))
-}
-
-fn required_i64(params: &serde_json::Value, field: &str) -> Result<i64, RpcErrorData> {
-    params
-        .get(field)
-        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| invalid_field(field))
 }
 
@@ -2237,9 +2045,8 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 4] = [
+    const CLOUD_PREFIXES: [&str; 3] = [
         "agent.auth.",
-        "agent.profile.",
         "agent.pluginFavorite.",
         "agent.privatePlugin.",
     ];
@@ -2501,137 +2308,6 @@ mod tests {
         cancel: tokio_util::sync::CancellationToken,
         server_task: tokio::task::JoinHandle<Result<(), std::io::Error>>,
         cleanup: GatewayTestDirectory,
-    }
-
-    #[tokio::test]
-    async fn independent_connections_discard_profile_and_dispatch_from_previous_account() {
-        use axum::routing::{get, post};
-        use serde_json::json;
-
-        for _ in [true] {
-            let started = Arc::new(tokio::sync::Notify::new());
-            let release = Arc::new(tokio::sync::Notify::new());
-            let delayed = {
-                let started = started.clone();
-                let release = release.clone();
-                move || {
-                    let started = started.clone();
-                    let release = release.clone();
-                    async move {
-                        started.notify_one();
-                        release.notified().await;
-                        axum::Json(
-                            json!({"id": "A", "email": "", "nickname": "", "plan": "free", "status": "active", "createdAt": "", "entitlements": {}}),
-                        )
-                    }
-                }
-            };
-            let app = axum::Router::new()
-                .route("/api/v1/me", get(delayed))
-                .route("/api/v1/auth/logout", post(|| async { axum::http::StatusCode::NO_CONTENT }))
-                .route("/api/v1/auth/login", post(|axum::Json(body): axum::Json<serde_json::Value>| async move {
-                    let account = body["account"].as_str().expect("account");
-                    axum::Json(json!({
-                        "accessToken": format!("access-{account}"),
-                        "refreshToken": format!("refresh-{account}"),
-                        "expiresIn": 3600,
-                        "user": {"id": account, "email": "", "nickname": "", "plan": "free", "status": "active", "createdAt": ""},
-                        "entitlements": {},
-                        "device": {"id": "row", "deviceId": "device", "name": "", "createdAt": "", "lastSeenAt": ""}
-                    }))
-                }));
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-                .await
-                .expect("bind");
-            let address = listener.local_addr().expect("address");
-            let server =
-                tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
-            let gateway = TestGateway::new("account_response_epoch").await;
-            gateway
-                .service
-                .cloud
-                .set_endpoint(&format!("http://{address}"))
-                .await
-                .expect("endpoint");
-            gateway
-                .service
-                .auth
-                .login(&json!({"account": "A"}))
-                .await
-                .expect("login A");
-            let response_epoch = gateway.service.cloud.request_epoch();
-            let already_decoded_profile = {
-                let state = gateway.state.lock().await;
-                let session = state
-                    .credentials
-                    .as_ref()
-                    .expect("A credentials")
-                    .session
-                    .as_ref()
-                    .expect("A session");
-                serde_json::to_value(fluxdown_protocol::CloudProfile {
-                    user: session.user.clone(),
-                    entitlements: session.entitlements.clone(),
-                    current_plan: session.current_plan.clone(),
-                    purchase_credit_minor: 0,
-                    active_subscription: session.active_subscription.clone(),
-                })
-                .expect("decoded profile fixture")
-            };
-            // Two independent WS connections have independent lanes. Invoke their
-            // shared service concurrently, without an artificial global lane lock.
-            let old_connection = async {
-                gateway
-                    .service
-                    .profile_request(reqwest::Method::GET, "", None, true)
-                    .await
-                    .is_err()
-            };
-            let new_connection = async {
-                started.notified().await;
-                gateway.service.auth.logout().await.expect("logout A");
-                gateway
-                    .service
-                    .auth
-                    .login(&json!({"account": "B"}))
-                    .await
-                    .expect("login B");
-                release.notify_one();
-            };
-            let (rejected, ()) = tokio::time::timeout(Duration::from_secs(5), async {
-                tokio::join!(old_connection, new_connection)
-            })
-            .await
-            .expect("independent connections complete");
-            assert!(rejected);
-            // Also exercise the final commit boundary: transport may already
-            // have accepted A's response before B logs in. A transport-only
-            // epoch check cannot protect this separate state-lock acquisition.
-            let stale_error = gateway
-                .service
-                .cloud
-                .persist_profile(response_epoch, already_decoded_profile)
-                .await
-                .expect_err("decoded A profile cannot commit to B");
-            assert_eq!(stale_error.code.as_deref(), Some("session_changed"));
-            let state = gateway.state.lock().await;
-            assert_eq!(
-                state
-                    .credentials
-                    .as_ref()
-                    .expect("B credentials")
-                    .session
-                    .as_ref()
-                    .expect("B session")
-                    .user
-                    .id,
-                "B"
-            );
-            drop(state);
-            let snapshot = super::agent_snapshot(&gateway.service.events).expect("snapshot");
-            assert_eq!(snapshot.session.expect("projected B").user.id, "B");
-            server.abort();
-        }
     }
 
     impl TestGateway {
@@ -5055,6 +4731,169 @@ mod tests {
             (
                 "agent.referral.validate",
                 serde_json::json!({ "code": "flux", "planCode": "pro" }),
+            ),
+        ];
+        for (method, params) in removed_methods {
+            let response = socket_request(&mut socket, next_id, method, params).await;
+            next_id += 1;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method} must be explicitly rejected");
+            };
+            let data = failure.error.data.expect("application error data");
+            assert_eq!(
+                data.code,
+                ApplicationErrorCode::Unsupported,
+                "unexpected rejection for {method}"
+            );
+        }
+
+        let after_wire = host.wire_snapshot().await;
+        let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
+        assert_eq!(after_tasks, before_tasks);
+        assert_eq!(after_wire["sequence"], before_wire["sequence"]);
+        let before_snapshot = &before_wire["body"]["snapshot"];
+        let after_snapshot = &after_wire["body"]["snapshot"];
+        for key in [
+            "preferences",
+            "gateway",
+            "session",
+            "linkedDevices",
+            "linkPairingRequests",
+            "linkDiscovered",
+        ] {
+            assert_eq!(after_snapshot[key], before_snapshot[key], "{key} changed");
+        }
+        assert_eq!(
+            after_snapshot["daemon"]["queues"],
+            before_snapshot["daemon"]["queues"]
+        );
+        assert_eq!(outbound_hits.load(Ordering::SeqCst), before_outbound);
+        assert_rpc_alive(&mut socket, after_id).await;
+
+        stop.cancel();
+        outbound_server.await.expect("join outbound fixture");
+        host.finish().await;
+    }
+
+    #[tokio::test]
+    async fn removed_cloud_profile_rpcs_over_authenticated_rpc_leave_state_unchanged() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
+
+        fn task(task_id: &str) -> TaskDto {
+            serde_json::from_value(serde_json::json!({
+                "taskId": task_id, "url": "https://example.com/f",
+                "fileName": "f", "saveDir": "/tmp", "status": 2,
+                "downloadedBytes": 0, "totalBytes": 0, "createdAt": "1"
+            }))
+            .expect("task fixture")
+        }
+
+        fn queue() -> QueueDto {
+            QueueDto {
+                queue_id: "main".to_owned(),
+                name: "Main".to_owned(),
+                speed_limit_kbps: 0,
+                upload_limit_kbps: 0,
+                max_concurrent: 2,
+                default_save_dir: "/tmp".to_owned(),
+                position: 0,
+                default_segments: 8,
+                default_user_agent: String::new(),
+                is_running: true,
+                schedule_enabled: false,
+                schedule_start: String::new(),
+                schedule_stop: String::new(),
+                schedule_days: 127,
+            }
+        }
+
+        let host = TestGateway::new_server_mode("cloud_profile_rpc_socket", true, false).await;
+        host.patch_gateway(serde_json::json!({ "userToken": "flux2026abc" }))
+            .await;
+        host.service.events.replace_daemon_snapshot(DaemonSnapshot {
+            tasks: vec![task("fd-ci-before-1")],
+            queues: vec![queue()],
+            ..DaemonSnapshot::default()
+        });
+
+        let outbound_hits = Arc::new(AtomicUsize::new(0));
+        let hits = outbound_hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind outbound fixture");
+        let outbound_addr = listener.local_addr().expect("outbound fixture address");
+        let stop = tokio_util::sync::CancellationToken::new();
+        let stop_server = stop.clone();
+        let outbound_server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                axum::Router::new().fallback(move || {
+                    let hits = hits.clone();
+                    async move {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        (axum::http::StatusCode::NOT_FOUND, "{}")
+                    }
+                }),
+            )
+            .with_graceful_shutdown(stop_server.cancelled_owned())
+            .await
+            .expect("serve outbound fixture");
+        });
+        host.service
+            .cloud
+            .set_endpoint(&format!("http://{outbound_addr}"))
+            .await
+            .expect("set outbound fixture endpoint");
+
+        let before_wire = host.wire_snapshot().await;
+        let address = host.address().await;
+        let error = connect_rpc(address, "wrongkey000")
+            .await
+            .expect_err("wrong credential must be rejected");
+        assert!(rejected_with(&error, 401), "{error:?}");
+        let mut socket = connect_rpc(address, "flux2026abc")
+            .await
+            .expect("correct access key opens /rpc");
+        rpc_hello(&mut socket, 1).await;
+        let (mut next_id, before_tasks) = socket_task_fingerprint(&mut socket, 2).await;
+        let before_outbound = outbound_hits.load(Ordering::SeqCst);
+
+        let removed_methods = [
+            ("agent.profile.sendEmailCode", serde_json::json!({})),
+            ("agent.profile.sendNewEmailCode", serde_json::json!({})),
+            (
+                "agent.profile.changeEmail",
+                serde_json::json!({ "email": "new@example.invalid", "code": "123456" }),
+            ),
+            ("agent.profile.randomOriginId", serde_json::json!({})),
+            (
+                "agent.profile.checkOriginId",
+                serde_json::json!({ "value": 10001 }),
+            ),
+            (
+                "agent.profile.changeOriginId",
+                serde_json::json!({ "value": 10002 }),
+            ),
+            (
+                "agent.profile.changeNickname",
+                serde_json::json!({ "nickname": "Renamed" }),
+            ),
+            (
+                "agent.profile.setAvatar",
+                serde_json::json!({ "data": "iVBORw0KGgo=" }),
+            ),
+            ("agent.profile.clearAvatar", serde_json::json!({})),
+            ("agent.profile.sendPasswordCode", serde_json::json!({})),
+            (
+                "agent.profile.changePassword",
+                serde_json::json!({ "currentPassword": "old", "newPassword": "new" }),
+            ),
+            ("agent.profile.sendDeleteCode", serde_json::json!({})),
+            (
+                "agent.profile.deleteAccount",
+                serde_json::json!({ "code": "123456" }),
             ),
         ];
         for (method, params) in removed_methods {

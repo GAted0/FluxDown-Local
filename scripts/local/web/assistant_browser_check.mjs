@@ -66,6 +66,7 @@ if (countSyncRpc(syncControl) !== 2) {
 }
 const countRemoteRpc = (methods) => methods.filter((name) => name.startsWith("agent.remote.")).length;
 const countRemoteCloudApiPaths = (paths) => paths.filter((path) => path.startsWith("/api/v1/tasks/")).length;
+const countAvatarApiPaths = (paths) => paths.filter((path) => path.startsWith("/api/v1/avatars/")).length;
 const remoteControl = ["system.hello", "agent.remote.list", "agent.remote.reconnect"];
 if (countRemoteRpc(remoteControl) !== 2) {
   throw new Error("remote RPC counter control failed");
@@ -316,6 +317,9 @@ server = Bun.serve({
     },
   },
 });
+if (scenario === "legacy") {
+  legacyAccountSession.user.avatarUrl = `${server.url.origin}/api/v1/avatars/legacy-account.png`;
+}
 // Anything depending on the ephemeral port must run after Bun.serve.
 const fixtureUrl = `${server.url.origin}/fixture/fd-ci-after.bin`;
 tasks = [fixtureTask()];
@@ -375,6 +379,7 @@ function diagnostics() {
     removedAccount: countRemovedAccountRpc(rpcMethods),
     removedAccountControl: countRemovedAccountRpc(removedAccountControl),
     remoteCloudApiPaths: countRemoteCloudApiPaths(apiPaths),
+    avatarApiPaths: countAvatarApiPaths(apiPaths),
     cloudApiPaths: apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
       || path.startsWith("/api/v1/sync/") || path === "/api/v1/devices/current").length,
     ui: lastObserved ?? null,
@@ -430,6 +435,7 @@ async function readDownloads(target = "") {
   if (countRemoteRpc(rpcMethods) !== 0) throw new Error("cloud remote RPC observed");
   if (countRemovedAccountRpc(rpcMethods) !== 0) throw new Error("removed cloud account RPC observed");
   if (countRemoteCloudApiPaths(apiPaths) !== 0) throw new Error("cloud remote HTTP request observed");
+  if (countAvatarApiPaths(apiPaths) !== 0) throw new Error("legacy avatar HTTP request observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
   }
@@ -670,6 +676,7 @@ try {
   if (countRemoteRpc(rpcMethods) !== 0) throw new Error("cloud remote RPC observed");
   if (countRemovedAccountRpc(rpcMethods) !== 0) throw new Error("removed cloud account RPC observed");
   if (countRemoteCloudApiPaths(apiPaths) !== 0) throw new Error("cloud remote HTTP request observed");
+  if (countAvatarApiPaths(apiPaths) !== 0) throw new Error("legacy avatar HTTP request observed");
   if (apiPaths.some((path) => path.startsWith("/api/v1/notifications"))) {
     throw new Error("cloud notification HTTP request observed");
   }
@@ -799,6 +806,8 @@ try {
   const removedAccountRpc = countRemovedAccountRpc(rpcMethods);
   if (removedAccountRpc !== 0) throw new Error("removed cloud account RPC observed");
   const remoteCloudApiPaths = countRemoteCloudApiPaths(apiPaths);
+  const avatarApiPaths = countAvatarApiPaths(apiPaths);
+  if (avatarApiPaths !== 0) throw new Error("legacy avatar HTTP request observed");
   if (remoteCloudApiPaths !== 0) throw new Error("cloud remote HTTP request observed");
   const cloudApiPaths = apiPaths.filter((path) => path.startsWith("/api/v1/notifications")
     || path.startsWith("/api/v1/sync/") || path === "/api/v1/devices/current").length;
@@ -809,7 +818,7 @@ try {
     `preview=${previewOk} create_calls=${createCalls} created_visible=${createdVisible}`,
     `before_rows=${downloadUi.beforeRows} after_rows=${downloadUi.afterRows} dialogs=${downloadUi.dialogs}`,
     `local_settings_save_reload=passed`,
-    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 remote_rpc=${remoteRpc} remote_control=2 removed_account_rpc=${removedAccountRpc} remote_cloud_api_paths=${remoteCloudApiPaths} cloud_api_paths=${cloudApiPaths}`,
+    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 remote_rpc=${remoteRpc} remote_control=2 removed_account_rpc=${removedAccountRpc} remote_cloud_api_paths=${remoteCloudApiPaths} avatar_api_paths=${avatarApiPaths} cloud_api_paths=${cloudApiPaths}`,
     `assistant=${diagnostics().assistant} rpc_ids=${rpcIds.size}`,
   ].join(" ");
   summary.push(report);

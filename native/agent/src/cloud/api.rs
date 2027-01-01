@@ -44,10 +44,6 @@ impl CloudApi {
         self.client.member_download_token().await
     }
 
-    pub async fn profile(&self) -> Result<Value, CloudError> {
-        self.authed(Method::GET, "/api/v1/me", None::<&Value>).await
-    }
-
     /// 按 FluxCloud 时钟估计的当前 unix 毫秒；供配置同步的编辑时间戳使用。
     #[must_use]
     pub fn server_now_ms(&self) -> i64 {
@@ -162,59 +158,6 @@ impl CloudApi {
 
     pub(crate) fn session_changes(&self) -> tokio::sync::watch::Receiver<u64> {
         self.client.session_changes()
-    }
-
-    /// 账号资料重新读取或经令牌轮换变化的代次（见 [`super::CloudClient::profile_refreshes`]）。
-    pub(crate) fn profile_refreshes(&self) -> tokio::sync::watch::Receiver<u64> {
-        self.client.profile_refreshes()
-    }
-
-    pub async fn profile_call<P: Serialize>(
-        &self,
-        method: Method,
-        suffix: &str,
-        body: Option<&P>,
-    ) -> Result<Value, CloudError> {
-        self.authed(method, &format!("/api/v1/me{suffix}"), body)
-            .await
-    }
-
-    /// `PUT /me/avatar`：上传已规范化的头像（见 [`super::avatar::normalize`]），返回最新 `MeResponse`。
-    pub(crate) async fn upload_avatar(
-        &self,
-        avatar: super::avatar::Avatar,
-    ) -> Result<Value, CloudError> {
-        let body = super::client::RequestBody::Bytes {
-            content_type: avatar.content_type,
-            bytes: avatar.bytes,
-        };
-        self.client
-            .authenticated_body_epoch(
-                Method::PUT,
-                "/api/v1/me/avatar",
-                Some(body),
-                self.request_epoch(),
-            )
-            .await
-    }
-
-    pub(crate) async fn persist_profile(
-        &self,
-        epoch: super::client::RequestEpoch,
-        value: Value,
-    ) -> Result<fluxdown_protocol::AgentSessionDto, CloudError> {
-        let profile = serde_json::from_value::<fluxdown_protocol::CloudProfile>(value)
-            .map_err(|error| CloudError::invalid_response(error.to_string()))?;
-        self.client.persist_profile(epoch, profile).await
-    }
-
-    /// 重读 `GET /me` 并写回钉在 `epoch` 上的会话（套餐 / 权益变化时投影 `SessionChanged`）。
-    pub(crate) async fn refresh_profile(
-        &self,
-        epoch: super::client::RequestEpoch,
-    ) -> Result<(), CloudError> {
-        let value = self.at_epoch(epoch).profile().await?;
-        self.persist_profile(epoch, value).await.map(|_| ())
     }
 
     pub async fn clear_session(&self) -> Result<(), CloudError> {

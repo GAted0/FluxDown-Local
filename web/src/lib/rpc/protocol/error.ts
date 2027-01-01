@@ -43,9 +43,6 @@ export type ErrorReason =
   | 'wrongPassword'
   | 'rateLimited'
   | 'emailTaken'
-  | 'originIdTaken'
-  | 'originIdChangeNotAllowed'
-  | 'originIdAlreadyChanged'
   | 'accountDisabled'
   | 'registrationClosed'
   | 'registrationIncomplete'
@@ -93,7 +90,6 @@ export type ErrorReason =
   | 'syncInvalidHeaders'
   | 'syncCredentialRequired'
   | 'syncFeatureMissing'
-  | 'storageUnavailable'
   | 'unknown';
 
 /** Safe plugin diagnostics mirrored from `fluxdown_protocol::PluginFailureDetail`. */

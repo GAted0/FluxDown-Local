@@ -89,7 +89,15 @@
         "fn referral_codes",
         "fn delete_referral_code",
         "fn referral_records",
-        "fn validate_referral"
+        "fn validate_referral",
+        "/api/v1/me",
+        "/api/v1/me/avatar",
+        "fn profile(",
+        "fn profile_call",
+        "fn upload_avatar",
+        "fn persist_profile",
+        "fn refresh_profile",
+        "fn profile_refreshes"
       ]
     },
     {
@@ -140,7 +148,13 @@
         "referral_list_codes",
         "referral_delete_code",
         "referral_list_records",
-        "referral_validate"
+        "referral_validate",
+        "AGENT_PROFILE_",
+        "fn profile_request",
+        "fn set_avatar",
+        "fn clear_avatar",
+        "fn delete_account",
+        "resolve_avatar_value"
       ]
     },
     {
@@ -178,7 +192,26 @@
         "ReferralSelfUse",
         "ReferralAlreadyUsed",
         "ReferralPlanExcluded",
-        "ReferralCodeTaken"
+        "ReferralCodeTaken",
+        "CloudProfile",
+        "ProfileAvatarSetParams",
+        "AvatarCrop",
+        "AVATAR_SOURCE_MAX_BYTES",
+        "avatar_url",
+        "profile_refreshes",
+        "persist_profile",
+        "profile_call",
+        "resolve_avatar",
+        "decode_avatar",
+        "normalize_avatar",
+        "profile_request",
+        "set_avatar",
+        "clear_avatar",
+        "delete_account",
+        "OriginIdTaken",
+        "OriginIdChangeNotAllowed",
+        "OriginIdAlreadyChanged",
+        "StorageUnavailable"
       ]
     },
     {
@@ -240,6 +273,16 @@
       "tokens": ["CloudOrder", "CloudReferral", "default_order_status"]
     },
     {
+      "file": "native/protocol/src/agent.rs",
+      "tokens": [
+        "CloudProfile",
+        "ProfileAvatarSetParams",
+        "AvatarCrop",
+        "AVATAR_SOURCE_MAX_BYTES",
+        "avatar_url"
+      ]
+    },
+    {
       "file": "native/protocol/src/event.rs",
       "tokens": ["cloud_devices", "CloudDevicesChanged", "CloudDevice"]
     },
@@ -251,6 +294,10 @@
         "AGENT_DEVICE_DELETE",
         "AGENT_DEVICE_DISCONNECT"
       ]
+    },
+    {
+      "file": "native/protocol/src/method.rs",
+      "tokens": ["AGENT_PROFILE_"]
     },
     {
       "file": "native/protocol/src/method.rs",
@@ -274,6 +321,15 @@
       "tokens": ["CloudOrder", "CloudReferral"]
     },
     {
+      "file": "native/protocol/src/lib.rs",
+      "tokens": [
+        "CloudProfile",
+        "ProfileAvatarSetParams",
+        "AvatarCrop",
+        "AVATAR_SOURCE_MAX_BYTES"
+      ]
+    },
+    {
       "file": "native/protocol/src/error.rs",
       "tokens": [
         "PaymentDisabled",
@@ -288,6 +344,15 @@
         "ReferralAlreadyUsed",
         "ReferralPlanExcluded",
         "ReferralCodeTaken"
+      ]
+    },
+    {
+      "file": "native/protocol/src/error.rs",
+      "tokens": [
+        "OriginIdTaken",
+        "OriginIdChangeNotAllowed",
+        "OriginIdAlreadyChanged",
+        "StorageUnavailable"
       ]
     },
     {

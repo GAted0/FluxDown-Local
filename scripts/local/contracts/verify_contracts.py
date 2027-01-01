@@ -237,12 +237,13 @@ def client_method_table_issues(kind: str, source: str) -> list[str]:
             issues.append(f"{kind}: removed cloud device method returned: {name}")
         if name.startswith(("agent.plan.", "agent.order.", "agent.referral.")):
             issues.append(f"{kind}: removed cloud billing method returned: {name}")
+        if name.startswith("agent.profile."):
+            issues.append(f"{kind}: removed cloud profile method returned: {name}")
         if kind == "web" and (
             name == "agent.session.get"
             or name.startswith(
                 (
                     "agent.auth.",
-                    "agent.profile.",
                     "agent.plan.",
                     "agent.order.",
                     "agent.referral.",
@@ -829,6 +830,120 @@ def check_cloud_billing_removed() -> int:
     return 1
 
 
+CLOUD_PROFILE_REMOVED_MARKERS = [
+    "AGENT_PROFILE_",
+    "CloudProfile",
+    "ProfileAvatarSetParams",
+    "AvatarCrop",
+    "AVATAR_SOURCE_MAX_BYTES",
+    "avatar_url",
+    "profile_refreshes",
+    "persist_profile",
+    "profile_call",
+    "refresh_profile",
+    "upload_avatar",
+    "resolve_avatar",
+    "decode_avatar",
+    "normalize_avatar",
+    "profile_request",
+    "fn set_avatar",
+    "fn clear_avatar",
+    "fn delete_account",
+    "/api/v1/me/avatar",
+    "/origin-id",
+    "/nickname",
+    "/delete/code",
+    "OriginIdTaken",
+    "OriginIdChangeNotAllowed",
+    "OriginIdAlreadyChanged",
+    "StorageUnavailable",
+]
+
+
+def check_cloud_profile_api_removed() -> int:
+    for rel, markers in {
+        "native/protocol/src/method.rs": ["AGENT_PROFILE_"],
+        "native/protocol/src/agent.rs": [
+            "CloudProfile",
+            "ProfileAvatarSetParams",
+            "AvatarCrop",
+            "AVATAR_SOURCE_MAX_BYTES",
+            "avatar_url",
+        ],
+        "native/protocol/src/lib.rs": [
+            "CloudProfile",
+            "ProfileAvatarSetParams",
+            "AvatarCrop",
+            "AVATAR_SOURCE_MAX_BYTES",
+        ],
+        "native/protocol/src/error.rs": [
+            "OriginIdTaken",
+            "OriginIdChangeNotAllowed",
+            "OriginIdAlreadyChanged",
+            "StorageUnavailable",
+        ],
+        "native/agent/src/cloud/api.rs": [
+            "fn profile(",
+            "fn profile_call",
+            "fn upload_avatar",
+            "fn persist_profile",
+            "fn refresh_profile",
+            "fn profile_refreshes",
+            "/api/v1/me/avatar",
+        ],
+        "native/agent/src/cloud/client.rs": [
+            "profile_refreshes",
+            "persist_profile",
+            "CloudProfile",
+            "resolve_user",
+        ],
+        "native/agent/src/gateway.rs": [
+            "AGENT_PROFILE_",
+            "fn profile_request",
+            "fn set_avatar",
+            "fn clear_avatar",
+            "fn delete_account",
+            "resolve_avatar_value",
+        ],
+        "web/src/lib/rpc/protocol/error.ts": [
+            "originIdTaken",
+            "originIdChangeNotAllowed",
+            "originIdAlreadyChanged",
+            "storageUnavailable",
+        ],
+        "web/src/lib/rpc/protocol/agent.ts": ["avatarUrl"],
+        "web/src/pages/settings/sections/account/errorText.ts": ["accountOriginIdError"],
+    }.items():
+        text = read(rel)
+        for marker in markers:
+            if marker in text:
+                fail(f"cloud profile API marker returned: {rel} :: {marker}")
+    for base in ["native/protocol/src", "native/agent/src", "web/src"]:
+        for path in sorted((ROOT / base).rglob("*")):
+            if path.suffix not in {".rs", ".ts", ".tsx"} or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            for marker in CLOUD_PROFILE_REMOVED_MARKERS:
+                if marker in text:
+                    fail(
+                        "cloud profile API marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+    for rel, marker in [
+        ("native/protocol/src/agent.rs", "pub struct CloudUser"),
+        ("native/protocol/src/agent.rs", "pub struct AgentSessionDto"),
+        ("native/protocol/src/agent.rs", "pub struct CloudPlan"),
+        ("native/protocol/src/method.rs", "AGENT_AUTH_LOGIN"),
+        ("native/agent/src/cloud/client.rs", "persist_refreshed"),
+        ("native/agent/src/gateway.rs", "AGENT_LINK_"),
+        ("web/src/lib/rpc/protocol/agent.ts", "CloudPlan"),
+    ]:
+        if marker not in read(rel):
+            fail(f"cloud profile removal lost retained marker: {rel} :: {marker}")
+    print("OK  cloud profile/avatar APIs removed; local auth and LAN retained")
+    return 1
+
+
 def check_cloud_device_api_removed() -> int:
     for rel, markers in {
         "native/protocol/src/agent.rs": ["CloudDevice", "effective_path_style"],
@@ -1041,6 +1156,12 @@ def self_test() -> None:
             and restored_method in issue
             for issue in protocol_method_issues(restored_billing, policy)
         )
+    restored_profile = [*baseline, "agent.profile.changeNickname"]
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.profile.changeNickname" in issue
+        for issue in protocol_method_issues(restored_profile, policy)
+    )
     outbound = load_fixture("outbound_baseline.json")
     assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
     assert any(
@@ -1196,6 +1317,7 @@ def main() -> int:
     check_gpui_cloud_account_removed()
     check_cloud_device_api_removed()
     check_cloud_billing_removed()
+    check_cloud_profile_api_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

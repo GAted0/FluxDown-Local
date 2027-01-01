@@ -82,9 +82,6 @@ pub struct CloudClient {
     store: Arc<StateStore>,
     refresh: Arc<Mutex<()>>,
     session_generation: watch::Sender<u64>,
-    /// 账号资料（套餐 / 权益 / 会员卡）重新读取或经令牌轮换发生变化的代次；AI 助手据此重拉额度。
-    /// 账号切换不推进它（那由 `session_generation` 表达）。
-    profile_refreshes: watch::Sender<u64>,
     /// 会话被清除（退出 / 刷新令牌被拒 / 远端撤销）时投影 `SessionChanged(None)`，
     /// 让 UI 与 agent 私有状态永不脱节。
     events: Option<AgentEventHub>,
@@ -154,7 +151,6 @@ impl CloudClient {
             store,
             refresh: Arc::new(Mutex::new(())),
             session_generation: watch::channel(0).0,
-            profile_refreshes: watch::channel(0).0,
             events: None,
             clock_offset_ms: Arc::new(AtomicI64::new(0)),
         })
@@ -418,7 +414,7 @@ impl CloudClient {
         &self,
         auth: AuthResponse,
     ) -> Result<fluxdown_protocol::AgentSessionDto, CloudError> {
-        let session = auth.session(&self.current_base_url());
+        let session = auth.session();
         {
             let mut state = self.state.lock().await;
             self.session_generation
@@ -441,8 +437,8 @@ impl CloudClient {
     /// 刷新成功后落盘轮换出的令牌；只在凭证仍是被刷新的那一份时写入，
     /// 登出 / 撤销期间完成的刷新结果不得让会话复活。
     ///
-    /// 轮换响应带回云端实时解析的套餐 / 权益：与本地会话不同时投影 `SessionChanged` 并推进
-    /// [`Self::profile_refreshes`]，否则套餐变化（后台改套餐、官网购买、会员卡到期）要等重启才看得到。
+    /// 轮换响应带回云端实时解析的套餐 / 权益：与本地会话不同时投影 `SessionChanged`，
+    /// 否则套餐变化（后台改套餐、官网购买、会员卡到期）要等重启才看得到。
     ///
     /// 新令牌写进内存即可使用，旧令牌在云端已被轮换：落盘失败不让本次请求失败，而是重试并记录错误
     /// （见 [`Self::persist_rotation`]）。磁盘仍是旧令牌时，下次启动靠云端对上一代令牌的重放自愈。
@@ -452,7 +448,7 @@ impl CloudClient {
         rotated_from: &str,
     ) -> Result<String, CloudError> {
         let access_token = auth.access_token.clone();
-        let session = auth.session(&self.current_base_url());
+        let session = auth.session();
         let changed = {
             let mut state = self.state.lock().await;
             let changed = match state.credentials.as_ref() {
@@ -478,9 +474,6 @@ impl CloudClient {
             });
             changed
         };
-        if changed {
-            self.bump_profile_refreshes();
-        }
         self.persist_rotation().await;
         Ok(access_token)
     }
@@ -500,50 +493,6 @@ impl CloudClient {
             tracing::warn!(error = %error, "persisting rotated FluxCloud tokens failed; retrying");
             tokio::time::sleep(*delay).await;
         }
-    }
-
-    /// 资料重新读取（`GET /me`）或修改成功后写回无令牌会话：内容有变才投影 `SessionChanged` 并原子持久化；
-    /// 无论是否变化都推进 [`Self::profile_refreshes`]——用户点了「刷新」，账号维度的额度也要跟着重拉。
-    pub(crate) async fn persist_profile(
-        &self,
-        epoch: RequestEpoch,
-        profile: fluxdown_protocol::CloudProfile,
-    ) -> Result<fluxdown_protocol::AgentSessionDto, CloudError> {
-        let (updated, changed) = {
-            let mut state = self.lock_epoch(epoch).await?;
-            let session = state
-                .credentials
-                .as_mut()
-                .and_then(|credentials| credentials.session.as_mut())
-                .ok_or_else(CloudError::unauthorized)?;
-            let mut next = session.clone();
-            next.user = profile.user;
-            super::avatar::resolve_user(&self.current_base_url(), &mut next.user);
-            next.entitlements = profile.entitlements;
-            next.current_plan = profile.current_plan;
-            next.active_subscription = profile.active_subscription;
-            let changed = next != *session;
-            if changed {
-                *session = next;
-                if let Some(events) = &self.events {
-                    events.publish(AgentEvent::SessionChanged(Box::new(Some(session.clone()))));
-                }
-            }
-            (session.clone(), changed)
-        };
-        self.bump_profile_refreshes();
-        if changed {
-            self.store
-                .persist(&self.state)
-                .await
-                .map_err(CloudError::from_state)?;
-        }
-        Ok(updated)
-    }
-
-    fn bump_profile_refreshes(&self) {
-        self.profile_refreshes
-            .send_modify(|generation| *generation = generation.wrapping_add(1));
     }
 
     /// 当前登录账号 id；未登录为 `None`。
@@ -926,11 +875,6 @@ impl CloudClient {
 
     pub(crate) fn session_changes(&self) -> watch::Receiver<u64> {
         self.session_generation.subscribe()
-    }
-
-    /// 见 [`Self::profile_refreshes`] 字段说明。
-    pub(crate) fn profile_refreshes(&self) -> watch::Receiver<u64> {
-        self.profile_refreshes.subscribe()
     }
 
     async fn send_stream_once<P: Serialize + ?Sized>(
@@ -1377,9 +1321,6 @@ impl CloudError {
             Some("wrong_password") => Some(ErrorReason::WrongPassword),
             Some("rate_limited") => Some(ErrorReason::RateLimited),
             Some("email_taken") => Some(ErrorReason::EmailTaken),
-            Some("origin_id_taken") => Some(ErrorReason::OriginIdTaken),
-            Some("origin_id_change_not_allowed") => Some(ErrorReason::OriginIdChangeNotAllowed),
-            Some("origin_id_already_changed") => Some(ErrorReason::OriginIdAlreadyChanged),
             Some("account_disabled") => Some(ErrorReason::AccountDisabled),
             Some("registration_closed") => Some(ErrorReason::RegistrationClosed),
             Some("registration_incomplete") => Some(ErrorReason::RegistrationIncomplete),
@@ -1396,7 +1337,6 @@ impl CloudError {
             Some(
                 "notify_target_invalid" | "notify_kind_unavailable" | "notify_email_unverified",
             ) => Some(ErrorReason::NotifyTargetInvalid),
-            Some("storage_unavailable") => Some(ErrorReason::StorageUnavailable),
             _ => None,
         };
         by_code.or(match self.status {
@@ -1425,8 +1365,6 @@ impl CloudError {
             Some(ErrorReason::RateLimited) => (ApplicationErrorCode::Unavailable, true),
             Some(
                 ErrorReason::EmailTaken
-                | ErrorReason::OriginIdTaken
-                | ErrorReason::OriginIdAlreadyChanged
                 | ErrorReason::RegistrationIncomplete
                 | ErrorReason::DeviceLimit
                 | ErrorReason::OnlineDeviceLimit
@@ -1434,11 +1372,9 @@ impl CloudError {
                 | ErrorReason::TaskDeviceMismatch
                 | ErrorReason::NotifyChannelLimit,
             ) => (ApplicationErrorCode::Conflict, false),
-            Some(
-                ErrorReason::RegistrationClosed
-                | ErrorReason::OriginIdChangeNotAllowed
-                | ErrorReason::NotifyDisabled,
-            ) => (ApplicationErrorCode::Unsupported, false),
+            Some(ErrorReason::RegistrationClosed | ErrorReason::NotifyDisabled) => {
+                (ApplicationErrorCode::Unsupported, false)
+            }
             Some(ErrorReason::MailNotConfigured) => (ApplicationErrorCode::Unavailable, false),
             Some(ErrorReason::CloudUnreachable | ErrorReason::TargetDeviceOffline) => {
                 (ApplicationErrorCode::Unavailable, true)
@@ -2342,7 +2278,7 @@ mod tests {
     /// 令牌轮换带回的套餐变化要投影给 UI 并推进资料刷新代次（此前只写进内存，重启才看得到）；
     /// 账号维度没变的轮换（设备在线信息每次都变）不投影。资料重读内容没变不投影，但仍推进代次。
     #[tokio::test]
-    async fn rotation_and_profile_reads_project_only_account_changes() {
+    async fn rotation_projects_only_account_changes() {
         let plan = Arc::new(std::sync::Mutex::new("free"));
         let app = Router::new().route(
             "/api/v1/auth/refresh",
@@ -2379,19 +2315,14 @@ mod tests {
             crate::event_hub::AgentEventHub::new(fluxdown_protocol::AgentSnapshot::default());
         let client = client.with_events(events.clone());
         let (mut receiver, _) = events.subscribe_and_snapshot();
-        let mut refreshes = client.profile_refreshes();
-
         client
             .refresh_session(true)
             .await
             .expect("baseline rotation");
         assert_eq!(recorded_session_events(&mut receiver), ["session:true"]);
-        assert!(refreshes.has_changed().expect("refreshes open"));
-        refreshes.borrow_and_update();
 
         client.refresh_session(true).await.expect("steady rotation");
         assert!(recorded_session_events(&mut receiver).is_empty());
-        assert!(!refreshes.has_changed().expect("refreshes open"));
 
         *plan.lock().expect("plan lock") = "pro";
         client
@@ -2399,8 +2330,6 @@ mod tests {
             .await
             .expect("upgrade rotation");
         assert_eq!(recorded_session_events(&mut receiver), ["session:true"]);
-        assert!(refreshes.has_changed().expect("refreshes open"));
-        refreshes.borrow_and_update();
         assert_eq!(
             events.inspect(|snapshot| snapshot
                 .session
@@ -2409,19 +2338,6 @@ mod tests {
             Some("pro".to_owned())
         );
 
-        let profile = serde_json::from_value::<fluxdown_protocol::CloudProfile>(json!({
-            "id": "u1",
-            "email": "user@example.com",
-            "plan": "pro",
-            "entitlements": { "aiDailyMessages": 30 }
-        }))
-        .expect("profile");
-        client
-            .persist_profile(client.request_epoch(), profile)
-            .await
-            .expect("unchanged profile");
-        assert!(recorded_session_events(&mut receiver).is_empty());
-        assert!(refreshes.has_changed().expect("refreshes open"));
         drop(client);
         drop(state);
         drop(store);

@@ -84,7 +84,6 @@
     "all_methods_symbol": "ALL_METHODS",
     "removable_prefixes": [
       "agent.auth.",
-      "agent.profile.",
       "agent.cloud.",
       "agent.privatePlugin.",
       "agent.plugin.",
@@ -103,7 +102,8 @@
       "agent.device.",
       "agent.plan.",
       "agent.order.",
-      "agent.referral."
+      "agent.referral.",
+      "agent.profile."
     ],
     "preserved_must_exist": [
       "system.hello",

@@ -72,12 +72,6 @@ pub enum ErrorReason {
     RateLimited,
     /// FluxCloud：邮箱已被注册。
     EmailTaken,
-    /// FluxCloud：目标 Origin ID 已被占用。
-    OriginIdTaken,
-    /// FluxCloud：当前权益不允许自助修改 Origin ID。
-    OriginIdChangeNotAllowed,
-    /// FluxCloud：Origin ID 的一次修改机会已使用。
-    OriginIdAlreadyChanged,
     /// FluxCloud：账号已被停用。
     AccountDisabled,
     /// FluxCloud：服务端关闭了注册。
@@ -172,8 +166,6 @@ pub enum ErrorReason {
     NotifyTargetInvalid,
     /// 提示音试听：文件缺失、格式不受支持或系统无可用播放器。
     SoundUnplayable,
-    /// 云端对象存储未启用 / 未配置（如头像上传）。
-    StorageUnavailable,
     /// 云同步补填：请求头格式不正确（须为「名称: 值」行或字符串值的 JSON 对象）。
     SyncInvalidHeaders,
     /// 云同步补填：缺少必填的凭据，`field` 为缺少的字段名。
