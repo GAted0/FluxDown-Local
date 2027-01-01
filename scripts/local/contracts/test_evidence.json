@@ -268,7 +268,9 @@
         {
           "file": "native/agent/src/state.rs",
           "functions": [
-            "legacy_remote_and_offline_state_fields_are_ignored"
+            "legacy_remote_and_offline_state_fields_are_ignored",
+            "legacy_cloud_bindings_migrate_once_and_preserve_user_files",
+            "legacy_cloud_migration_save_failure_keeps_original_file"
           ]
         },
         {

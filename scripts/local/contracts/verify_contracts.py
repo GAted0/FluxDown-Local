@@ -13,6 +13,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -538,6 +539,66 @@ def check_cloud_offline_backend_removed() -> int:
     return checked
 
 
+def check_product_build_scope() -> int:
+    manifest = tomllib.loads(read("Cargo.toml"))
+    workspace = manifest.get("workspace", {})
+    forbidden = {
+        "fluxdown_offline_worker",
+        "fluxdown-offline-worker",
+        "fluxdown_ui_offline",
+    }
+    forbidden_product_tokens = forbidden | {
+        "fluxdown_cli",
+        "fluxdown_nmh",
+        "fluxdown_mobile",
+    }
+    checked = 0
+    for pattern in workspace.get("members", []):
+        glob_pattern = pattern if pattern.endswith("Cargo.toml") else f"{pattern}/Cargo.toml"
+        for path in sorted(ROOT.glob(glob_pattern)):
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+            name = (data.get("package") or {}).get("name", "")
+            if name in forbidden:
+                fail(f"forbidden workspace member in retained product scope: {name}")
+            checked += 1
+    for item in workspace.get("default-members", []):
+        if any(token in str(item) for token in forbidden):
+            fail(f"forbidden workspace default member: {item}")
+        checked += 1
+    windows = read("scripts/local/platform/build_windows_portable.py")
+    dockerfile = read("docker/server.Dockerfile")
+    docker_script = read("scripts/local/platform/build_docker.py")
+    for rel_path, text in [
+        ("scripts/local/platform/build_windows_portable.py", windows),
+        ("docker/server.Dockerfile", dockerfile),
+        ("scripts/local/platform/build_docker.py", docker_script),
+    ]:
+        for token in forbidden_product_tokens:
+            if token in text:
+                fail(f"forbidden product build token in {rel_path}: {token}")
+            checked += 1
+    main_exes = re.search(r"MAIN_EXES\s*=\s*\[(.*?)\]", windows, re.S)
+    assert main_exes is not None
+    names = set(re.findall(r'"([^"]+\.exe)"', main_exes.group(1)))
+    if names != {"fluxdown-desktop.exe", "fluxdown-agent.exe", "fluxdownd.exe"}:
+        fail(f"Windows portable executable scope drift: {sorted(names)}")
+    docker_packages = set(re.findall(r"-p\s+([a-zA-Z0-9_]+)", dockerfile))
+    if not docker_packages or not docker_packages <= {"fluxdown_agent", "fluxdown_daemon"}:
+        fail(f"Docker build package scope drift: {sorted(docker_packages)}")
+    for required in [
+        "COPY --from=server /usr/local/bin/fluxdown-agent /usr/local/bin/fluxdownd /app/",
+        "cargo build --release --locked -p fluxdown_agent --features web-ui",
+        "cargo build --release --locked -p fluxdown_daemon",
+    ]:
+        if required not in dockerfile:
+            fail(f"Docker scope assertion missing: {required!r}")
+    print(
+        f"OK  product build scope: workspace_members={checked} "
+        f"windows_exes={len(names)} docker_packages={len(docker_packages)}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -718,6 +779,7 @@ def main() -> int:
     check_gpui_sync_removed()
     check_gpui_offline_removed()
     check_cloud_offline_backend_removed()
+    check_product_build_scope()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

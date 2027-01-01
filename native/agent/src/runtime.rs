@@ -166,6 +166,7 @@ async fn run_agent_with_paths_and_cloud_base(
         .load()
         .await
         .map_err(|error| StartupError::new(AgentStartupFailureKind::DataDir, error))?;
+    store.migrate_legacy_cloud_bindings(&mut state).await;
     initialize_device_identity(&mut state, &store, server_config, &paths.daemon_data_dir)
         .await
         .map_err(|error| StartupError::new(AgentStartupFailureKind::DataDir, error))?;

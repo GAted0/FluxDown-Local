@@ -118,6 +118,7 @@ pub async fn start_embedded(
         Err(error) => return Err(error.into()),
     };
     let mut state = store.load().await?;
+    store.migrate_legacy_cloud_bindings(&mut state).await;
     // 嵌入式宿主没有对外监听端口：不论持久化状态如何都不是局域网可达。
     state.gateway.lan_active = false;
     let new_device = state.device_id.is_empty();

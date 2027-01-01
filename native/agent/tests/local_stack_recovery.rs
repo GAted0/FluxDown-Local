@@ -708,6 +708,14 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         std::fs::read(changed_dir.join("paused.bin")).expect("restarted paused save file"),
         paused_downloaded
     );
+    let persisted: Value = serde_json::from_slice(
+        &std::fs::read(root.join("agent").join("agent-state.json"))
+            .expect("read migrated legacy state"),
+    )
+    .expect("decode migrated legacy state");
+    for key in ["offlineBindings", "accountStash", "accountUid"] {
+        assert!(persisted.get(key).is_none(), "{key}");
+    }
     observer.assert_only_plan_catalog_product_hits();
 
     drop(restarted);
@@ -824,6 +832,9 @@ async fn legacy_sync_account_state_preserves_preferences_without_sync_requests()
         .expect("decode persisted legacy sync account state");
         assert!(persisted.get("syncEntries").is_none());
         assert!(persisted.get("syncCollections").is_none());
+        for key in ["offlineBindings", "accountStash", "accountUid"] {
+            assert!(persisted.get(key).is_none(), "{key}");
+        }
         assert_eq!(
             persisted["preferences"]["values"]["legacy.keep"],
             json!("yes")

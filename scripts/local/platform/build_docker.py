@@ -396,7 +396,9 @@ def main() -> int:
             "/bin/sh",
             image_ref,
             "-c",
-            "test -x /app/fluxdown-agent && test -x /app/fluxdownd && test -d /data && echo OK",
+            "test -x /app/fluxdown-agent && test -x /app/fluxdownd && test -d /data && "
+            "test ! -e /app/fluxdown && test ! -e /app/fluxdown-cli && "
+            "test ! -e /app/fluxdown-nmh && test ! -e /app/fluxdown_offline_worker && echo OK",
         ]
     )
     common.run(

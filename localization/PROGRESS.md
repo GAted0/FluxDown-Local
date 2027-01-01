@@ -21,6 +21,7 @@
 - **D4 当前状态**：协议 `AgentSnapshot.remote_tasks`/`RemoteTasksChanged`/远控 DTO/命令、`AgentState`/`AccountRuntimeData` 的 remote 元数据、GPUI 远控行/模型/Store 残留已移除；旧快照/旧状态含历史字段可读且不恢复远控；R1 observer 增加远控 REST/WS/SSE 零请求断言与可命中反向探测；提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **E1 当前状态**：GPUI 云离线下载页、导航/活动栏/命令面板/快捷键、`agent.offline.*` 调用与 visibility 后台轮询、新建下载云离线混合入口、旧布局/旧账号缓存消费与 `fluxdown_ui_offline` 依赖已移除；本地任务、配对 LAN 下发与 Web 原有无离线功能保留；提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **E2 当前状态**：Agent `OfflineService`/`offline_task`/`with_offline`、`agent.offline.*` 七个方法、云离线 DTO/能力/错误原因、`native/agent/src/offline/**`、`native/protocol/src/cloud_offline.rs`、`native/offline_worker/**` 与账号离线绑定缓存已移除；旧离线状态/地址不再续签或删除；本地任务与普通下载链路保留；**待 CI 验证**。
+- **E3 当前状态**：已补构建作用域断言（Windows 三入口、Docker 仅 agent/daemon、拒绝 Worker/额外 CLI/移动端/扩展/NMH）与旧云绑定可重复原子本地迁移；历史无账号/旧配置/完成暂停失败/残缺记录/两次重启/保存失败均覆盖；**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -171,6 +172,14 @@
 - **合同/文档**：`outbound_baseline.json` 迁入 offline 模块/协议/节点 removed 与 offline 代码标记；`verify_contracts.py` 新增 `check_cloud_offline_backend_removed`；`test_evidence.json` 新增 `cloud-offline-backend-removed`。
 - **验证状态**：本机未运行构建、测试、格式化或容器；E2 修改的 GitHub Actions 结果**待 CI 验证**。
 - **CI 修复**：`e2da6377a` 的 `cargo fmt --all --check` 报出 `capture.rs`、`cloud/api.rs`、`gateway.rs` 与 `protocol/src/method.rs` 换行/尾空行差异；已按 rustfmt 形态修正，修复提交待同 SHA CI 验证。
+
+## E3 作用域阻断与旧云绑定本地迁移（本轮；待 CI 验证）
+
+- **作用域断言**：`verify_contracts.py::check_product_build_scope` 检查 Cargo workspace 成员/default-members、Windows 便携构建脚本、Dockerfile 与 Docker 构建脚本，拒绝 `fluxdown_offline_worker`/`fluxdown_ui_offline` 及额外 CLI/移动端/NMH 进入工作区成员或产品构建；Windows 仅允许 desktop/agent/daemon 三个主 EXE；Docker 构建包仅允许 `fluxdown_agent`/`fluxdown_daemon`。
+- **构建产物断言**：`build_windows_portable.py` 拒绝 Worker/额外 CLI/NMH 可执行文件进入 ZIP；`build_docker.py` 检查最终镜像 `/app` 不存在 `/app/fluxdown`、`/app/fluxdown-cli`、`/app/fluxdown-nmh`、`/app/fluxdown_offline_worker`。
+- **本地迁移**：`AgentState` 读入历史 `offlineBindings`/`accountStash`/`accountUid`/`remoteTasks`/`remoteBindings` 时仅置内存迁移标记；`StateStore::migrate_legacy_cloud_bindings` 原子保存规范化状态，保存失败保留原文件并在下次启动重试；`runtime.rs` 与 `embedded.rs` 启动均执行；不调用远端、不重放、不删本地文件。
+- **迁移测试**：`legacy_cloud_bindings_migrate_once_and_preserve_user_files` 覆盖无账号/旧配置/历史完成、暂停、失败与残缺绑定、重复两次重启/读取、用户文件保留；`legacy_cloud_migration_save_failure_keeps_original_file` 覆盖保存失败保留原状态；`local_stack_recovery` 合成旧账号与无账号场景断言迁移后不再含旧字段且 observer `/api/v1/offline/*` 零请求。
+- **验证状态**：本机未运行构建、测试、格式化或容器；E3 修改的 GitHub Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

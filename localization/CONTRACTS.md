@@ -67,6 +67,10 @@ E2 云离线后端：`OfflineService`、`agent.offline.*` 七个方法、云离�
 与旧 `offline_bindings` 账号缓存已移除；旧 `offlineBindings`/`accountStash` 状态可读但忽略，不续签、不删除、不请求
 `/api/v1/offline/*`。七个旧方法通过有效凭据 `/rpc` 明确拒绝且前后状态与出站计数不变；本地任务创建/暂停/恢复/重启保留。
 
+E3 作用域与迁移：Windows 便携只构建 desktop/agent/daemon，Docker 只构建 agent/daemon，构建脚本/最终产物断言拒绝
+Worker、额外 CLI、移动端、扩展与 NMH 回归；历史 `offlineBindings`/`accountStash`/`accountUid` 只做本地原子清理，
+保存失败保留原文件，重试可重复，不请求远端、不重放、不覆盖用户下载文件。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

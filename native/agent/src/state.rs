@@ -54,7 +54,19 @@ pub struct AgentState {
     pub gateway_migration_revision: Option<u64>,
     /// 调试构建下用户覆盖的 FluxCloud 地址；正式构建启动时忽略（锁定固定地址）。
     pub cloud_base_url_override: Option<String>,
+    /// 读入的历史云离线/云远控绑定字段已在内存中丢弃；启动时原子保存一次规范化状态。
+    #[serde(skip)]
+    pub(crate) legacy_cloud_fields: bool,
 }
+
+/// 已移除的云端离线/远控绑定键；存在时只做本地清理，不触发任何远端操作。
+const LEGACY_CLOUD_BINDING_KEYS: [&str; 5] = [
+    "offlineBindings",
+    "accountStash",
+    "accountUid",
+    "remoteTasks",
+    "remoteBindings",
+];
 
 /// 私有状态存储错误。
 #[derive(Debug, thiserror::Error)]
@@ -150,7 +162,17 @@ impl StateStore {
             Err(error) => return Err(StateError::Io(error)),
         };
         match serde_json::from_slice::<AgentState>(&bytes) {
-            Ok(state) => Ok(state),
+            Ok(mut state) => {
+                state.legacy_cloud_fields = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    .ok()
+                    .and_then(|value| value.as_object().cloned())
+                    .is_some_and(|object| {
+                        LEGACY_CLOUD_BINDING_KEYS
+                            .iter()
+                            .any(|key| object.contains_key(*key))
+                    });
+                Ok(state)
+            }
             Err(error) => {
                 let backup = self.quarantine_corrupt_state().await?;
                 tracing::error!(
@@ -224,6 +246,24 @@ impl StateStore {
             (bytes, self.generation.fetch_add(1, Ordering::SeqCst))
         };
         self.write_snapshot(generation, &bytes).await
+    }
+
+    /// 原子清理历史云离线/云远控绑定字段；保存失败保留原文件，下一次启动会重试。
+    pub(crate) async fn migrate_legacy_cloud_bindings(&self, state: &mut AgentState) -> bool {
+        if !state.legacy_cloud_fields {
+            return false;
+        }
+        state.legacy_cloud_fields = false;
+        match self.save(state).await {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(
+                    error = %error,
+                    "could not persist legacy cloud binding cleanup; keeping the original state file"
+                );
+                false
+            }
+        }
     }
 
     /// 读取旁路保存的设备身份（`<data-dir>/device-id`）；不存在、读失败或内容不合法时返回 `None`。
@@ -695,6 +735,109 @@ mod tests {
             repeated.preferences.values.get("legacy.keep"),
             Some(&serde_json::json!("yes"))
         );
+    }
+
+    #[tokio::test]
+    async fn legacy_cloud_bindings_migrate_once_and_preserve_user_files() {
+        let dir = temp_dir("state_legacy_cloud_migration");
+        let store = StateStore::open(dir.clone()).await.expect("open store");
+        let downloaded = dir.join("downloaded.bin");
+        tokio::fs::write(&downloaded, b"user-download")
+            .await
+            .expect("create user file");
+        let legacy = serde_json::json!({
+            "deviceId": "legacy-device",
+            "preferences": {"revision": 9, "values": {"legacy.keep": "yes"}},
+            "credentials": null,
+            "accountUid": null,
+            "offlineBindings": {
+                "completed-task": {"taskId": "cloud-completed", "fileIdx": 0},
+                "paused-task": {"taskId": "cloud-paused", "fileIdx": 1},
+                "failed-task": {"taskId": "cloud-failed", "fileIdx": 2},
+                "partial-task": {"taskId": "cloud-partial"}
+            },
+            "accountStash": {
+                "u1": {"offlineBindings": {"done": {"taskId": "cloud-1", "fileIdx": 0}}},
+                "u2": {"offlineBindings": {"failed": {"taskId": "cloud-2", "fileIdx": 2}}}
+            }
+        });
+        tokio::fs::write(
+            dir.join("agent-state.json"),
+            serde_json::to_vec(&legacy).expect("encode legacy state"),
+        )
+        .await
+        .expect("write legacy state");
+
+        let mut first = store.load().await.expect("load legacy state");
+        assert!(first.legacy_cloud_fields);
+        assert_eq!(first.device_id, "legacy-device");
+        assert_eq!(first.preferences.revision, 9);
+        let in_memory = serde_json::to_value(&first).expect("serialize first");
+        for key in ["offlineBindings", "accountStash", "accountUid"] {
+            assert!(in_memory.get(key).is_none(), "{key}");
+        }
+        assert!(store.migrate_legacy_cloud_bindings(&mut first).await);
+        assert!(!first.legacy_cloud_fields);
+        let first_bytes = tokio::fs::read(dir.join("agent-state.json"))
+            .await
+            .expect("read migrated state");
+        let first_value: serde_json::Value =
+            serde_json::from_slice(&first_bytes).expect("decode migrated state");
+        for key in ["offlineBindings", "accountStash", "accountUid"] {
+            assert!(first_value.get(key).is_none(), "{key}");
+        }
+
+        let mut second = store.load().await.expect("reload migrated state");
+        assert!(!second.legacy_cloud_fields);
+        assert_eq!(second.device_id, "legacy-device");
+        assert_eq!(second.preferences.revision, 9);
+        assert!(!store.migrate_legacy_cloud_bindings(&mut second).await);
+        let second_bytes = tokio::fs::read(dir.join("agent-state.json"))
+            .await
+            .expect("read second migrated state");
+        assert_eq!(first_bytes, second_bytes);
+        assert_eq!(
+            tokio::fs::read(&downloaded)
+                .await
+                .expect("read user file")
+                .as_slice(),
+            b"user-download".as_slice()
+        );
+        drop(store);
+        if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
+            tracing::warn!(path = %dir.display(), error = %error, "remove migration test directory");
+        }
+    }
+
+    #[tokio::test]
+    async fn legacy_cloud_migration_save_failure_keeps_original_file() {
+        let dir = temp_dir("state_legacy_cloud_failure");
+        let mut store = StateStore::open(dir.clone()).await.expect("open store");
+        let legacy = serde_json::json!({
+            "deviceId": "legacy-device",
+            "offlineBindings": {"local-task": {"taskId": "cloud-1", "fileIdx": 0}}
+        });
+        let original = serde_json::to_vec(&legacy).expect("encode legacy state");
+        tokio::fs::write(dir.join("agent-state.json"), &original)
+            .await
+            .expect("write legacy state");
+        let mut state = store.load().await.expect("load legacy state");
+        assert!(state.legacy_cloud_fields);
+        let blocked = dir.join("blocked-state-path");
+        tokio::fs::create_dir(&blocked)
+            .await
+            .expect("create blocked path");
+        store.state_path = blocked;
+        assert!(!store.migrate_legacy_cloud_bindings(&mut state).await);
+        assert!(!state.legacy_cloud_fields);
+        let after = tokio::fs::read(dir.join("agent-state.json"))
+            .await
+            .expect("read original state");
+        assert_eq!(after, original);
+        drop(store);
+        if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
+            tracing::warn!(path = %dir.display(), error = %error, "remove migration failure directory");
+        }
     }
 
     #[tokio::test]

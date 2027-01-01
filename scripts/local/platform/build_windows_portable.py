@@ -813,6 +813,14 @@ def verify_extracted(
             fail(f"installer/uninstaller artifact must not be packaged: {bad}")
         if lowered.endswith((".msi", ".msix", ".msixbundle", ".appx")) or lowered == "portable_data":
             fail(f"forbidden file packaged: {bad}")
+        if lowered in {
+            "fluxdown.exe",
+            "fluxdown-cli.exe",
+            "fluxdown-nmh.exe",
+            "fluxdown_offline_worker.exe",
+            "fluxdown-offline-worker.exe",
+        }:
+            fail(f"forbidden extra product executable packaged: {bad}")
     for exe in [*MAIN_EXES, LEGACY_LAUNCHER]:
         machine = pe_machine(verify_root / exe)
         if machine != 0x8664:

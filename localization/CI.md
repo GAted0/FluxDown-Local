@@ -23,6 +23,7 @@
 > D4 已清理云远控剩余协议 DTO/事件/旧状态/GPUI 行模型，R1 observer 增加远控 REST/WS/SSE 零请求与反向探测；Local Check 移除已删除旧测试名。
 > E1 已移除 GPUI 云离线页面、导航/快捷键/布局入口、新建下载混合模式及 `agent.offline.visibility` 轮询，Web 无此功能；`1cc1cbfe5` 的 Local Check #211 成功，Cargo.lock 无差异。
 > E2 已移除 Agent 云离线服务、七个 `agent.offline.*` 方法/能力/DTO/错误原因与 `native/offline_worker`；由同一套 /rpc 负例（含 visibility 直连路径）与 observer 零 outbound 覆盖。
+> E3 增加 Windows/Docker 产品构建作用域断言并覆盖旧云绑定原子本地迁移（保存失败保留原文件）；保留静态元数据与格式检查。
 
 所有工作流：`permissions: contents: read`；`actions/checkout` 一律
 `persist-credentials: false`；只使用 GitHub 托管 runner；不使用 `secrets`、`pull_request_target`、
