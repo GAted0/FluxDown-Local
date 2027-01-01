@@ -116,16 +116,7 @@ pub(crate) fn reason_key(reason: ErrorReason) -> Option<&'static str> {
         | ErrorReason::ReferralPlanExcluded
         | ErrorReason::ReferralCodeTaken => return crate::billing::billing_reason_key(reason),
         // 插件市场、Doctor、API 服务切换与云端推送由各自页面展示；这里退回按 code 的通用文案。
-        ErrorReason::OfflineDisabled
-        | ErrorReason::OfflineQuotaExceeded
-        | ErrorReason::OfflineSourceInvalid
-        | ErrorReason::OfflineSourceUnsupported
-        | ErrorReason::OfflineDeliveryUnavailable
-        | ErrorReason::OfflineContentBlocked
-        | ErrorReason::OfflineNotReady
-        | ErrorReason::OfflineDeliveryMonthlyExceeded
-        | ErrorReason::OfflineDeliveryDailyExceeded
-        | ErrorReason::MarketUnreachable
+        ErrorReason::MarketUnreachable
         | ErrorReason::MarketIndexInvalid
         | ErrorReason::MarketIndexRollback
         | ErrorReason::PluginNotInMarket

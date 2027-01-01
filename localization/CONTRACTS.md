@@ -63,6 +63,10 @@ E1 GPUI 云离线：`fluxdown_ui_offline` 页面与依赖已移除；`ActivityEn
 本地任务创建/暂停/恢复/重启与配对 LAN 下发保留，旧 `/api/v1/offline/*` 请求由 observer 计数为零；
 `1cc1cbfe5` 的 Local Check #211 验证通过。
 
+E2 云离线后端：`OfflineService`、`agent.offline.*` 七个方法、云离线 DTO/能力/错误原因、`native/offline_worker`
+与旧 `offline_bindings` 账号缓存已移除；旧 `offlineBindings`/`accountStash` 状态可读但忽略，不续签、不删除、不请求
+`/api/v1/offline/*`。七个旧方法通过有效凭据 `/rpc` 明确拒绝且前后状态与出站计数不变；本地任务创建/暂停/恢复/重启保留。
+
 ## 2. aria2 兼容层（真实分派依据：`native/api/src/aria2.rs`、`jsonrpc.rs`、`jsonrpc_ws.rs`）
 
 - 传输：`POST /jsonrpc`（HTTP JSON；也接受不带 `Content-Type` 的 raw body）、`GET /jsonrpc`（WebSocket 升级）；

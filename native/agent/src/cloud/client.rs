@@ -419,7 +419,7 @@ impl CloudClient {
         auth: AuthResponse,
     ) -> Result<fluxdown_protocol::AgentSessionDto, CloudError> {
         let session = auth.session(&self.current_base_url());
-        let switched = {
+        {
             let mut state = self.state.lock().await;
             self.session_generation
                 .send_modify(|generation| *generation = generation.wrapping_add(1));
@@ -430,14 +430,13 @@ impl CloudClient {
                 session: Some(session.clone()),
                 issuer: self.current_base_url(),
             });
-            state.bind_account(Some(&session.user.id))
-        };
+        }
         self.store
             .persist(&self.state)
             .await
             .map_err(CloudError::from_state)?;
-        // 换号 / 首次登录：账号维度的投影（旧账号的设备）立即清空。
-        if switched && let Some(events) = &self.events {
+        // 换号 / 首次登录：账号维度的设备投影立即清空。
+        if let Some(events) = &self.events {
             events.publish(AgentEvent::CloudDevicesChanged(Vec::new()));
         }
         Ok(session)
@@ -623,7 +622,6 @@ impl CloudClient {
             self.session_generation
                 .send_modify(|generation| *generation = generation.wrapping_add(1));
             state.credentials = None;
-            state.bind_account(None);
             if let Some(events) = &self.events {
                 if let Some(reason) = revoked {
                     events.publish(AgentEvent::SessionRevoked(reason));
@@ -1418,19 +1416,6 @@ impl CloudError {
             Some("referral_plan_excluded") => Some(ErrorReason::ReferralPlanExcluded),
             Some("referral_code_taken") => Some(ErrorReason::ReferralCodeTaken),
             Some("storage_unavailable") => Some(ErrorReason::StorageUnavailable),
-            Some("offline_disabled") => Some(ErrorReason::OfflineDisabled),
-            Some("offline_quota_exceeded") => Some(ErrorReason::OfflineQuotaExceeded),
-            Some("offline_delivery_monthly_exceeded") => {
-                Some(ErrorReason::OfflineDeliveryMonthlyExceeded)
-            }
-            Some("offline_delivery_daily_exceeded") => {
-                Some(ErrorReason::OfflineDeliveryDailyExceeded)
-            }
-            Some("offline_source_invalid") => Some(ErrorReason::OfflineSourceInvalid),
-            Some("offline_source_unsupported") => Some(ErrorReason::OfflineSourceUnsupported),
-            Some("offline_delivery_unavailable") => Some(ErrorReason::OfflineDeliveryUnavailable),
-            Some("offline_content_blocked") => Some(ErrorReason::OfflineContentBlocked),
-            Some("offline_not_ready") => Some(ErrorReason::OfflineNotReady),
             _ => None,
         };
         by_code.or(match self.status {
@@ -1458,9 +1443,7 @@ impl CloudError {
                 | ErrorReason::ReferralCodeInvalid
                 | ErrorReason::ReferralSelfUse
                 | ErrorReason::ReferralAlreadyUsed
-                | ErrorReason::ReferralPlanExcluded
-                | ErrorReason::OfflineSourceInvalid
-                | ErrorReason::OfflineSourceUnsupported,
+                | ErrorReason::ReferralPlanExcluded,
             ) => (ApplicationErrorCode::InvalidArgument, false),
             Some(ErrorReason::RateLimited) => (ApplicationErrorCode::Unavailable, true),
             Some(
@@ -1477,27 +1460,20 @@ impl CloudError {
                 | ErrorReason::PlanNotUpgrade
                 | ErrorReason::PlanTierNotHigher
                 | ErrorReason::SubscriptionConflict
-                | ErrorReason::ReferralCodeTaken
-                | ErrorReason::OfflineQuotaExceeded
-                | ErrorReason::OfflineDeliveryMonthlyExceeded
-                | ErrorReason::OfflineDeliveryDailyExceeded
-                | ErrorReason::OfflineNotReady,
+                | ErrorReason::ReferralCodeTaken,
             ) => (ApplicationErrorCode::Conflict, false),
             Some(
                 ErrorReason::RegistrationClosed
                 | ErrorReason::OriginIdChangeNotAllowed
                 | ErrorReason::NotifyDisabled
                 | ErrorReason::PaymentDisabled
-                | ErrorReason::PlanNotPurchasable
-                | ErrorReason::OfflineDisabled
-                | ErrorReason::OfflineContentBlocked,
+                | ErrorReason::PlanNotPurchasable,
             ) => (ApplicationErrorCode::Unsupported, false),
             Some(ErrorReason::MailNotConfigured) => (ApplicationErrorCode::Unavailable, false),
             Some(
                 ErrorReason::CloudUnreachable
                 | ErrorReason::TargetDeviceOffline
-                | ErrorReason::PaymentGatewayFailed
-                | ErrorReason::OfflineDeliveryUnavailable,
+                | ErrorReason::PaymentGatewayFailed,
             ) => (ApplicationErrorCode::Unavailable, true),
             _ => {
                 let code = match (self.status, self.code.as_deref()) {
@@ -1536,7 +1512,7 @@ mod tests {
     use fluxdown_protocol::ErrorReason;
 
     use super::{CloudClient, CloudError};
-    use crate::state::{AgentState, CloudCredentials, OfflineBinding, StateStore};
+    use crate::state::{AgentState, CloudCredentials, StateStore};
 
     #[derive(Clone)]
     struct MockState {
@@ -2219,12 +2195,8 @@ mod tests {
             uuid::Uuid::new_v4()
         ));
         let store = Arc::new(StateStore::open(dir.clone()).await.expect("state store"));
-        let session = credentials
-            .as_ref()
-            .and_then(|credentials| credentials.session.clone());
         let state = Arc::new(Mutex::new(AgentState {
             device_id: "device1".to_owned(),
-            account_uid: session.map(|session| session.user.id),
             credentials,
             ..AgentState::default()
         }));
@@ -2497,22 +2469,6 @@ mod tests {
         format!("http://{address}")
     }
 
-    #[tokio::test]
-    async fn offline_visibility_is_available_before_login() {
-        let base = serve_mock(Router::new().route(
-            "/api/v1/offline/visibility",
-            get(|| async { axum::Json(json!({"release": false, "development": true})) }),
-        ))
-        .await;
-        let (client, _state, _store, dir) = temp_client("offline_visibility", base, None).await;
-        let visibility = crate::cloud::CloudApi::new(client)
-            .offline_visibility()
-            .await
-            .expect("anonymous visibility");
-        assert!(!visibility.release && visibility.development);
-        tokio::fs::remove_dir_all(dir).await.expect("clean fixture");
-    }
-
     /// 单次请求的超时只作用于带它的调用：同一处理慢的端点，默认调用照常成功，
     /// 带短超时的调用被判为网络类失败。
     #[tokio::test]
@@ -2773,7 +2729,7 @@ mod tests {
         }
     }
 
-    /// 登出 / 撤销清理账号维度状态：同步数据按账号暂存、远程任务与绑定丢弃，并推送清空事件。
+    /// 登出 / 撤销清理账号维度状态，并推送清空设备事件。
     #[tokio::test]
     async fn clearing_the_session_isolates_account_state_and_projects_empty_lists() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -2799,28 +2755,10 @@ mod tests {
             ..fluxdown_protocol::AgentSnapshot::default()
         });
         let client = client.with_events(events.clone());
-        {
-            let mut state = state.lock().await;
-            state.offline_bindings.insert(
-                "t1".to_owned(),
-                OfflineBinding {
-                    task_id: "off1".to_owned(),
-                    file_idx: 0,
-                    audio_file_idx: None,
-                    domain_id: None,
-                },
-            );
-        }
         client.clear_session().await.expect("clear");
         {
             let state = state.lock().await;
             assert!(state.credentials.is_none());
-            assert!(state.offline_bindings.is_empty());
-            // 离线绑定随账号暂存：重新登录同一账号后仍可续签。
-            assert_eq!(
-                state.account_stash["u1"].offline_bindings["t1"].task_id,
-                "off1"
-            );
         }
         let fluxdown_protocol::SnapshotBody::Agent(snapshot) = events.snapshot().body else {
             panic!("agent snapshot expected");
@@ -3135,60 +3073,6 @@ mod tests {
                 400,
                 "referral_code_taken",
                 ErrorReason::ReferralCodeTaken,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                403,
-                "offline_disabled",
-                ErrorReason::OfflineDisabled,
-                ApplicationErrorCode::Unsupported,
-            ),
-            (
-                403,
-                "offline_quota_exceeded",
-                ErrorReason::OfflineQuotaExceeded,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                422,
-                "offline_source_invalid",
-                ErrorReason::OfflineSourceInvalid,
-                ApplicationErrorCode::InvalidArgument,
-            ),
-            (
-                422,
-                "offline_source_unsupported",
-                ErrorReason::OfflineSourceUnsupported,
-                ApplicationErrorCode::InvalidArgument,
-            ),
-            (
-                403,
-                "offline_delivery_monthly_exceeded",
-                ErrorReason::OfflineDeliveryMonthlyExceeded,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                403,
-                "offline_delivery_daily_exceeded",
-                ErrorReason::OfflineDeliveryDailyExceeded,
-                ApplicationErrorCode::Conflict,
-            ),
-            (
-                503,
-                "offline_delivery_unavailable",
-                ErrorReason::OfflineDeliveryUnavailable,
-                ApplicationErrorCode::Unavailable,
-            ),
-            (
-                403,
-                "offline_content_blocked",
-                ErrorReason::OfflineContentBlocked,
-                ApplicationErrorCode::Unsupported,
-            ),
-            (
-                409,
-                "offline_not_ready",
-                ErrorReason::OfflineNotReady,
                 ApplicationErrorCode::Conflict,
             ),
         ];

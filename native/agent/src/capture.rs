@@ -41,9 +41,6 @@ enum CaptureOutcome {
     Accepted,
     Rejected,
     Failed,
-    /// 已出队、仍在处理（云端离线下载建任务要一次云端往返）：对扩展仍报 `pending`，
-    /// 否则扩展把 `unknown` 当作结束而错过随后的 `failed`。
-    InFlight,
 }
 
 impl CaptureOutcome {
@@ -52,7 +49,6 @@ impl CaptureOutcome {
             Self::Accepted => "accepted",
             Self::Rejected => "rejected",
             Self::Failed => "failed",
-            Self::InFlight => "pending",
         }
     }
 }
@@ -648,15 +644,12 @@ impl CaptureService {
         &self,
         transaction_id: &str,
     ) -> Result<CaptureTransaction, CaptureError> {
-        self.take_pending(transaction_id, None).await
+        self.take_pending(transaction_id).await
     }
 
-    /// 同 [`remove_pending`](Self::remove_pending)；`interim` 在出队的同一把锁内记下，
-    /// 状态查询不会在出队与记结局之间看到 `unknown`。
     async fn take_pending(
         &self,
         transaction_id: &str,
-        interim: Option<CaptureOutcome>,
     ) -> Result<CaptureTransaction, CaptureError> {
         let transaction = {
             let mut pending = self.pending.lock().await;
@@ -672,71 +665,12 @@ impl CaptureService {
                 return Err(CaptureError::Busy);
             }
             let transaction = pending.remove(index).ok_or(CaptureError::NotFound)?;
-            if let Some(outcome) = interim {
-                self.record_outcome(transaction_id, outcome);
-            }
             transaction
         };
         self.publish().await;
         Ok(transaction)
     }
 
-    /// 云端离线下载接管事务（`agent.offline.create` 的 `captureId`）：取出捕获原请求，之后由
-    /// [`settle_offline`](Self::settle_offline) 记结局；其间状态查询仍报 `pending`。
-    pub(crate) async fn take_for_offline(
-        &self,
-        transaction_id: &str,
-    ) -> Result<DownloadRequest, CaptureError> {
-        self.take_pending(transaction_id, Some(CaptureOutcome::InFlight))
-            .await
-            .map(|transaction| transaction.request)
-    }
-
-    /// 离线任务建成记 `accepted`，否则记 `failed`（浏览器扩展据此回退到浏览器下载）。
-    pub(crate) fn settle_offline(&self, transaction_id: &str, created: bool) {
-        let outcome = if created {
-            CaptureOutcome::Accepted
-        } else {
-            CaptureOutcome::Failed
-        };
-        self.record_outcome(transaction_id, outcome);
-    }
-}
-
-/// 离线任务的取源请求：表单（新建下载窗口高级选项）合并进捕获原请求，规则同
-/// [`merge_confirmed_request`]（url / method / body 恒取捕获值，表单留空的字段回退捕获值，
-/// 请求头以捕获为底、表单同名覆盖）。
-pub(crate) fn merge_offline_request(
-    captured: DownloadRequest,
-    form: Option<fluxdown_protocol::OfflineHttpRequestDto>,
-) -> CreateTaskRequest {
-    let Some(form) = form else {
-        return captured_create_request(captured).request;
-    };
-    // url / method / body / 音频轨由 merge_confirmed_request 恒取捕获值，这里留空。
-    let confirmed = CreateTaskRequest {
-        url: String::new(),
-        file_name: String::new(),
-        save_dir: String::new(),
-        segments: 0,
-        cookies: form.cookies,
-        referrer: form.referrer,
-        proxy_url: String::new(),
-        user_agent: form.user_agent,
-        queue_id: String::new(),
-        checksum: String::new(),
-        ignore_tls_errors: false,
-        headers: (!form.headers.is_empty()).then(|| form.headers.into_iter().collect()),
-        torrent_b64: None,
-        method: None,
-        body: None,
-        audio_url: None,
-        start_paused: false,
-        http_user: form.http_user,
-        http_password: form.http_password,
-        save_site_auth: false,
-    };
-    merge_confirmed_request(captured, confirmed).request
 }
 
 /// 捕获请求 → UI 可见摘要：只暴露头名与是否带 Cookie，不含任何值。
@@ -1659,36 +1593,6 @@ mod tests {
                 Err(CaptureError::NotFound)
             ));
         }
-    }
-
-    #[tokio::test]
-    async fn offline_takeover_reports_pending_until_settled_and_failures_are_not_rejections() {
-        let capture = Arc::new(service(json!({})));
-        let status = |capture: Arc<CaptureService>, id: String| async move {
-            capture.statuses(std::slice::from_ref(&id)).await[&id].clone()
-        };
-
-        let id = queued_capture(&capture, get_capture()).await;
-        capture.take_for_offline(&id).await.expect("take");
-        assert!(capture.list().await.is_empty());
-        // 出队后、云端往返结束前：扩展仍看到 pending，不会把它当作结束。
-        assert_eq!(status(capture.clone(), id.clone()).await, "pending");
-        capture.settle_offline(&id, false);
-        assert_eq!(status(capture.clone(), id.clone()).await, "failed");
-
-        let id = queued_capture(&capture, get_capture()).await;
-        capture
-            .resolve(&id, false, true, false, None)
-            .await
-            .expect("release as failed");
-        assert_eq!(status(capture.clone(), id.clone()).await, "failed");
-
-        let id = queued_capture(&capture, get_capture()).await;
-        capture
-            .resolve(&id, false, false, false, None)
-            .await
-            .expect("user rejection");
-        assert_eq!(status(capture.clone(), id).await, "rejected");
     }
 
     #[tokio::test]

@@ -7,7 +7,6 @@ pub mod app_icon;
 pub mod aria2_options;
 pub mod browser_extension;
 pub mod capture_link;
-pub mod cloud_offline;
 pub mod coalesce;
 pub mod daemon;
 pub mod daemon_config;
@@ -71,12 +70,6 @@ pub use agent::{
     PrivatePluginInstallRequest, PrivatePluginListDto, ProfileAvatarSetParams, ReleaseNoteDto,
     ShellStatusDto, TrayUnavailableReason, UpdateFailure, UpdateInstallKind, UpdateManualReason,
     UpdatePhase, UpdateStatusDto,
-};
-pub use cloud_offline::{
-    OfflineCreateParams, OfflineCreateResultDto, OfflineFetchParams, OfflineFetchResultDto,
-    OfflineFileDto, OfflineHttpRequestDto, OfflineListParams, OfflinePhase, OfflineQuotaDto,
-    OfflineSourceDto, OfflineSourceKind, OfflineTaskDto, OfflineTaskErrorDto, OfflineTaskIdParams,
-    OfflineTaskPageDto, OfflineVisibilityDto,
 };
 pub use daemon::{
     AddTaskWebSeedParams, BT_FILE_PRIORITY_HIGH, BT_FILE_PRIORITY_MAXIMUM, BT_FILE_PRIORITY_NORMAL,

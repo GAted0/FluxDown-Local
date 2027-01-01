@@ -1226,10 +1226,15 @@ fn legacy_agent_state_fixture(observer_url: &str, with_account: bool) -> Value {
         "accountUid": if with_account { Some("legacy-account") } else { None },
         "remoteTasks": [{ "id": "legacy-remote", "url": "https://example.com/legacy" }],
         "remoteBindings": { "remote-1": "task-1" },
+        "offlineBindings": {
+            "legacy-local": { "taskId": "cloud-1", "fileIdx": 0 }
+        },
         "accountStash": {
             "legacy-other": {
                 "remoteBindings": { "remote-2": "task-2" },
-                "offlineBindings": {}
+                "offlineBindings": {
+                    "legacy-other-local": { "taskId": "cloud-2", "fileIdx": 1 }
+                }
             }
         },
         "syncStash": {

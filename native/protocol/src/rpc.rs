@@ -39,14 +39,7 @@ pub const JSONRPC_VERSION: &str = "2.0";
 /// `ErrorReason::{AssistantQuotaExceeded,AssistantConfirmExpired,AssistantSessionLimit}`（纯增量），
 /// v32 增加云端主题市场：`agent.cloudTheme.{list,get,share,mine}` 与
 /// `ErrorReason::{CloudThemeInvalid,CloudThemeUnchanged,CloudThemePendingLimit,CloudThemeNameTaken,
-/// CloudThemeTooSimilar}`（纯增量），v33 增加云端离线下载：`agent.offline.{quota,list,create,get,
-/// delete,fetch}`、能力 `agent.offline` 与 `ErrorReason::{OfflineDisabled,OfflineQuotaExceeded,
-/// OfflineSourceInvalid,OfflineDeliveryUnavailable,OfflineContentBlocked,OfflineNotReady}`（纯增量），
-/// v34 增加离线下载提交前插件解析与分轨：`daemon.plugin.resolveSource`、
-/// `ChangeTaskUrlParams.audioUrl`、`OfflineSourceDto.audioUrl`、`OfflineTaskDto.{attempts,retryAt,
-/// `OfflineTaskDto.{attempts,retryAt,trackPair}` 与 `ErrorReason::OfflineSourceUnsupported`（纯增量），
-/// v35 增加离线下载每月取回额度：`OfflineQuotaDto.{deliveryMonthlyBytes,deliveryUsedBytes,deliveryResetsAt}` 与
-/// `ErrorReason::{OfflineDeliveryMonthlyExceeded,OfflineDeliveryDailyExceeded}`（纯增量），
+/// CloudThemeTooSimilar}`（纯增量），v33–v35 的云端离线下载协议已在本 fork 移除，
 /// v36 增加高负载自动限速游戏模式：`daemon.throttle.set`、`agent.gameMode.setManual`、
 /// `AgentSnapshot.gameMode` 与 `AgentEvent::GameModeChanged`。
 pub const PROTOCOL_VERSION: u32 = 36;

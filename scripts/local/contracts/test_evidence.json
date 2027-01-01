@@ -268,7 +268,7 @@
         {
           "file": "native/agent/src/state.rs",
           "functions": [
-            "legacy_remote_state_fields_are_ignored_without_touching_offline_data"
+            "legacy_remote_and_offline_state_fields_are_ignored"
           ]
         },
         {
@@ -307,6 +307,32 @@
           "file": "native/agent/tests/local_stack_recovery.rs",
           "functions": [
             "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
+            "cloud_observer_counts_only_matching_product_methods_and_paths"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cloud-offline-backend-removed",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/agent/src/gateway.rs",
+          "functions": [
+            "removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged",
+            "hello_advertises_the_device_link_capability_only_with_a_link_service"
+          ]
+        },
+        {
+          "file": "native/agent/src/state.rs",
+          "functions": [
+            "legacy_remote_and_offline_state_fields_are_ignored"
+          ]
+        },
+        {
+          "file": "native/agent/tests/local_stack_recovery.rs",
+          "functions": [
+            "legacy_sync_account_state_preserves_preferences_without_sync_requests",
             "cloud_observer_counts_only_matching_product_methods_and_paths"
           ]
         }

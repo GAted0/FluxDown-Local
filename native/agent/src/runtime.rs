@@ -487,14 +487,6 @@ async fn run_agent_with_paths_and_cloud_base(
     } else {
         diagnostics.with_desktop_checks(notifier.clone())
     });
-    let offline = Arc::new(crate::offline::OfflineService::new(
-        cloud_api.clone(),
-        daemon.clone(),
-        events.clone(),
-        shared_state.clone(),
-        store.clone(),
-    ));
-    let offline_task = tokio::spawn(offline.clone().run(cancel.clone()));
     let cloud = Arc::new(cloud_api);
     let gateway = GatewayService::new(
         daemon.clone(),
@@ -519,8 +511,7 @@ async fn run_agent_with_paths_and_cloud_base(
     )
     .with_server_mode(server.is_some())
     .with_logging_dir(paths.daemon_data_dir.clone())
-    .with_link(link.clone())
-    .with_offline(offline);
+    .with_link(link.clone());
     let gateway_service = Arc::new(gateway);
     let shell_task = tokio::spawn(crate::shell::run_controller(
         ShellServices {
@@ -643,7 +634,6 @@ async fn run_agent_with_paths_and_cloud_base(
     }
     for (task, handle) in [
         ("daemon event projection", event_task),
-        ("offline downloads", offline_task),
         ("device link", link_task),
         ("background effects", effects_task),
         ("sound", sound_task),
@@ -989,14 +979,8 @@ pub(crate) async fn finalize_device_identity(
     }) {
         tracing::warn!("FluxCloud session cleared: stored credentials are incomplete");
         state.credentials = None;
-        // 凭证被判定无效：账号维度状态（同步水位 / 脏键 / 远程任务）随之隔离。
-        state.bind_account(None);
         changed = true;
     }
-    // 升级前的状态没有 `account_uid`：已登录时归属当前会话账号。
-    let before = state.account_uid.clone();
-    state.adopt_session_account();
-    changed |= state.account_uid != before;
     if changed {
         store.save(state).await?;
     }

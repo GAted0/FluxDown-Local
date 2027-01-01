@@ -29,7 +29,19 @@
     { "id": "agent-sync-module", "file": "native/agent/src/sync/mod.rs" },
     { "id": "agent-remote-module", "file": "native/agent/src/remote.rs" },
     { "id": "agent-remote-batch", "file": "native/agent/src/remote/batch.rs" },
-    { "id": "agent-remote-projection", "file": "native/agent/src/remote/projection.rs" }
+    { "id": "agent-remote-projection", "file": "native/agent/src/remote/projection.rs" },
+    { "id": "agent-offline-cloud", "file": "native/agent/src/offline/cloud.rs" },
+    { "id": "agent-offline-paths", "file": "native/agent/src/offline/paths.rs" },
+    { "id": "agent-offline-resolve", "file": "native/agent/src/offline/resolve.rs" },
+    { "id": "agent-offline-module", "file": "native/agent/src/offline/mod.rs" },
+    { "id": "agent-offline-renew", "file": "native/agent/src/offline/renew.rs" },
+    { "id": "agent-offline-request", "file": "native/agent/src/offline/request.rs" },
+    { "id": "agent-offline-tests", "file": "native/agent/src/offline/tests.rs" },
+    { "id": "agent-offline-flow-tests", "file": "native/agent/src/offline/flow_tests.rs" },
+    { "id": "protocol-cloud-offline", "file": "native/protocol/src/cloud_offline.rs" },
+    { "id": "offline-worker-manifest", "file": "native/offline_worker/Cargo.toml" },
+    { "id": "offline-worker-lib", "file": "native/offline_worker/src/lib.rs" },
+    { "id": "offline-worker-main", "file": "native/offline_worker/src/main.rs" }
   ],
   "forbidden_tokens": [
     {
@@ -57,7 +69,10 @@
         "fn report_remote",
         "fn ping_presence",
         "fn remote_events",
-        "fn remote_socket"
+        "fn remote_socket",
+        "/api/v1/offline",
+        "fn offline_visibility",
+        "fn offline_request"
       ]
     },
     {
@@ -70,20 +85,49 @@
         "SyncService",
         "sync_task",
         "RemoteTaskService",
-        "remote_task"
+        "remote_task",
+        "OfflineService",
+        "offline_task",
+        "with_offline"
       ]
     },
     {
       "file": "native/agent/src/embedded.rs",
-      "tokens": ["device_meta_task", "device metadata", "RemoteTaskService", "remote_task"]
+      "tokens": [
+        "device_meta_task",
+        "device metadata",
+        "RemoteTaskService",
+        "remote_task",
+        "OfflineService",
+        "with_offline"
+      ]
     },
     {
       "file": "native/agent/src/gateway.rs",
-      "tokens": ["PrivatePluginService", "attach_private_plugins", "SyncService", "RemoteTaskService"]
+      "tokens": [
+        "PrivatePluginService",
+        "attach_private_plugins",
+        "SyncService",
+        "RemoteTaskService",
+        "OfflineService",
+        "with_offline"
+      ]
     },
     {
       "file": "native/agent/src",
-      "tokens": ["notify_feed", "with_notify_feed", "NotifyFeed", "notify.delivery"]
+      "tokens": [
+        "notify_feed",
+        "with_notify_feed",
+        "NotifyFeed",
+        "notify.delivery",
+        "OfflineService",
+        "offline_bindings",
+        "OfflineBinding",
+        "merge_offline_request",
+        "take_for_offline",
+        "settle_offline",
+        "offline_visibility"
+      ]
     },
     {
       "file": "native/protocol/src/agent.rs",
@@ -106,7 +150,7 @@
     },
     {
       "file": "native/agent/src/state.rs",
-      "tokens": ["remote_bindings", "pub remote_tasks"]
+      "tokens": ["remote_bindings", "pub remote_tasks", "offline_bindings", "OfflineBinding"]
     },
     {
       "file": "crates/downloads/src",
@@ -121,6 +165,28 @@
         "remote_status",
         "to_device",
         "DownloadTaskView::remote"
+      ]
+    },
+    {
+      "file": "native/protocol/src/method.rs",
+      "tokens": ["AGENT_OFFLINE_", "CAPABILITY_AGENT_OFFLINE"]
+    },
+    {
+      "file": "native/protocol/src/lib.rs",
+      "tokens": ["cloud_offline", "OfflineVisibilityDto", "OfflineTaskDto"]
+    },
+    {
+      "file": "native/protocol/src/error.rs",
+      "tokens": [
+        "OfflineDisabled",
+        "OfflineQuotaExceeded",
+        "OfflineSourceInvalid",
+        "OfflineDeliveryUnavailable",
+        "OfflineContentBlocked",
+        "OfflineNotReady",
+        "OfflineSourceUnsupported",
+        "OfflineDeliveryMonthlyExceeded",
+        "OfflineDeliveryDailyExceeded"
       ]
     }
   ]

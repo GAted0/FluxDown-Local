@@ -469,6 +469,75 @@ def check_gpui_offline_removed() -> int:
     return checked
 
 
+def check_cloud_offline_backend_removed() -> int:
+    removed = [
+        "native/agent/src/offline/cloud.rs",
+        "native/agent/src/offline/paths.rs",
+        "native/agent/src/offline/resolve.rs",
+        "native/agent/src/offline/mod.rs",
+        "native/agent/src/offline/renew.rs",
+        "native/agent/src/offline/request.rs",
+        "native/agent/src/offline/tests.rs",
+        "native/agent/src/offline/flow_tests.rs",
+        "native/protocol/src/cloud_offline.rs",
+        "native/offline_worker/Cargo.toml",
+    ]
+    for rel in removed:
+        if (ROOT / rel).exists():
+            fail(f"cloud offline backend removal incomplete, file still exists: {rel}")
+    markers = [
+        "OfflineService",
+        "offline_bindings",
+        "OfflineBinding",
+        "merge_offline_request",
+        "take_for_offline",
+        "settle_offline",
+        "offline_visibility",
+        "fn offline_request",
+    ]
+    checked = 0
+    for path in (ROOT / "native/agent/src").rglob("*.rs"):
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if path.name == "gateway.rs":
+            # The authenticated-RPC regression intentionally names removed methods.
+            text = text.split("mod tests", 1)[0]
+        for marker in markers:
+            if marker in text:
+                fail(
+                    "cloud offline backend marker returned: "
+                    f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                )
+            checked += 1
+    method_src = read("native/protocol/src/method.rs")
+    for marker in ["AGENT_OFFLINE_", "CAPABILITY_AGENT_OFFLINE"]:
+        if marker in method_src:
+            fail(f"cloud offline protocol marker returned: {marker}")
+        checked += 1
+    lib_src = read("native/protocol/src/lib.rs")
+    if "cloud_offline" in lib_src:
+        fail("cloud offline protocol module re-export returned")
+    error_src = read("native/protocol/src/error.rs")
+    for marker in [
+        "OfflineDisabled",
+        "OfflineQuotaExceeded",
+        "OfflineSourceInvalid",
+        "OfflineDeliveryUnavailable",
+        "OfflineContentBlocked",
+        "OfflineNotReady",
+        "OfflineSourceUnsupported",
+        "OfflineDeliveryMonthlyExceeded",
+        "OfflineDeliveryDailyExceeded",
+    ]:
+        if marker in error_src:
+            fail(f"cloud offline error reason returned: {marker}")
+        checked += 1
+    print(
+        f"OK  cloud offline backend removed: files_absent={len(removed)} "
+        f"markers_checked={checked}"
+    )
+    return checked
+
+
 def self_test() -> None:
     # Controlled failure samples for the method classifier.
     assert "agent.cloud.endpointGet".startswith(("agent.cloud.",))
@@ -648,6 +717,7 @@ def main() -> int:
     check_p06_outbound()
     check_gpui_sync_removed()
     check_gpui_offline_removed()
+    check_cloud_offline_backend_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

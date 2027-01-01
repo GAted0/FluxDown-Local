@@ -20,6 +20,7 @@
 - **D3 当前状态**：云任务远控生产路径已拆除：`remote` 模块、`RemoteTaskService` 启动/回收、Gateway remote 分发与能力、cloud remote HTTP/WS 端点、协议 `agent.remote.*` 方法与能力已移除；旧 5 个远控方法列入凭据拒绝回归，LAN/本地快照正例保留；已包含在提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 累计验证中。
 - **D4 当前状态**：协议 `AgentSnapshot.remote_tasks`/`RemoteTasksChanged`/远控 DTO/命令、`AgentState`/`AccountRuntimeData` 的 remote 元数据、GPUI 远控行/模型/Store 残留已移除；旧快照/旧状态含历史字段可读且不恢复远控；R1 observer 增加远控 REST/WS/SSE 零请求断言与可命中反向探测；提交 `405f6ad0402132219f09cdfcd6a67c51bb1244a7` 的 Local Check #208 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **E1 当前状态**：GPUI 云离线下载页、导航/活动栏/命令面板/快捷键、`agent.offline.*` 调用与 visibility 后台轮询、新建下载云离线混合入口、旧布局/旧账号缓存消费与 `fluxdown_ui_offline` 依赖已移除；本地任务、配对 LAN 下发与 Web 原有无离线功能保留；提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
+- **E2 当前状态**：Agent `OfflineService`/`offline_task`/`with_offline`、`agent.offline.*` 七个方法、云离线 DTO/能力/错误原因、`native/agent/src/offline/**`、`native/protocol/src/cloud_offline.rs`、`native/offline_worker/**` 与账号离线绑定缓存已移除；旧离线状态/地址不再续签或删除；本地任务与普通下载链路保留；**待 CI 验证**。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -160,6 +161,15 @@
 - **锁文件**：已移除 `crates/app/Cargo.toml` 的依赖与 `crates/offline/**`；`Cargo.lock` 无差异，`Local Check #211` 的 `cargo metadata --locked --no-deps` 与编译通过，未触发锁文件维护。
 - **验证状态**：提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功（覆盖静态/合同/格式、Rust 编译、协议/Agent/Engine/Daemon/Web/Local stack/GPUI）；本机未运行构建、测试、格式化或容器；同 SHA 的 Local Build 尚未见结果，仍**待 CI 验证**。
 - **CI 修复**：`745b9750e` 的 `cargo fmt --all --check` 报出 `chrome_layout.rs`、`command_palette.rs`、`windows/new_download.rs`、`new_download/advanced.rs` 与 `pages/new_download.rs` 格式差异；`legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart` 因新增暂停/恢复任务请求了测试回环服务器不提供的 `/paused.bin` 而失败；已改为复用 `/local.bin`（文件名仍为 `paused.bin`）并按 rustfmt 修正，修复提交待同 SHA CI 验证。
+
+## E2 Windows/Docker 云离线服务移除（本轮；待 CI 验证）
+
+- **Agent 装配**：`runtime.rs` 删除 `OfflineService::new`、`offline_task` spawn/退出回收与 `with_offline`；`gateway.rs` 删除 offline 字段、构造装配、能力宣告、`agent.offline.*` 七个分发分支与 `lane_for` 特殊通道；删除 `native/agent/src/offline/**`（cloud/mod/renew/request/resolve/paths 与测试）。
+- **云端请求与旧数据**：`cloud/api.rs` 删除 `offline_visibility` 与 `/api/v1/offline/*` 的 `offline_request`；`capture.rs` 删除云端离线接管/结算/请求合并；`AgentState`/`AccountRuntimeData` 删除 `offline_bindings`/`OfflineBinding`/账号暂存；旧状态含 `offlineBindings`/`accountUid`/`accountStash` 可读但被忽略；`cloud/client.rs` 删除离线错误映射与 visibility 测试。
+- **协议/节点**：删除 `native/protocol/src/cloud_offline.rs`、DTO 重导出、七个 `AGENT_OFFLINE_*` 方法、`CAPABILITY_AGENT_OFFLINE`、离线 `ErrorReason` 与设置键 `ui.show_activity_offline`；`native/offline_worker/**` 云离线节点实现删除；`rpc_surface_contract.json` 将 `agent.offline.` 从 `removable_prefixes` 移至 `forbidden_prefixes`。
+- **防回归/测试**：`gateway.rs` 有效凭据拒绝列表扩展 7 个 `agent.offline.*` 方法（含直接 `agent.offline.visibility` 路径），按实际列表长度生成请求 ID，继续比较队列/任务/偏好/会话/序列/LAN 绑定/出站；hello 能力断言不含 `agent.offline`；`state.rs` 旧字段忽略测试；`local_stack_recovery.rs` 合成旧账号加入旧 `offlineBindings`，observer 的 `/api/v1/offline/*` 计数在启动/重启/退出路径为零；真实本地创建/暂停/恢复/重启正例保留。
+- **合同/文档**：`outbound_baseline.json` 迁入 offline 模块/协议/节点 removed 与 offline 代码标记；`verify_contracts.py` 新增 `check_cloud_offline_backend_removed`；`test_evidence.json` 新增 `cloud-offline-backend-removed`。
+- **验证状态**：本机未运行构建、测试、格式化或容器；E2 修改的 GitHub Actions 结果**待 CI 验证**。
 
 ## 阶段表（P00–P11）
 

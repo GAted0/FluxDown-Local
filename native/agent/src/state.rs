@@ -1,6 +1,5 @@
 //! agent 私有状态的独占锁、权限与原子持久化。
 
-use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -27,34 +26,6 @@ pub struct CloudCredentials {
     pub issuer: String,
 }
 
-/// 单个账号的离线文件绑定；账号切换或登出时暂存，重新登录同一账号时恢复。
-#[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[serde(default)]
-pub struct AccountRuntimeData {
-    pub offline_bindings: BTreeMap<String, OfflineBinding>,
-}
-
-/// 取回到本机的一个离线文件：本机下载任务用的是 FluxCloud 签发的短期地址，地址过期或交付域名
-/// 故障导致任务失败时，agent 据此向云端换发新地址续传（见 `crate::offline`）。
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[serde(default)]
-pub struct OfflineBinding {
-    /// 云端离线任务 id。
-    pub task_id: String,
-    /// 任务内文件序号。
-    pub file_idx: u32,
-    /// 视频 + 音频分轨任务：本机任务同时承载的音频文件序号（`file_idx` 为视频）。两个文件共用
-    /// 这一个本机任务，续签时一并换发两个地址；旧状态文件没有该字段，按普通单文件处理。
-    pub audio_file_idx: Option<u32>,
-    /// 最近一次签发所用的交付域名；换发时若是交付侧故障则排除它。
-    pub domain_id: Option<String>,
-}
-
-/// 暂存账号数上限；超出时丢弃最先的账号，避免状态文件无限增长。
-const ACCOUNT_STASH_LIMIT: usize = 8;
-
 /// 设备身份旁路文件名（与 `agent-state.json` 同目录、同权限）。
 const DEVICE_ID_FILE: &str = "device-id";
 
@@ -75,65 +46,14 @@ pub struct AgentState {
     pub platform: String,
     pub credentials: Option<CloudCredentials>,
     pub preferences: AgentPreferencesDto,
-    /// 离线绑定所属账号；`None` = 未登录。
-    pub account_uid: Option<String>,
-    /// 其他账号暂存的离线绑定（按账号隔离）。
-    pub account_stash: BTreeMap<String, AccountRuntimeData>,
     pub gateway: GatewayStatusDto,
     pub gateway_user_token: String,
     pub link_identity: Option<serde_json::Value>,
     pub linked_devices: Vec<serde_json::Value>,
-    /// 取回到本机的离线文件：本机 daemon 任务 id → 云端任务文件（当前账号）。
-    pub offline_bindings: BTreeMap<String, OfflineBinding>,
     pub link_migration_revision: Option<u64>,
     pub gateway_migration_revision: Option<u64>,
     /// 调试构建下用户覆盖的 FluxCloud 地址；正式构建启动时忽略（锁定固定地址）。
     pub cloud_base_url_override: Option<String>,
-}
-
-impl AgentState {
-    /// 把账号维度的离线绑定切换到 `uid`；返回是否发生了切换。
-    ///
-    /// 旧账号的离线绑定暂存，重新登录同一账号时恢复。
-    pub fn bind_account(&mut self, uid: Option<&str>) -> bool {
-        if self.account_uid.as_deref() == uid {
-            return false;
-        }
-        let current = AccountRuntimeData {
-            offline_bindings: std::mem::take(&mut self.offline_bindings),
-        };
-        let next = match (self.account_uid.take(), uid) {
-            (Some(previous), _) => {
-                self.account_stash.insert(previous, current);
-                while self.account_stash.len() > ACCOUNT_STASH_LIMIT {
-                    let Some(oldest) = self.account_stash.keys().next().cloned() else {
-                        break;
-                    };
-                    self.account_stash.remove(&oldest);
-                }
-                uid.and_then(|uid| self.account_stash.remove(uid))
-                    .unwrap_or_default()
-            }
-            (None, Some(uid)) => self.account_stash.remove(uid).unwrap_or_default(),
-            (None, None) => AccountRuntimeData::default(),
-        };
-        self.offline_bindings = next.offline_bindings;
-        self.account_uid = uid.map(str::to_owned);
-        true
-    }
-
-    /// 升级前的状态没有 `account_uid`：已登录时把账号归属当前会话账号。
-    pub fn adopt_session_account(&mut self) {
-        if self.account_uid.is_none()
-            && let Some(uid) = self
-                .credentials
-                .as_ref()
-                .and_then(|credentials| credentials.session.as_ref())
-                .map(|session| session.user.id.clone())
-        {
-            self.account_uid = Some(uid);
-        }
-    }
 }
 
 /// 私有状态存储错误。
@@ -713,12 +633,11 @@ pub(crate) async fn apply_windows_dir_acl(_path: &Path) -> Result<(), StateError
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::sync::Arc;
 
     use tokio::sync::Mutex;
 
-    use super::{AgentState, DEVICE_ID_FILE, OfflineBinding, StateError, StateStore};
+    use super::{AgentState, DEVICE_ID_FILE, StateError, StateStore};
 
     #[test]
     fn platform_lock_contention_error_is_recognized() {
@@ -739,96 +658,43 @@ mod tests {
         ))
     }
 
-    fn offline_binding(task_id: &str) -> OfflineBinding {
-        OfflineBinding {
-            task_id: task_id.to_owned(),
-            file_idx: 0,
-            audio_file_idx: None,
-            domain_id: None,
-        }
-    }
-
     #[test]
-    fn account_switch_isolates_offline_state() {
-        let mut state = AgentState::default();
-        assert!(state.bind_account(Some("user-a")));
-        state
-            .offline_bindings
-            .insert("t1".to_owned(), offline_binding("a1"));
-
-        // 切到账号 B：A 的绑定暂存，当前绑定清空。
-        assert!(state.bind_account(Some("user-b")));
-        assert!(state.offline_bindings.is_empty());
-        state
-            .offline_bindings
-            .insert("tb".to_owned(), offline_binding("b1"));
-
-        // 登出后再登录 A：恢复 A 的离线绑定，B 的绑定不串号。
-        assert!(state.bind_account(None));
-        assert_eq!(state.account_uid, None);
-        assert!(state.offline_bindings.is_empty());
-        assert!(state.bind_account(Some("user-a")));
-        assert_eq!(
-            state.offline_bindings,
-            BTreeMap::from([("t1".to_owned(), offline_binding("a1"))])
-        );
-        assert!(state.bind_account(Some("user-b")));
-        assert_eq!(
-            state.offline_bindings,
-            BTreeMap::from([("tb".to_owned(), offline_binding("b1"))])
-        );
-        assert!(state.bind_account(Some("user-a")));
-
-        // 相同账号再次绑定是空操作。
-        assert!(!state.bind_account(Some("user-a")));
-    }
-
-    #[test]
-    fn legacy_remote_state_fields_are_ignored_without_touching_offline_data() {
+    fn legacy_remote_and_offline_state_fields_are_ignored() {
         let legacy = serde_json::json!({
             "remoteTasks": [{"id": "r1"}],
             "remoteBindings": {"r1": "t1"},
             "offlineBindings": {"t2": {"taskId": "off2", "fileIdx": 2}},
+            "accountUid": "u1",
             "accountStash": {
                 "u1": {
                     "remoteBindings": {"r2": "t2"},
                     "offlineBindings": {"t1": {"taskId": "off1", "fileIdx": 1}}
                 }
-            }
+            },
+            "preferences": {"revision": 7, "values": {"legacy.keep": "yes"}}
         });
         let state: AgentState =
             serde_json::from_value(legacy.clone()).expect("legacy state must load");
-        assert_eq!(state.offline_bindings["t2"].task_id, "off2");
+        assert_eq!(state.preferences.revision, 7);
         assert_eq!(
-            state.account_stash["u1"].offline_bindings["t1"].task_id,
-            "off1"
+            state.preferences.values.get("legacy.keep"),
+            Some(&serde_json::json!("yes"))
         );
         let serialized = serde_json::to_value(&state).expect("state serializes");
         assert!(serialized.get("remoteTasks").is_none());
         assert!(serialized.get("remoteBindings").is_none());
-        assert!(
-            serialized["accountStash"]["u1"]
-                .get("remoteBindings")
-                .is_none()
-        );
+        assert!(serialized.get("offlineBindings").is_none());
+        assert!(serialized.get("accountUid").is_none());
+        assert!(serialized.get("accountStash").is_none());
 
         // 同一份历史状态再次读入仍是同一结果，不产生迁移副作用。
         let repeated: AgentState =
             serde_json::from_value(legacy).expect("legacy state remains readable");
-        assert_eq!(repeated.offline_bindings["t2"].task_id, "off2");
+        assert_eq!(repeated.preferences.revision, 7);
         assert_eq!(
-            repeated.account_stash["u1"].offline_bindings["t1"].task_id,
-            "off1"
+            repeated.preferences.values.get("legacy.keep"),
+            Some(&serde_json::json!("yes"))
         );
-    }
-
-    #[test]
-    fn stash_is_bounded() {
-        let mut state = AgentState::default();
-        for index in 0..20 {
-            state.bind_account(Some(&format!("user-{index:02}")));
-        }
-        assert!(state.account_stash.len() <= super::ACCOUNT_STASH_LIMIT);
     }
 
     #[tokio::test]
