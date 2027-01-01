@@ -148,23 +148,38 @@ mod tests {
     #[test]
     fn generic_codes_keep_local_fallbacks() {
         assert_eq!(
-            error_key(&error(ApplicationErrorCode::Unavailable), ErrorContext::General),
+            error_key(
+                &error(ApplicationErrorCode::Unavailable),
+                ErrorContext::General
+            ),
             "localServiceDisconnected"
         );
         assert_eq!(
-            error_key(&error(ApplicationErrorCode::NotFound), ErrorContext::General),
+            error_key(
+                &error(ApplicationErrorCode::NotFound),
+                ErrorContext::General
+            ),
             "localServiceInvalidArgument"
         );
         assert_eq!(
-            error_key(&error(ApplicationErrorCode::Conflict), ErrorContext::General),
+            error_key(
+                &error(ApplicationErrorCode::Conflict),
+                ErrorContext::General
+            ),
             "localServiceConflict"
         );
         assert_eq!(
-            error_key(&error(ApplicationErrorCode::Unsupported), ErrorContext::General),
+            error_key(
+                &error(ApplicationErrorCode::Unsupported),
+                ErrorContext::General
+            ),
             "settingsUnsupportedOnPlatform"
         );
         assert_eq!(
-            error_key(&error(ApplicationErrorCode::Internal), ErrorContext::General),
+            error_key(
+                &error(ApplicationErrorCode::Internal),
+                ErrorContext::General
+            ),
             "localServiceActionFailed"
         );
     }

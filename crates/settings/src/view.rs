@@ -191,7 +191,10 @@ impl SettingsView {
 
     fn pages(&self, cx: &mut Context<Self>) -> Vec<SettingsPage> {
         let translator = self.translator.read(cx).clone();
-        let ctx = SectionContext { store: &self.store, translator: &translator };
+        let ctx = SectionContext {
+            store: &self.store,
+            translator: &translator,
+        };
         build_pages(
             &ctx,
             &self.slots.activity_bar,

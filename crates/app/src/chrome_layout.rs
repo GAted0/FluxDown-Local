@@ -193,15 +193,9 @@ mod tests {
     fn legacy_assistant_entries_are_dropped_without_losing_other_chrome_items() {
         let items = catalog();
         let ids: Vec<String> = items.iter().map(|item| item.id.to_string()).collect();
-        assert!(
-            !ids.iter()
-                .any(|id| {
-                    id == "assistant"
-                        || id == "assistantPanel"
-                        || id == "offline"
-                        || id == "account"
-                })
-        );
+        assert!(!ids.iter().any(|id| {
+            id == "assistant" || id == "assistantPanel" || id == "offline" || id == "account"
+        }));
         for kept in [
             "downloads",
             "rss",

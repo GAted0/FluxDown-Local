@@ -34,12 +34,7 @@ pub(crate) enum ActivityEntry {
 }
 
 impl ActivityEntry {
-    pub(crate) const ALL: [Self; 4] = [
-        Self::Downloads,
-        Self::Rss,
-        Self::Webhooks,
-        Self::Settings,
-    ];
+    pub(crate) const ALL: [Self; 4] = [Self::Downloads, Self::Rss, Self::Webhooks, Self::Settings];
 
     /// 活动栏按钮 id：shell 以它定位路由 / 动作。
     pub(crate) const fn button_id(self) -> &'static str {
@@ -179,16 +174,29 @@ mod tests {
 
     #[test]
     fn activity_entries_exclude_cloud_account_and_keep_local_entries() {
-        let ids: Vec<&str> = ActivityEntry::ALL.iter().map(|entry| entry.layout_id()).collect();
+        let ids: Vec<&str> = ActivityEntry::ALL
+            .iter()
+            .map(|entry| entry.layout_id())
+            .collect();
         assert_eq!(ids, ["downloads", "rss", "webhooks", "settings"]);
-        assert!(ActivityEntry::ALL.iter().all(|entry| entry.button_id() != "activity-account"));
+        assert!(
+            ActivityEntry::ALL
+                .iter()
+                .all(|entry| entry.button_id() != "activity-account")
+        );
         assert!(ActivityEntry::ALL.iter().all(|entry| {
             entry.toggle().is_none_or(|toggle| match toggle {
                 ActivityBarToggle::Pref { pref_key, .. } => pref_key != "ui.show_activity_account",
                 ActivityBarToggle::Plugin { .. } => true,
             })
         }));
-        assert!(isActivityActive(ActivityEntry::Settings, "/settings/account"));
-        assert!(!isActivityActive(ActivityEntry::Downloads, "/settings/account"));
+        assert!(isActivityActive(
+            ActivityEntry::Settings,
+            "/settings/account"
+        ));
+        assert!(!isActivityActive(
+            ActivityEntry::Downloads,
+            "/settings/account"
+        ));
     }
 }

@@ -392,12 +392,10 @@ impl ExtensionsView {
             PrivateView::SignIn => card(cx)
                 .w_full()
                 .p(tokens.spacing.md)
-                .child(
-                    ui::meta_text(
-                        translator.text("privatePluginsSignInHint").to_owned(),
-                        frame,
-                    ),
-                )
+                .child(ui::meta_text(
+                    translator.text("privatePluginsSignInHint").to_owned(),
+                    frame,
+                ))
                 .into_any_element(),
             PrivateView::List => self.render_private_rows(installed_by_id, query, frame, cx),
         };

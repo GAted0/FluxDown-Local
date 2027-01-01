@@ -7,8 +7,8 @@ use fluxdown_protocol::{AgentSnapshot, LinkPairingRequestDto, ServiceEvent};
 use fluxdown_ui_i18n::Translator;
 use gpui::{Context, Entity, EventEmitter, SharedString};
 
-use crate::controller::AccountController;
 use crate::AccountPort;
+use crate::controller::AccountController;
 
 /// 需要 app 在某个窗口里展示的一次性提示。
 #[derive(Clone, Debug, Eq, PartialEq)]

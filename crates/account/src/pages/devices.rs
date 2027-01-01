@@ -11,7 +11,10 @@ use gpui::{
     App, ClickEvent, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled,
     div, prelude::FluentBuilder as _,
 };
-use gpui_component::{button::Button, h_flex, v_flex};
+use gpui_component::{
+    button::{Button, ButtonVariants as _},
+    h_flex, v_flex,
+};
 
 use crate::device_list::platform_label_key;
 use crate::dialogs::device::confirm_unpair;
