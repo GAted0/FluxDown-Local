@@ -5044,7 +5044,10 @@ mod tests {
                 "agent.referral.createCode",
                 serde_json::json!({ "code": "flux", "name": "Flux" }),
             ),
-            ("agent.referral.deleteCode", serde_json::json!({ "id": "c1" })),
+            (
+                "agent.referral.deleteCode",
+                serde_json::json!({ "id": "c1" }),
+            ),
             (
                 "agent.referral.listRecords",
                 serde_json::json!({ "page": 1, "pageSize": 20, "search": "x" }),

@@ -1440,9 +1440,9 @@ impl CloudError {
                 | ErrorReason::NotifyDisabled,
             ) => (ApplicationErrorCode::Unsupported, false),
             Some(ErrorReason::MailNotConfigured) => (ApplicationErrorCode::Unavailable, false),
-            Some(
-                ErrorReason::CloudUnreachable | ErrorReason::TargetDeviceOffline,
-            ) => (ApplicationErrorCode::Unavailable, true),
+            Some(ErrorReason::CloudUnreachable | ErrorReason::TargetDeviceOffline) => {
+                (ApplicationErrorCode::Unavailable, true)
+            }
             _ => {
                 let code = match (self.status, self.code.as_deref()) {
                     (Some(404), _) => ApplicationErrorCode::NotFound,
