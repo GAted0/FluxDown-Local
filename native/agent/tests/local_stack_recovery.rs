@@ -781,7 +781,11 @@ async fn legacy_sync_account_state_preserves_preferences_without_sync_requests()
         );
         assert!(snapshot["body"]["snapshot"].get("sync").is_none());
         observer.assert_no_legacy_sync_endpoints();
-        assert_eq!(observer.avatar_hits(), 0, "legacy avatar must not be fetched");
+        assert_eq!(
+            observer.avatar_hits(),
+            0,
+            "legacy avatar must not be fetched"
+        );
         if restart == 0 {
             let patched = rpc_call(
                 &mut client,
