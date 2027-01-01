@@ -118,9 +118,15 @@ def check_cargo_config() -> None:
     if not path.is_file():
         fail(".cargo/config.toml is missing")
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    extra = set(data) - {"alias", "env"}
+    extra = set(data) - {"alias", "env", "net"}
     if extra:
         fail(f".cargo/config.toml has disallowed tables: {sorted(extra)}")
+    net = data.get("net") or {}
+    if net != {"git-fetch-with-cli": False}:
+        fail(
+            ".cargo/config.toml [net] must only pin git-fetch-with-cli = false "
+            "for reproducible locked git dependency fetches"
+        )
     for alias, value in (data.get("alias") or {}).items():
         if not isinstance(value, str) or re.search(r"[;&|`$]|curl|wget|powershell|pwsh", value):
             fail(f".cargo alias {alias!r} is not a plain cargo command")

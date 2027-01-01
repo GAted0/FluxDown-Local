@@ -22,7 +22,7 @@
 - **E1 当前状态**：GPUI 云离线下载页、导航/活动栏/命令面板/快捷键、`agent.offline.*` 调用与 visibility 后台轮询、新建下载云离线混合入口、旧布局/旧账号缓存消费与 `fluxdown_ui_offline` 依赖已移除；本地任务、配对 LAN 下发与 Web 原有无离线功能保留；提交 `1cc1cbfe550f7e61d46dc5d969ecc137b910543e` 的 Local Check #211 成功；Local Build 未见同 SHA 结果，**待 CI 验证**。
 - **E2 当前状态**：Agent `OfflineService`/`offline_task`/`with_offline`、`agent.offline.*` 七个方法、云离线 DTO/能力/错误原因、`native/agent/src/offline/**`、`native/protocol/src/cloud_offline.rs`、`native/offline_worker/**` 与账号离线绑定缓存已移除；旧离线状态/地址不再续签或删除；本地任务与普通下载链路保留；已包含在提交 `d24ef7c3676f896dee7135f69b0b6db1d046b702` 的 Local Check #216 累计验证中。
 - **E3 当前状态**：已补构建作用域断言（Windows 三入口、Docker 仅 agent/daemon、拒绝 Worker/额外 CLI/移动端/扩展/NMH）与旧云绑定可重复原子本地迁移；历史无账号/旧配置/完成暂停失败/残缺记录/两次重启/保存失败均覆盖；提交 `d24ef7c3676f896dee7135f69b0b6db1d046b702` 的 Local Check #216 成功；Local Build 未见同 SHA 结果。
-- **E4 当前状态**：06-1 第④⑤组已完成证据复核；Local Check #216（`d24ef7c36`）六项 job 成功；当前 SHA 未运行 Local Build，仅缺真实三工件构建验证；G12/G13/G14 保留，未启动 06-2。
+- **E4 当前状态**：06-1 第④⑤组已完成证据复核；Local Check #216（`d24ef7c36`）六项 job 成功；Local Build #26（`c26c1c5f2`）Windows 与 Docker arm64 成功，amd64 因 Cargo 1.101 默认 git CLI 抓取 `zerx-lab/rqbit` 锁定 rev 失败；已固定 `net.git-fetch-with-cli = false` 并补静态检查，修复提交待 CI；G12/G13/G14 保留，未启动 06-2。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -190,7 +190,8 @@
 - **第④组（云任务远控，D1–D4）**：`removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged` 以有效 `/rpc` 凭据覆盖 13 cloudNotify + 14 sync + 5 `agent.remote.*` + 7 `agent.offline.*`，错误密钥仍拒绝，前后任务/队列/偏好/会话/序列/LAN 绑定/出站计数不变；LAN 已批准控制与撤销测试、本地下载/暂停/恢复/重启、旧云状态迁移与 observer REST/SSE/WS 零请求证据均在 Local Check #216 或既有 D 组 CI 中通过。GPUI/Web 断言与合同见 D1–D4 记录。
 - **第⑤组（云离线，E1–E3）**：GPUI `fluxdown_ui_offline` 页面/导航/快捷键/混合模式/visibility 轮询已移除；Agent `OfflineService`、`agent.offline.*`、离线 DTO/能力/错误原因与 `offline_worker` 已移除；旧 `offlineBindings`/`accountStash`/`accountUid` 原子本地迁移、保存失败保留原文件、重复启动幂等与用户文件保留由 `legacy_cloud_bindings_migrate_once_and_preserve_user_files` 等覆盖；Windows/Docker 作用域断言拒绝 Worker、额外 CLI、移动端、扩展、NMH。上述通过 Local Check #216。
 - **正向保留证据**：Local stack 真实本地创建/暂停/恢复/重启与断网恢复、LAN 配对/批准/撤销、Web clean/legacy 真实点击/登录/分页/创建任务、设置持久化、自建 Webhook、媒体工具和本地通知断言继续由既有 Local Check 步骤执行；不把历史测试通过当作当前 SHA 新结果。
-- **缺失的构建证据**：当前 SHA 的 Local Build 未运行；最近成功 Local Build #25 属历史提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb`，不套用。需要在 `work/initial` 手动触发 `Local Build`（`full`），核对同一提交产出的三工件：`local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；Windows ZIP 路径/PE/媒体 SHA、Docker Debian 13 双架构/Web/无凭证拒绝/真实认证/挂载持久化/`image.tar` 摘要/媒体检测及最终 acceptance 全部通过后再补构建证据。
+- **缺失的构建证据**：Local Build #26 仅 Windows 与 Docker arm64 成功，amd64 失败，三工件 acceptance 未完成；最近成功 Local Build #25 属历史提交 `a3679c4a18a1a017988c56f41a6c8ddf0a5a1abb`，不套用。需在修复提交上重新手动触发 `Local Build`（`full`），核对同一提交产出的三工件：`local-build-full-windows-x64-portable`、`local-build-full-docker-amd64`、`local-build-full-docker-arm64`；Windows ZIP 路径/PE/媒体 SHA、Docker Debian 13 双架构/Web/无凭证拒绝/真实认证/挂载持久化/`image.tar` 摘要/媒体检测及最终 acceptance 全部通过后再补构建证据。
+- **Local Build #26 失败修复**：提交 `c26c1c5f2` 的 amd64 Docker 构建在 `cargo build --release --locked` 时失败：`failed to clone into /usr/local/cargo/git/db/rqbit-... / revision 7910c145... not found / git fetch failed for https://github.com/zerx-lab/rqbit`。该提交在 Windows 与 Docker arm64 均构建成功，确认不是源码编译错误；Cargo 1.101 起默认使用系统 git CLI 的锁定 rev 抓取在新鲜 Docker 缓存下不稳定。`.cargo/config.toml` 固定 `[net] git-fetch-with-cli = false`（回到此前成功的内置 git 抓取），`check_build_scripts.py` 仅允许该项；修复提交待 CI，Local Build 需重跑。
 - **转入后续复核**：未清理的账号、设备云 API、云配置/主题/套餐/推荐、插件宿主、更新、资源与品牌问题继续归 G12/G13/G14 后续复核；06-2 未启动，G12/G13/G14 未关闭，未批量标记历史条目完成。
 
 ## 阶段表（P00–P11）

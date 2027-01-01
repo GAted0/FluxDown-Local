@@ -1,6 +1,12 @@
 [alias]
 desktop-dev = "run --quiet -p fluxdown-desktop-dev --"
 
+# Cargo 1.101 起默认改用系统 git CLI 抓取 git 依赖；新鲜 Docker 构建中
+# `zerx-lab/rqbit` 的锁定 revision 会报 `git fetch failed / revision not found`。
+# 固定回内置 git 抓取（此前所有 Local Build 均使用该路径）以获得可复现的锁定 rev 解析。
+[net]
+git-fetch-with-cli = false
+
 # debug 构建不做栈槽复用：daemon actor 的大 match（run_actor → dispatch_operation →
 # execute_operation）单次 poll 链在 macOS 上约 1.7 MiB，Linux 更大，std 默认 2 MiB 线程栈
 # 会溢出（CI `desktop_redownload_restarts_missing_file_after_worker_stops`）。release 帧小得多。
