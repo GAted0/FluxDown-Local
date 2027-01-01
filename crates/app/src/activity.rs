@@ -170,7 +170,7 @@ pub(crate) fn toggle_theme(_window: &mut Window, cx: &mut App) {
 mod tests {
     use fluxdown_ui_settings::ActivityBarToggle;
 
-    use super::{ActivityEntry, isActivityActive};
+    use super::ActivityEntry;
 
     #[test]
     fn activity_entries_exclude_cloud_account_and_keep_local_entries() {
@@ -190,13 +190,7 @@ mod tests {
                 ActivityBarToggle::Plugin { .. } => true,
             })
         }));
-        assert!(isActivityActive(
-            ActivityEntry::Settings,
-            "/settings/account"
-        ));
-        assert!(!isActivityActive(
-            ActivityEntry::Downloads,
-            "/settings/account"
-        ));
+        assert!(ActivityEntry::Downloads.route().is_some());
+        assert!(ActivityEntry::Settings.route().is_none());
     }
 }
