@@ -181,6 +181,7 @@
 - **迁移测试**：`legacy_cloud_bindings_migrate_once_and_preserve_user_files` 覆盖无账号/旧配置/历史完成、暂停、失败与残缺绑定、重复两次重启/读取、用户文件保留；`legacy_cloud_migration_save_failure_keeps_original_file` 覆盖保存失败保留原状态；`local_stack_recovery` 合成旧账号与无账号场景断言迁移后不再含旧字段且 observer `/api/v1/offline/*` 零请求。
 - **验证状态**：本机未运行构建、测试、格式化或容器；E3 修改的 GitHub Actions 结果**待 CI 验证**。
 - **CI 修复**：E3 新增的构建脚本负向断言最初把 `fluxdown-offline-worker`/`fluxdown_offline_worker` 字面写入 Windows/Docker 脚本，触发了 `verify_contracts.py::check_product_build_scope` 的自身 token 检查；已改为后缀拒绝与最终镜像 `/app` 文件清单精确断言，不再在构建脚本中写入禁止名称。
+- **CI 修复**：`fdf0e6e0b` 的合同检查把 Docker `EXPOSE 17800`/说明中的 `-p 17800` 误识别为 Cargo package；已将 package 扫描限定到含 `cargo ` 的构建行，修复提交待同 SHA CI 验证。
 
 ## 阶段表（P00–P11）
 

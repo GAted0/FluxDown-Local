@@ -582,7 +582,10 @@ def check_product_build_scope() -> int:
     names = set(re.findall(r'"([^"]+\.exe)"', main_exes.group(1)))
     if names != {"fluxdown-desktop.exe", "fluxdown-agent.exe", "fluxdownd.exe"}:
         fail(f"Windows portable executable scope drift: {sorted(names)}")
-    docker_packages = set(re.findall(r"-p\s+([a-zA-Z0-9_]+)", dockerfile))
+    cargo_lines = "\n".join(
+        line for line in dockerfile.splitlines() if "cargo " in line
+    )
+    docker_packages = set(re.findall(r"-p\s+([a-zA-Z0-9_]+)", cargo_lines))
     if not docker_packages or not docker_packages <= {"fluxdown_agent", "fluxdown_daemon"}:
         fail(f"Docker build package scope drift: {sorted(docker_packages)}")
     for required in [
