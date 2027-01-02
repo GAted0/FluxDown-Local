@@ -3945,6 +3945,30 @@ mod tests {
         let harness = TestGateway::new("dispatch").await;
         let service = &harness.service;
 
+        for prefix in [
+            "agent.auth.",
+            "agent.session.",
+            "agent.cloud.",
+            "agent.cloudTheme.",
+            "agent.assistant.",
+            "agent.cloudNotify.",
+            "agent.sync.",
+            "agent.remote.",
+            "agent.offline.",
+            "agent.device.",
+            "agent.plan.",
+            "agent.order.",
+            "agent.referral.",
+            "agent.profile.",
+        ] {
+            assert!(
+                !fluxdown_protocol::method::ALL_METHODS
+                    .iter()
+                    .any(|name| name.starts_with(prefix)),
+                "removed protocol prefix still registered: {prefix}"
+            );
+        }
+
         let removed_assistant_or_plugin_route = |name: &str| {
             name.starts_with("agent.assistant.")
                 || name.starts_with("agent.plugin.")
@@ -4094,7 +4118,8 @@ mod tests {
 
     #[tokio::test]
     async fn removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged() {
-        // 该回归同时覆盖已移除的 agent.cloudNotify.*、agent.sync.*、agent.remote.* 与 agent.offline.* RPC。
+        // 该回归同时覆盖已移除的 agent.cloudNotify.*、agent.sync.*、agent.remote.*、agent.offline.*、
+        // agent.device.*、agent.cloud.endpoint* 与 agent.cloudTheme.* RPC。
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
@@ -4297,7 +4322,31 @@ mod tests {
                 serde_json::json!({ "taskId": "o1" }),
             ),
             ("agent.offline.fetch", serde_json::json!({ "taskId": "o1" })),
+            ("agent.cloud.endpointGet", serde_json::json!({})),
+            (
+                "agent.cloud.endpointSet",
+                serde_json::json!({ "baseUrl": "http://127.0.0.1:9" }),
+            ),
+            ("agent.cloudTheme.list", serde_json::json!({})),
+            ("agent.cloudTheme.get", serde_json::json!({ "id": "theme-1" })),
+            ("agent.cloudTheme.share", serde_json::json!({ "id": "theme-1" })),
+            ("agent.cloudTheme.mine", serde_json::json!({})),
         ];
+        let count = |prefix: &str| {
+            removed_methods
+                .iter()
+                .filter(|(method, _)| method.starts_with(prefix))
+                .count()
+        };
+        assert_eq!(removed_methods.len(), 49);
+        assert_eq!(count("agent.cloudNotify."), 13);
+        assert_eq!(count("agent.sync."), 14);
+        assert_eq!(count("agent.remote."), 5);
+        assert_eq!(count("agent.offline."), 7);
+        assert_eq!(count("agent.device."), 4);
+        assert_eq!(count("agent.cloud."), 2);
+        assert_eq!(count("agent.cloudTheme."), 4);
+        drop(count);
         let removed_count = removed_methods.len();
         for (index, (method, params)) in removed_methods.into_iter().enumerate() {
             let id = next_id + i64::try_from(index).unwrap_or(i64::MAX);
@@ -4663,6 +4712,28 @@ mod tests {
                 serde_json::json!({ "code": "flux", "planCode": "pro" }),
             ),
         ];
+        assert_eq!(removed_methods.len(), 10);
+        assert_eq!(
+            removed_methods
+                .iter()
+                .filter(|(method, _)| method.starts_with("agent.plan."))
+                .count(),
+            1
+        );
+        assert_eq!(
+            removed_methods
+                .iter()
+                .filter(|(method, _)| method.starts_with("agent.order."))
+                .count(),
+            3
+        );
+        assert_eq!(
+            removed_methods
+                .iter()
+                .filter(|(method, _)| method.starts_with("agent.referral."))
+                .count(),
+            6
+        );
         for (method, params) in removed_methods {
             let response = socket_request(&mut socket, next_id, method, params).await;
             next_id += 1;
@@ -4829,6 +4900,7 @@ mod tests {
                 serde_json::json!({ "code": "123456" }),
             ),
         ];
+        assert_eq!(removed_methods.len(), 13);
         for (method, params) in removed_methods {
             let response = socket_request(&mut socket, next_id, method, params).await;
             next_id += 1;
@@ -5000,6 +5072,21 @@ mod tests {
                 }),
             ),
         ];
+        assert_eq!(removed_methods.len(), 11);
+        assert_eq!(
+            removed_methods
+                .iter()
+                .filter(|(method, _)| method.starts_with("agent.auth."))
+                .count(),
+            10
+        );
+        assert_eq!(
+            removed_methods
+                .iter()
+                .filter(|(method, _)| method.starts_with("agent.session."))
+                .count(),
+            1
+        );
         for (method, params) in removed_methods {
             let response = socket_request(&mut socket, next_id, method, params).await;
             next_id += 1;
@@ -5311,6 +5398,19 @@ mod tests {
                 .any(|capability| capability == "agent.offline"),
             "removed cloud offline capability must not be advertised"
         );
+        for removed_capability in [
+            "agent.auth",
+            "agent.billing",
+            "agent.referrals",
+            "agent.offline",
+        ] {
+            assert!(
+                !capabilities
+                    .iter()
+                    .any(|capability| capability == removed_capability),
+                "removed capability still advertised: {removed_capability}"
+            );
+        }
         let response = without_link
             .call(
                 fluxdown_protocol::method::AGENT_LINK_PAIRING_CODE,

@@ -1303,7 +1303,8 @@ fn legacy_agent_state_fixture(observer_url: &str, with_account: bool) -> Value {
         fixture["credentials"] = json!({
             "accessToken": "legacy-access-token-not-secret",
             "refreshToken": "legacy-refresh-token-not-secret",
-            "expiresAtUnix": 4102444800_u64,
+            // Expired synthetic session: startup must migrate it locally, never refresh it.
+            "expiresAtUnix": 1_u64,
             "issuer": observer_url,
             "session": {
                 "user": {

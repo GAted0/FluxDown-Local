@@ -31,6 +31,7 @@
 - **06-2 C1 当前状态**：移除 `AGENT_CLOUD_ENDPOINT_GET/SET`、`CloudEndpointDto/SetParams`、`cloudBaseUrlOverride`/`issuer` 地址覆盖与 `CloudApi` 模块、更新包会员凭据（`MemberCredentials`/`member.rs`）、NMH/embedded 的云 API 注入；更新保持匿名官网检查与本地统一出口，云认证 `CloudClient`/`CloudAuthService` 留待 C2；提交 `e3fd951b39792d9c47d64705563430ba9f87ba68` 的 Local Check #235 六项 job 成功（含四个已移除云 RPC 正向对照、legacy 栈、Web clean/legacy）；当前 SHA 未运行 Local Build。
 - **06-2 C2 当前状态**：FluxCloud 登录、注册、设备验证、验证码、资料刷新、密码重置、注销、令牌刷新与开机凭据恢复已拆除；删除 `native/agent/src/cloud/`、`CloudAuthService`/`CloudClient`、`AGENT_AUTH_*` 十方法、`AGENT_SESSION_GET`、`CAPABILITY_AGENT_AUTH`、`AgentSessionDto`/`CloudUser`/`CloudPlan`/`CloudSubscription`/`CloudConnection*`/`SessionChanged`/`SessionRevoked` 与云认证错误原因；保留本地 `session_auth`、`AuthThrottle`、`RpcCredential`、`gateway_user_token`、本地 setup/login、LAN 凭据与 `/rpc` 鉴权；旧 `credentials`/`session` 状态由迁移清理；提交 `24d7aa222103fe5912c130cd15370fc59fea84dd` 的 Local Check #237 六项 job 成功（含 `cargo fmt --all --check`、合同静态检查与 Cloud auth 回归）；当前 SHA 未运行 Local Build。
 - **06-2 C3 当前状态**：云客户端装配已随 C2 清空，本轮补齐清理与旧状态闭环：删除 `Lane::Cloud`/`CLOUD_PREFIXES`/`RequestLanes.cloud` 云命名残留（改为 `Lane::Plugin`/`PLUGIN_PREFIXES`/`plugin`），`LEGACY_CLOUD_BINDING_KEYS` 增加 `cloudBaseUrlOverride`，旧账号/会话/endpoint/云设备字段只做本地迁移清理；新增空配置、合成旧配置、迁移失败与第二次启动测试；合同静态检查确认无云装配回退、旧路径只验证缺失/禁止恢复；提交 `6d54068fee2b9cf95112b5b95f20ef945b46cacb` 的 Local Check #238 六项 job 成功（含 `cargo fmt --all --check`、合同静态检查与 Agent 测试）；当前 SHA 未运行 Local Build。
+- **06-2 V1 当前状态**：联验 06-1/06-2 的 G12 云账号、AI 助手与剩余外联；补齐历史 wire 清单计数（13 通知、14 同步、5 远控、7 离线、4 设备、2 endpoint、4 cloudTheme，共 49；另有 auth 11、billing 10、profile 13、assistant 15）、`ALL_METHODS` 前缀缺席、能力缺席与 legacy 过期会话夹具；G12 仍因独立更新、BT 云上报/配置、插件宿主与 G14 UI/资源余项未关闭；新代码待 CI。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -271,6 +272,34 @@
 - **文档与合同**：更新 `POLICY.md`、`UPDATE.md`、`CONTRACTS.md`、`CI.md` 中把 `fluxcloud_base_url`/`cloud/**`/`CloudClient` 当作现存实现或基线锚点的历史表述，改为已移除与禁止恢复；`WINDOWS-FILES.md` 继续说明旧 `cloudBaseUrlOverride`/`issuer` 忽略、旧 `credentials`/`session` 迁移清除。
 - **剩余项**：未删除仍被保留功能使用的 `base64`/`image`/`sha2`/`hex`/`reqwest` 等依赖，无锁文件变更；`native/mobile` 休眠源码保留不构建；BT 云上报 UI 保持关闭；G12/G13/G14 未关闭；本机未运行编译/测试/格式化，C3 新代码待 CI。
 
+## 06-2 V1 补齐 G12 验证并准备打包（本轮；待 CI 验证）
+
+### 核对结论与验证补强
+
+- **云账号/AI 协议入口**：`native/protocol/src/method.rs` 的 `ALL_METHODS` 已无 `agent.auth.*`、`agent.session.*`、`agent.cloud.*`、`agent.cloudTheme.*`、`agent.assistant.*`、`agent.cloudNotify.*`、`agent.sync.*`、`agent.remote.*`、`agent.offline.*`、`agent.device.*`、`agent.plan.*`、`agent.order.*`、`agent.referral.*`、`agent.profile.*`；`gateway.rs::every_canonical_agent_method_reaches_a_real_dispatch_branch` 新增独立前缀清单断言，防止常量删除后注册表静默复活。
+- **历史 wire 清单与计数**：`removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged` 的独立字符串清单扩为 49 项：13 个云通知、14 个同步、5 个云远控、7 个云离线、4 个云设备、2 个旧云 endpoint、4 个云主题；对每组数量断言非空且精确。`removed_cloud_auth_rpcs...` 固定 11 项（10 auth + session.get）、`removed_cloud_billing...` 固定 10 项、`removed_cloud_profile...` 固定 13 项、`removed_assistant_methods...` 固定 15 项；全部在有效访问密钥 `/rpc` 下要求 `Unsupported`，错误密钥先被 401 拒绝。
+- **注册/能力/回退**：`every_canonical_agent_method_reaches_a_real_dispatch_branch` 继续验证保留方法真实分发；`hello_advertises_the_device_link_capability_only_with_a_link_service` 增加 `agent.auth`/`agent.billing`/`agent.referrals`/`agent.offline` 不得宣告的独立清单；`removed_cloud_notify...` 保留 LAN 设备会话 `system.ping` 正例与旧云通知拒绝；`lan_refresh_and_local_snapshot_remain_available_after_remote_removal` 保留本地 LAN/任务/设置正向路径。
+- **启动与旧状态**：`local_stack_recovery.rs` 旧账号夹具改为 `expiresAtUnix: 1`（合成过期会话），与旧地址 `cloudBaseUrlOverride`、旧离线绑定、旧头像 URL 一起验证保留启动模式下的空闲/任务/重启零云请求；`state.rs` 已有空配置、合成旧账号/endpoint、迁移失败保留原文件、第二次启动幂等测试；`runtime.rs` 的 `daemon_projection_covers_idle_success_failure_reconnect_exit_and_ui_privacy` 覆盖空闲/成功/失败/重连/退出投影。
+- **观察器**：`cloud_observer_counts_only_matching_product_methods_and_paths` 以 18 条产品路径做正控并区分通知/设备/同步/套餐/远控/离线分类；旧栈测试使用控制头正控（`control_hits()==4`）并断言停用云流量零命中；用户指定回环下载继续成功且不访问观察器；无生产云地址或真实凭据。
+- **合同/证据**：`test_evidence.json` 新增 `g12-cloud-account-ai-outbound-verification`；本轮未改产品 RPC、快照、Web/GPUI 数据结构或工作流文件，现有 Local Check 的 `Agent tests` 会执行新增计数/能力断言，`Cloud auth, notify and sync removal regressions` 循环执行 49 项历史 wire 与 auth/billing/profile 回归，`Legacy sync account state regression`/`Agent legacy cloud notify stack regression` 以 `--exact --ignored` 执行旧栈用例。
+
+### G12 证据表
+
+| 状态 | 项目 | 证据/位置 |
+|---|---|---|
+| 已验证 | 云通知 13、同步 14、云远控 5、云离线 7、云设备 4 旧 wire 拒绝 | `gateway.rs::removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged`（V1 扩为 49 项并加精确计数；此前 C1/C2 Local Check #235/#237 已验证基础清单） |
+| 已验证 | 云 auth/session、billing、profile、assistant 旧 wire 拒绝 | `gateway.rs::removed_cloud_auth_rpcs...`、`removed_cloud_billing_rpcs...`、`removed_cloud_profile_rpcs...`、`removed_assistant_methods_are_rejected_for_authenticated_local_sessions`；C2 Local Check #237 |
+| 已实现待 CI | 旧 endpoint/cloudTheme wire 纳入 49 项清单、`ALL_METHODS` 前缀缺席、能力缺席、legacy 过期会话夹具、证据表 | 本轮修改；待 Local Check 验证 |
+| 已验证 | 云账号/AI 生产代码与 Web 入口移除 | C1–C3 记录；`web/src/lib/rpc/protocol/assistant.test.ts`、`web/src/shell/assistantRemoval.test.ts`；Local Check #235/#237/#238 |
+| 已验证 | 旧状态迁移/保留文件/二次启动、真实旧栈重启 | `state.rs` 4 个迁移测试、`local_stack_recovery.rs` 旧账号/旧通知栈；Local Check #237/#238（旧栈 #235/#238） |
+| 已验证 | 本地登录、LAN 配对/批准/撤销、/rpc 鉴权、Web clean/legacy、任务分页/下载/媒体、本地通知/Webhook 正例 | 既有 Local Check 六项与 Web 检查；C1–C3 保留回归 |
+| 未完成（G12） | 独立官方更新代码/端点/状态仍存在 | `native/agent/src/update/release.rs::DEFAULT_API_BASES`、`UpdateService`、协议 `UpdateStatusDto`/`UpdateChanged`、`main.rs` 更新参数/重启路径；未在本轮删除 |
+| 未完成（G12） | BT 防吸血云名单/证据上报与 Web/GPUI 云状态/开关仍存在 | `native/protocol/src/method.rs` 的 `DAEMON_BT_GUARD_CLOUD_REFRESH/APPLY/EVIDENCE_DRAIN`、`native/daemon/src/bt_guard_rpc.rs`、`native/engine/src/bt_guard/cloud.rs`、Web `GuardSettings.tsx`/`ClientRulesSection.tsx`；C2 仅关闭 GPUI 上报开关 |
+| 未完成（G12/后续） | 插件宿主/私有插件、资源/品牌/i18n 余项 | 属 G13/G14 已知范围；本轮不据此批量关闭 G12，也不恢复云功能 |
+| 明确不在范围 | 真实云账号/生产凭据、真实公网账号/同步/远控/离线、移动端/扩展/NMH/CLI/其他桌面/安装器、真实 GUI 点击与托盘/声音 | 按 POLICY 与用户约束；当前 SHA 未运行 Local Build；仅缺 CI/手动打包时需查看 `Local Check` 六项与 `Local Build` 三工件/验收作业 |
+
+**结论**：G12 的云账号/AI 产品入口已随 06-2 移除并由既有/本轮验证覆盖，但 G12 仍因独立更新与 BT 云上报/配置等活跃代码未完成，**不关闭 G12/G13/G14**；当前仅缺新提交的 Local Check 与 Local Build（三工件验收）证据，不另造空提交刷新 SHA。
+
 ## 阶段表（P00–P11）
 
 | 阶段 | 状态 | 说明 |
@@ -484,7 +513,7 @@
 | G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态。`/mcp` 负向测试已由 P05 补齐 | 按 `CONTRACTS.md` §6 补强 |
 | G10 | P05 生成翻译与锁文件残留 | `website-v2/src/i18n/locales/*` 的 15 个非 en/zh 翻译 JSON、`assets/i18n` 的非 en/zh 语言与 `i18n/source-lock.json`/`i18n/website-lock.json` 仍保留旧 MCP 文案键（本机禁止运行 i18n 生成器；产品 UI 已无 MCP 开关/地址行，源码消息 en/zh 已清理） | 由维护者在可运行 i18n 工具的环境重生成翻译与锁文件，并补 `i18n` 相关 CI 检查 |
 | G11 | P06 剩余后台外联边界 | 本机无法运行实际网络尝试观测；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链及 update 手动检查仍待后续阶段；`native/agent/src/update` 官方端点仍在且 `outbound_baseline` 保留 update 锚点 | 由后续阶段删除并在 CI 用 outbound_guard/隔离网络验证；本阶段已移除 analytics/CDN/BT 云 worker、CDN 采样/待发数据与官方自动订阅默认值，并移除 update 自动/静默启动 |
-| G12 | P07 云账号/AI 主体移除未完成 | 历史阶段已分批移除云通知、同步、云任务远控、云离线与 `offline_worker`（D/E 组记录）；仍未清理 FluxCloud 登录/注册/设备云 API/账号配置/云主题/套餐/推荐与部分客户端账号入口，AI 助手/插件宿主/更新/资源/品牌问题按后续计划复核；不要把历史已完成条目当作本轮新交付 | 按原计划后续阶段复核账号主体与设备云 API、插件宿主、更新、资源和品牌，补无账号、旧登录配置与本地密钥回归；不启动 06-2，不因 G12 保留而恢复已移除云功能 |
+| G12 | P07 云账号/AI 主体移除未完成 | 06-2 A1–C3 已移除云账号登录/注册/设备/资料/套餐/推荐/云主题/云配置与云认证装配，AI 助手产品入口已移除；V1 补齐 49 项历史 wire 计数、注册表/能力缺席与过期旧会话验证（见 V1 记录）；仍存在独立官方更新（`native/agent/src/update`、`UpdateStatusDto`/`UpdateChanged`）与 BT 云名单/证据上报（daemon/engine/Web 云配置）等活跃代码，插件宿主/资源/i18n 余项属 G13/G14；G12 不关闭 | 后续删除独立更新与 BT 云上报/配置并补 CI 隔离网络证据；G13/G14 余项按各自计划，不据此批量关闭 G12；不恢复已移除云功能 |
 | G13 | P08 插件链与媒体工具内建化未实施 | P08 A 已实现可信路径解析、旧托管拒绝、符号链接逃逸拒绝、状态/执行一致性及缺失工具测试，并预留 `BundledToolTrust` 清单接口（当前为空，不伪造摘要）；P08 B 03-2 已实现真实 `create_tasks_batch` 入队；03-3 已新增共享协议与 daemon RPC；03-4 已修复预览解析绕过代理/站点规则的问题并补测试；GPUI/Web 界面、RPC 取消、插件 resolve 全部重试语义和 P08 C 清单仍在；`native/engine/src/plugin/**`、`crates/plugin_ui`、插件 RPC/UI/SDK/示例仍在（P08 审计见 `localization/P08-AUDIT.md`） | 接入 GPUI/Web 界面显式入口与 RPC 取消并补齐重试/出口语义，再完成 P08 C 固定版本/摘要清单与插件链删除 |
 | G14 | P09 UI/资源/本地方案未实施 | 本轮只完成只读审计并新增 `localization/P09-AUDIT.md`；云/AI/插件/更新/Cdn 等 UI 入口、共享 i18n、扩展分享、NMH 云嗅探规则、品牌 `FluxDown Local`、本地扩展 ID 与按需注册尚未改造 | 先落本地嗅探规则快照和品牌/ID/注册表清单，再分层删除 UI 入口与文案，补两个扩展 manifest/桥接、Web 无远程静态资源与关键交互验证 |
 
