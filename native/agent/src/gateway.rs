@@ -4328,8 +4328,14 @@ mod tests {
                 serde_json::json!({ "baseUrl": "http://127.0.0.1:9" }),
             ),
             ("agent.cloudTheme.list", serde_json::json!({})),
-            ("agent.cloudTheme.get", serde_json::json!({ "id": "theme-1" })),
-            ("agent.cloudTheme.share", serde_json::json!({ "id": "theme-1" })),
+            (
+                "agent.cloudTheme.get",
+                serde_json::json!({ "id": "theme-1" }),
+            ),
+            (
+                "agent.cloudTheme.share",
+                serde_json::json!({ "id": "theme-1" }),
+            ),
             ("agent.cloudTheme.mine", serde_json::json!({})),
         ];
         let count = |prefix: &str| {
