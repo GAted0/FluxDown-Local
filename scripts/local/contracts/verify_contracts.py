@@ -1191,6 +1191,46 @@ def check_cloud_runtime_assembly_and_state_cleaned() -> int:
     return 1
 
 
+def check_official_update_entry_removed() -> int:
+    markers = [
+        "WindowKey::UpdatePrompt",
+        "checkUpdate",
+        "installUpdate",
+        "downloadUpdate",
+        "autoCheckUpdate",
+        "updateChannel",
+        "silentAutoUpdate",
+        "updateAvailableToast",
+        "updateRestartNow",
+        "general.update_channel",
+        "general.auto_check_update",
+        "general.silent_auto_update",
+    ]
+    for base in ["crates/app/src", "crates/settings/src", "web/src"]:
+        for path in sorted((ROOT / base).rglob("*")):
+            if path.suffix not in {".rs", ".ts", ".tsx"} or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            for marker in markers:
+                if marker in text:
+                    fail(
+                        "official update entry marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+    for rel, marker in [
+        ("crates/settings/src/sections/about.rs", "currentVersion"),
+        ("crates/settings/src/sections/about.rs", "settingsCatAbout"),
+        ("web/src/pages/settings/sections/about/AboutSettings.tsx", "currentVersion"),
+        ("web/src/pages/settings/categories.ts", "settingsCatAbout"),
+        ("web/src/shell/UpdateStatus.tsx", "connection.restarting"),
+        ("native/engine/src/db.rs", "auto_check_update"),
+    ]:
+        if marker not in read(rel):
+            fail(f"official update entry removal lost retained marker: {rel} :: {marker}")
+    print("OK  official in-app update entries/settings removed; about/version and restart overlay retained")
+    return 1
+
+
 def check_cloud_device_api_removed() -> int:
     for rel, markers in {
         "native/protocol/src/agent.rs": ["CloudDevice", "effective_path_style"],
@@ -1573,6 +1613,7 @@ def main() -> int:
     check_cloud_runtime_dependencies_removed()
     check_cloud_auth_removed()
     check_cloud_runtime_assembly_and_state_cleaned()
+    check_official_update_entry_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

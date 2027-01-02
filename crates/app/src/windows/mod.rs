@@ -53,8 +53,6 @@ pub enum WindowKey {
     GroupDetail(String),
     /// 独立下载进度 / 完成窗口（每任务一个）。
     Progress(String),
-    /// 更新窗口（不依赖主窗口）：只在用户主动时打开（菜单「检查更新…」、顶栏更新按钮）。
-    UpdatePrompt,
     /// 插件桌面界面（contributes.views 的 desktop 入口，gpui-shell 运行），key 为 `<identity>/<viewId>`。
     Plugin(String),
 }

@@ -32,6 +32,7 @@
 - **06-2 C2 当前状态**：FluxCloud 登录、注册、设备验证、验证码、资料刷新、密码重置、注销、令牌刷新与开机凭据恢复已拆除；删除 `native/agent/src/cloud/`、`CloudAuthService`/`CloudClient`、`AGENT_AUTH_*` 十方法、`AGENT_SESSION_GET`、`CAPABILITY_AGENT_AUTH`、`AgentSessionDto`/`CloudUser`/`CloudPlan`/`CloudSubscription`/`CloudConnection*`/`SessionChanged`/`SessionRevoked` 与云认证错误原因；保留本地 `session_auth`、`AuthThrottle`、`RpcCredential`、`gateway_user_token`、本地 setup/login、LAN 凭据与 `/rpc` 鉴权；旧 `credentials`/`session` 状态由迁移清理；提交 `24d7aa222103fe5912c130cd15370fc59fea84dd` 的 Local Check #237 六项 job 成功（含 `cargo fmt --all --check`、合同静态检查与 Cloud auth 回归）；当前 SHA 未运行 Local Build。
 - **06-2 C3 当前状态**：云客户端装配已随 C2 清空，本轮补齐清理与旧状态闭环：删除 `Lane::Cloud`/`CLOUD_PREFIXES`/`RequestLanes.cloud` 云命名残留（改为 `Lane::Plugin`/`PLUGIN_PREFIXES`/`plugin`），`LEGACY_CLOUD_BINDING_KEYS` 增加 `cloudBaseUrlOverride`，旧账号/会话/endpoint/云设备字段只做本地迁移清理；新增空配置、合成旧配置、迁移失败与第二次启动测试；合同静态检查确认无云装配回退、旧路径只验证缺失/禁止恢复；提交 `6d54068fee2b9cf95112b5b95f20ef945b46cacb` 的 Local Check #238 六项 job 成功（含 `cargo fmt --all --check`、合同静态检查与 Agent 测试）；当前 SHA 未运行 Local Build。
 - **06-2 V1 当前状态**：联验 06-1/06-2 的 G12 云账号、AI 助手与剩余外联；补齐历史 wire 清单计数（13 通知、14 同步、5 远控、7 离线、4 设备、2 endpoint、4 cloudTheme，共 49；另有 auth 11、billing 10、profile 13、assistant 15）、`ALL_METHODS` 前缀缺席、能力缺席与 legacy 过期会话夹具；G12 仍因独立更新、BT 云上报/配置、插件宿主与 G14 UI/资源余项未关闭；新代码待 CI。
+- **06-2 U1 当前状态**：核对官方应用内更新入口：Windows GPUI 与 Web 当前均无检查/下载/安装/跳转入口，GPUI 更新窗口 ID `WindowKey::UpdatePrompt` 与引擎旧 `auto_check_update=true` 默认已删除，旧配置启动迁移清理该键；`general.update_channel`/`general.auto_check_update` 仅作为旧客户端兼容设置保留且无 UI/消费者；`UpdateStatusDto`/`UpdateChanged`/`AgentSnapshot.update` 仍由快照/初始化引用暂留；浏览器 clean/legacy 补关于页版本、旧更新偏好忽略与零 `agent.update.*` 验证；新代码待 CI。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -300,6 +301,21 @@
 
 **结论**：G12 的云账号/AI 产品入口已随 06-2 移除并由既有/本轮验证覆盖，但 G12 仍因独立更新与 BT 云上报/配置等活跃代码未完成，**不关闭 G12/G13/G14**；当前仅缺新提交的 Local Check 与 Local Build（三工件验收）证据，不另造空提交刷新 SHA。
 
+## 06-2 U1 核对并移除官方更新入口（本轮；待 CI 验证）
+
+- **查过的入口与结论**：
+  - Windows GPUI：`crates/app/src/windows/mod.rs` 无 `WindowKey::UpdatePrompt` 消费者，已删除该孤立窗口 ID；`crates/settings/src/sections/about.rs` 保留关于/版本/诊断/日志/扩展/捐赠，不含检查更新、渠道、自动/静默更新控件；`crates/app` 菜单、命令面板、通知、对话框无 `checkUpdate`/`installUpdate`/`downloadUpdate`/`autoCheckUpdate`/`updateChannel`/`silentAutoUpdate`/`updateAvailableToast`/`updateRestartNow` 入口。
+  - Web：`web/src/pages/settings/sections/about/AboutSettings.tsx` 只保留版本、复制诊断、日志与关于链接；无更新页/设置项；`web/src/shell/UpdateStatus.tsx` 的 `UpdateRestartOverlay` 只响应通用 `connection.restarting`（本地服务重启恢复），不触发官方检查/下载/安装/跳转，保留；`scripts/local/web/assistant_browser_check.mjs` 增加 `/settings/about` 正例与旧更新偏好夹具。
+  - 设置/默认值：`native/protocol/src/settings.rs` 的 `general.update_channel`/`general.auto_check_update` 是冻结目录中的旧客户端兼容键（无 UI/无消费者，保留以不破坏旧客户端 patch）；`general.silent_auto_update` 不在协议目录；`native/engine/src/db.rs` 删除旧默认 `("auto_check_update", "true")`，并在 `migrate_remove_telemetry_and_official_defaults` 中清理旧键，`migration_clears_legacy_telemetry_and_official_defaults` 覆盖。
+  - 后端残留：`native/agent/src/update/mod.rs` 的 `UpdateService` 仅由休眠 `native/mobile` 与测试构造，Windows/headless 启动不构造、不调用 `start`；`runtime.rs`/`embedded.rs` 仅用 `update::initial_status` 构造 `AgentSnapshot.update`；`UpdateStatusDto`/`UpdateChanged` 仍由协议快照/事件引用，按“下一段 Rust 快照引用类型暂留”保持可编译；`update::restart` 仍服务本地托盘重启/重启计划，不删除。
+- **测试与合同**：
+  - `native/engine/src/db.rs::migration_clears_legacy_telemetry_and_official_defaults` 新增旧 `auto_check_update` 种子与清除断言；Engine tests 运行。
+  - `scripts/local/web/assistant_browser_check.mjs`：legacy 场景注入 `general.update_channel=frontier`、`general.auto_check_update=true`、`general.silent_auto_update=true`，clean 不注入；新增 `/settings/about` 页面断言（标题/版本存在、无更新文案）、旧偏好未被改写、`agent.update.*` 零调用（含 2 条控制计数验证）；保留登录、设置保存/刷新、LAN 配对页、新建下载/一次 createMany/旧新行/弹窗关闭正例；clean/legacy 均执行。
+  - `verify_contracts.py` 新增 `check_official_update_entry_removed`，扫描 `crates/app/src`、`crates/settings/src`、`web/src` 禁止更新入口标记，并保留关于页版本、Web 重启遮罩与迁移清理正锚点；`test_evidence.json` 新增 `official-update-entry-removed`。
+- **工作流**：未改 `.github/workflows/local-check.yml`/`local-build.yml`；Engine tests 执行迁移测试，Web job 执行 clean/legacy 浏览器检查，Static job 执行合同检查；Local Build 仍为 Windows x64 便携 ZIP + Docker amd64/arm64 三工件验收。
+- **历史构建证据**：`706a7d0` 的 Local Build #31 六项复用 Local Check 及三工件最终验收通过；独立 Local Check #241 为取消，不作为成功证据；该历史结果不用于证明 U1 新改动。
+- **剩余项**：独立官方更新后端模块/端点/快照类型仍在（`UpdateService`、`update/release.rs::DEFAULT_API_BASES`、`UpdateStatusDto`/`UpdateChanged`），待下一段快照清理；`general.update_*` 兼容键与 i18n 旧文案保留；BT 云上报/配置、插件宿主/资源属 G12/G13/G14 其他未完成项，不批量关闭；U1 新代码待 CI。
+
 ## 阶段表（P00–P11）
 
 | 阶段 | 状态 | 说明 |
@@ -513,7 +529,7 @@
 | G9 | P04 合同测试缺口 | 公网 P2P/真实账号/遥测/真实公网 HLS/DASH 不覆盖；无独立 `fluxdown-agent --server`/`fluxdownd` 双进程黑盒；`outbound_guard.py` 仅 static 自检、未包裹全部测试进程；Windows/macOS 运行时外联观测仅 mock/静态。`/mcp` 负向测试已由 P05 补齐 | 按 `CONTRACTS.md` §6 补强 |
 | G10 | P05 生成翻译与锁文件残留 | `website-v2/src/i18n/locales/*` 的 15 个非 en/zh 翻译 JSON、`assets/i18n` 的非 en/zh 语言与 `i18n/source-lock.json`/`i18n/website-lock.json` 仍保留旧 MCP 文案键（本机禁止运行 i18n 生成器；产品 UI 已无 MCP 开关/地址行，源码消息 en/zh 已清理） | 由维护者在可运行 i18n 工具的环境重生成翻译与锁文件，并补 `i18n` 相关 CI 检查 |
 | G11 | P06 剩余后台外联边界 | 本机无法运行实际网络尝试观测；`sniff_rules`/`plugin_revocation`/`private_plugin`/云账号/AI/插件链及 update 手动检查仍待后续阶段；`native/agent/src/update` 官方端点仍在且 `outbound_baseline` 保留 update 锚点 | 由后续阶段删除并在 CI 用 outbound_guard/隔离网络验证；本阶段已移除 analytics/CDN/BT 云 worker、CDN 采样/待发数据与官方自动订阅默认值，并移除 update 自动/静默启动 |
-| G12 | P07 云账号/AI 主体移除未完成 | 06-2 A1–C3 已移除云账号登录/注册/设备/资料/套餐/推荐/云主题/云配置与云认证装配，AI 助手产品入口已移除；V1 补齐 49 项历史 wire 计数、注册表/能力缺席与过期旧会话验证（见 V1 记录）；仍存在独立官方更新（`native/agent/src/update`、`UpdateStatusDto`/`UpdateChanged`）与 BT 云名单/证据上报（daemon/engine/Web 云配置）等活跃代码，插件宿主/资源/i18n 余项属 G13/G14；G12 不关闭 | 后续删除独立更新与 BT 云上报/配置并补 CI 隔离网络证据；G13/G14 余项按各自计划，不据此批量关闭 G12；不恢复已移除云功能 |
+| G12 | P07 云账号/AI 主体移除未完成 | 06-2 A1–C3 已移除云账号登录/注册/设备/资料/套餐/推荐/云主题/云配置与云认证装配，AI 助手产品入口已移除；V1 补齐 49 项历史 wire 计数、注册表/能力缺席与过期旧会话验证；U1 已删除 GPUI 更新窗口 ID、引擎旧 `auto_check_update` 默认并补旧偏好零调用/关于页验证，但官方更新后端模块/端点/`UpdateStatusDto`/`UpdateChanged` 仍保留给下一段快照清理，BT 云名单/证据上报（daemon/engine/Web 云配置）仍在，插件宿主/资源/i18n 余项属 G13/G14；G12 不关闭 | 后续删除独立更新后端与 BT 云上报/配置并补 CI 隔离网络证据；G13/G14 余项按各自计划，不据此批量关闭 G12；不恢复已移除云功能 |
 | G13 | P08 插件链与媒体工具内建化未实施 | P08 A 已实现可信路径解析、旧托管拒绝、符号链接逃逸拒绝、状态/执行一致性及缺失工具测试，并预留 `BundledToolTrust` 清单接口（当前为空，不伪造摘要）；P08 B 03-2 已实现真实 `create_tasks_batch` 入队；03-3 已新增共享协议与 daemon RPC；03-4 已修复预览解析绕过代理/站点规则的问题并补测试；GPUI/Web 界面、RPC 取消、插件 resolve 全部重试语义和 P08 C 清单仍在；`native/engine/src/plugin/**`、`crates/plugin_ui`、插件 RPC/UI/SDK/示例仍在（P08 审计见 `localization/P08-AUDIT.md`） | 接入 GPUI/Web 界面显式入口与 RPC 取消并补齐重试/出口语义，再完成 P08 C 固定版本/摘要清单与插件链删除 |
 | G14 | P09 UI/资源/本地方案未实施 | 本轮只完成只读审计并新增 `localization/P09-AUDIT.md`；云/AI/插件/更新/Cdn 等 UI 入口、共享 i18n、扩展分享、NMH 云嗅探规则、品牌 `FluxDown Local`、本地扩展 ID 与按需注册尚未改造 | 先落本地嗅探规则快照和品牌/ID/注册表清单，再分层删除 UI 入口与文案，补两个扩展 manifest/桥接、Web 无远程静态资源与关键交互验证 |
 

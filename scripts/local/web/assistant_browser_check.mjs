@@ -37,6 +37,11 @@ if (![labels.showSidebarDevice, labels.settingsCatGeneral]
   .every((s) => typeof s === "string" && s.trim())) {
   throw new Error("missing local settings translation");
 }
+if (![labels.settingsCatAbout, labels.currentVersion, labels.checkUpdate, labels.autoCheckUpdate,
+  labels.updateChannel, labels.silentAutoUpdate, labels.updateRestartNow]
+  .every((s) => typeof s === "string" && s.trim())) {
+  throw new Error("missing about or removed-update translation");
+}
 if (![labels.linkedDevicesTitle, labels.addDeviceEntry, labels.webLoginInvalidKey]
   .every((s) => typeof s === "string" && s.trim())) {
   throw new Error("missing local login or paired-device translation");
@@ -50,7 +55,17 @@ let sequence = 1;
 let previewOk = false;
 let createProblem;
 let submitted = false;
-const preferences = { revision: 1, values: { "general.locale": "en" } };
+const preferences = {
+  revision: 1,
+  values: {
+    "general.locale": "en",
+    ...(scenario === "legacy" ? {
+      "general.update_channel": "frontier",
+      "general.auto_check_update": true,
+      "general.silent_auto_update": true,
+    } : {}),
+  },
+};
 const rpcMethods = [];
 const rpcIds = new Set();
 const apiPaths = [];
@@ -68,6 +83,11 @@ const countRemoteRpc = (methods) => methods.filter((name) => name.startsWith("ag
 const countRemoteCloudApiPaths = (paths) => paths.filter((path) => path.startsWith("/api/v1/tasks/")).length;
 const countAvatarApiPaths = (paths) => paths.filter((path) => path.startsWith("/api/v1/avatars/")).length;
 const remoteControl = ["system.hello", "agent.remote.list", "agent.remote.reconnect"];
+const countRemovedUpdateRpc = (methods) => methods.filter((name) => name.startsWith("agent.update.")).length;
+const removedUpdateControl = ["system.hello", "agent.update.check", "agent.update.install"];
+if (countRemovedUpdateRpc(removedUpdateControl) !== 2) {
+  throw new Error("removed official update RPC counter control failed");
+}
 if (countRemoteRpc(remoteControl) !== 2) {
   throw new Error("remote RPC counter control failed");
 }
@@ -787,6 +807,43 @@ try {
   }
   if (accountSettingsUi.cloudAccountVisible) throw new Error("cloud account UI still rendered on account route");
   if (accountSettingsUi.errors.length) throw new Error("uncaught browser error");
+  stage = "settings-about-local";
+  await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/settings/about` });
+  let aboutSettingsUi;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    aboutSettingsUi = await wd("POST", `/session/${sessionId}/execute/sync`, {
+      script: `
+        const [title, versionLabel, forbiddenLabels] = arguments;
+        const visible = el => !!el && el.getClientRects().length > 0 &&
+          getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+        const text = document.body.innerText || "";
+        return {
+          path: location.pathname,
+          title: [...document.querySelectorAll("h1")].some(el => visible(el) && (el.innerText || "").trim() === title),
+          version: text.includes(versionLabel),
+          updateLabels: forbiddenLabels.filter(label => text.includes(label)),
+          errors: window.__fdErrors ?? [],
+        };
+      `,
+      args: [labels.settingsCatAbout, labels.currentVersion, [
+        labels.checkUpdate, labels.autoCheckUpdate, labels.updateChannel,
+        labels.silentAutoUpdate, labels.updateRestartNow,
+      ]],
+    });
+    if (aboutSettingsUi.path === "/settings/about" && aboutSettingsUi.title && aboutSettingsUi.version) break;
+    await sleep(250);
+  }
+  if (!aboutSettingsUi || aboutSettingsUi.path !== "/settings/about"
+    || !aboutSettingsUi.title || !aboutSettingsUi.version) {
+    throw new Error("about/version settings page not rendered");
+  }
+  if (aboutSettingsUi.updateLabels.length > 0) {
+    throw new Error(`official update settings still rendered: ${aboutSettingsUi.updateLabels.join(", ")}`);
+  }
+  if (aboutSettingsUi.errors.length) throw new Error("uncaught browser error");
+  if (scenario === "legacy" && preferences.values["general.update_channel"] !== "frontier") {
+    throw new Error("legacy update preference was rewritten instead of ignored");
+  }
   stage = "settings-return";
   await wd("POST", `/session/${sessionId}/url`, { url: `${server.url.origin}/` });
   let reloadedTask = false;
@@ -807,6 +864,8 @@ try {
   if (remoteRpc !== 0) throw new Error("cloud remote RPC observed");
   const removedAccountRpc = countRemovedAccountRpc(rpcMethods);
   if (removedAccountRpc !== 0) throw new Error("removed cloud account RPC observed");
+  const removedUpdateRpc = countRemovedUpdateRpc(rpcMethods);
+  if (removedUpdateRpc !== 0) throw new Error("removed official update RPC observed");
   const remoteCloudApiPaths = countRemoteCloudApiPaths(apiPaths);
   const avatarApiPaths = countAvatarApiPaths(apiPaths);
   if (avatarApiPaths !== 0) throw new Error("legacy avatar HTTP request observed");
@@ -820,7 +879,7 @@ try {
     `preview=${previewOk} create_calls=${createCalls} created_visible=${createdVisible}`,
     `before_rows=${downloadUi.beforeRows} after_rows=${downloadUi.afterRows} dialogs=${downloadUi.dialogs}`,
     `local_settings_save_reload=passed`,
-    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 remote_rpc=${remoteRpc} remote_control=2 removed_account_rpc=${removedAccountRpc} remote_cloud_api_paths=${remoteCloudApiPaths} avatar_api_paths=${avatarApiPaths} cloud_api_paths=${cloudApiPaths}`,
+    `webhooks_page=passed cloud_notify_rpc=${cloudNotify} cloud_notify_control=2 sync_rpc=${syncRpc} sync_control=2 remote_rpc=${remoteRpc} remote_control=2 removed_account_rpc=${removedAccountRpc} removed_update_rpc=${removedUpdateRpc} removed_update_control=2 remote_cloud_api_paths=${remoteCloudApiPaths} avatar_api_paths=${avatarApiPaths} cloud_api_paths=${cloudApiPaths}`,
     `assistant=${diagnostics().assistant} rpc_ids=${rpcIds.size}`,
   ].join(" ");
   summary.push(report);

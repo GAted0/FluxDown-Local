@@ -4403,7 +4403,6 @@ impl Db {
             ("auto_resume_on_start", "false"),
             ("close_to_tray", "true"),
             ("auto_startup", "false"),
-            ("auto_check_update", "true"),
             ("proxy_mode", "none"),
             ("proxy_type", "http"),
             ("proxy_host", ""),
@@ -4513,7 +4512,7 @@ impl Db {
         Ok(())
     }
 
-    /// 旧版 telemetry/CDN/BT cloud 的待发数据与官方自动订阅只清理一次；
+    /// 旧版 telemetry/CDN/BT cloud、官方自动更新默认值与官方自动订阅只清理一次；
     /// 用户自己填写的订阅 URL 不会被改动。
     async fn migrate_remove_telemetry_and_official_defaults(&self) -> Result<(), DbError> {
         for key in [
@@ -4526,6 +4525,7 @@ impl Db {
             "analytics_enabled",
             "bt_guard_cloud_enabled",
             "bt_guard_report_enabled",
+            "auto_check_update",
         ] {
             self.delete_config(key).await?;
         }
@@ -11068,6 +11068,7 @@ mod tests {
             ("analytics_enabled", "true"),
             ("bt_guard_cloud_enabled", "true"),
             ("bt_guard_report_enabled", "true"),
+            ("auto_check_update", "true"),
             (
                 "bt_tracker_sub_urls",
                 "https://trackerslist.com/best.txt\nhttps://ngosang.github.io/trackerslist/trackers_best.txt",
@@ -11100,6 +11101,7 @@ mod tests {
             "analytics_enabled",
             "bt_guard_cloud_enabled",
             "bt_guard_report_enabled",
+            "auto_check_update",
         ] {
             assert!(
                 !config.contains_key(key),
