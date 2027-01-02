@@ -398,6 +398,35 @@
       ]
     },
     {
+      "id": "cloud-assembly-and-legacy-state-cleaned",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/agent/src/state.rs",
+          "functions": [
+            "empty_state_does_not_trigger_legacy_cleanup_or_create_file",
+            "legacy_remote_and_offline_state_fields_are_ignored",
+            "legacy_cloud_bindings_migrate_once_and_preserve_user_files",
+            "legacy_cloud_migration_save_failure_keeps_original_file"
+          ]
+        },
+        {
+          "file": "native/agent/src/gateway.rs",
+          "functions": [
+            "removed_cloud_auth_rpcs_over_authenticated_rpc_leave_state_unchanged",
+            "lan_refresh_and_local_snapshot_remain_available_after_remote_removal"
+          ]
+        },
+        {
+          "file": "native/agent/tests/local_stack_recovery.rs",
+          "functions": [
+            "legacy_sync_account_state_preserves_preferences_without_sync_requests",
+            "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart"
+          ]
+        }
+      ]
+    },
+    {
       "id": "cloud-profile-api-removed",
       "level": "integration",
       "targets": [

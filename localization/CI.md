@@ -15,7 +15,7 @@
 > C5 已移除 `native/agent/src/sync/**`、同步服务装配与 `agent.sync.*` 协议方法，保留旧 RPC 负向回归及本地设置/远控等独立检查。
 > C6 已移除 `AgentSnapshot.sync`、`AgentEvent::SyncChanged` 与云同步 DTO/状态字段，保留本地设置、远控、Web clean/legacy 与旧 RPC 防回归。
 > C7 已补强零云出口计数（通知/设备 PATCH/sync events/sync items）、真实鉴权负向回归、Web cloud API 零请求断言，并禁止关键测试依赖 OR 过滤器。
-> R1 已补强真实 CloudClient 回环对照、观察器可失败分类计数、旧同步/合成账号夹具与 Local Check 逐测试精确入口。
+> R1 已补强真实 CloudClient 回环对照、观察器可失败分类计数、旧同步/合成账号夹具与 Local Check 逐测试精确入口；06-2 C2 已删除 CloudClient/云模块，C3 改为缺失/禁止恢复检查并清理云装配与旧状态，不再为测试恢复云客户端。
 > R2 已在 Windows 打包验收中增加中文/空格解压根的默认便携路径、隔离 cwd/profile、真实桌面 agent 偏好写入/重启读取证据与失败样例。
 > D1 已移除 Web 云远控方法与 DTO、页面远控行/派发路由，并增加 legacy/clean 浏览器零调用与旧快照兼容断言。
 > D2 已移除 GPUI 云远控目标/任务行/命令和账号重连调用，保留 LAN 配对入口，并在 Windows gpui-check 增加精确 `fluxdown_ui_downloads --lib` 回归。

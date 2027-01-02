@@ -43,7 +43,7 @@ pub struct AgentState {
 }
 
 /// 已移除的云端离线/远控绑定键；存在时只做本地清理，不触发任何远端操作。
-const LEGACY_CLOUD_BINDING_KEYS: [&str; 7] = [
+const LEGACY_CLOUD_BINDING_KEYS: [&str; 8] = [
     "offlineBindings",
     "accountStash",
     "accountUid",
@@ -51,6 +51,7 @@ const LEGACY_CLOUD_BINDING_KEYS: [&str; 7] = [
     "remoteBindings",
     "credentials",
     "session",
+    "cloudBaseUrlOverride",
 ];
 
 /// 私有状态存储错误。
@@ -686,6 +687,15 @@ mod tests {
     #[test]
     fn legacy_remote_and_offline_state_fields_are_ignored() {
         let legacy = serde_json::json!({
+            "credentials": {
+                "accessToken": "synthetic-access",
+                "refreshToken": "synthetic-refresh",
+                "issuer": "http://127.0.0.1:9",
+                "session": {"user": {"id": "legacy-user"}}
+            },
+            "session": {"user": {"id": "legacy-user"}},
+            "cloudBaseUrlOverride": "http://127.0.0.1:9",
+            "cloudDevices": [{"id": "legacy-device-row"}],
             "remoteTasks": [{"id": "r1"}],
             "remoteBindings": {"r1": "t1"},
             "offlineBindings": {"t2": {"taskId": "off2", "fileIdx": 2}},
@@ -711,6 +721,10 @@ mod tests {
         assert!(serialized.get("offlineBindings").is_none());
         assert!(serialized.get("accountUid").is_none());
         assert!(serialized.get("accountStash").is_none());
+        assert!(serialized.get("credentials").is_none());
+        assert!(serialized.get("session").is_none());
+        assert!(serialized.get("cloudBaseUrlOverride").is_none());
+        assert!(serialized.get("cloudDevices").is_none());
 
         // 同一份历史状态再次读入仍是同一结果，不产生迁移副作用。
         let repeated: AgentState =
@@ -720,6 +734,20 @@ mod tests {
             repeated.preferences.values.get("legacy.keep"),
             Some(&serde_json::json!("yes"))
         );
+    }
+
+    #[tokio::test]
+    async fn empty_state_does_not_trigger_legacy_cleanup_or_create_file() {
+        let dir = temp_dir("state_empty");
+        let store = StateStore::open(dir.clone()).await.expect("open store");
+        let mut state = store.load().await.expect("load empty state");
+        assert!(!state.legacy_cloud_fields);
+        assert!(!store.migrate_legacy_cloud_bindings(&mut state).await);
+        assert!(!dir.join("agent-state.json").exists());
+        drop(store);
+        if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
+            tracing::warn!(path = %dir.display(), error = %error, "remove empty state test directory");
+        }
     }
 
     #[tokio::test]
@@ -733,7 +761,16 @@ mod tests {
         let legacy = serde_json::json!({
             "deviceId": "legacy-device",
             "preferences": {"revision": 9, "values": {"legacy.keep": "yes"}},
-            "credentials": null,
+            "credentials": {
+                "accessToken": "synthetic-access",
+                "refreshToken": "synthetic-refresh",
+                "expiresAtUnix": 4102444800_u64,
+                "issuer": "http://127.0.0.1:9",
+                "session": {"user": {"id": "legacy-account"}}
+            },
+            "session": {"user": {"id": "legacy-account"}},
+            "cloudBaseUrlOverride": "http://127.0.0.1:9",
+            "cloudDevices": [{"id": "legacy-device-row"}],
             "accountUid": null,
             "offlineBindings": {
                 "completed-task": {"taskId": "cloud-completed", "fileIdx": 0},
@@ -758,7 +795,15 @@ mod tests {
         assert_eq!(first.device_id, "legacy-device");
         assert_eq!(first.preferences.revision, 9);
         let in_memory = serde_json::to_value(&first).expect("serialize first");
-        for key in ["offlineBindings", "accountStash", "accountUid"] {
+        for key in [
+            "offlineBindings",
+            "accountStash",
+            "accountUid",
+            "credentials",
+            "session",
+            "cloudBaseUrlOverride",
+            "cloudDevices",
+        ] {
             assert!(in_memory.get(key).is_none(), "{key}");
         }
         assert!(store.migrate_legacy_cloud_bindings(&mut first).await);
@@ -768,7 +813,15 @@ mod tests {
             .expect("read migrated state");
         let first_value: serde_json::Value =
             serde_json::from_slice(&first_bytes).expect("decode migrated state");
-        for key in ["offlineBindings", "accountStash", "accountUid"] {
+        for key in [
+            "offlineBindings",
+            "accountStash",
+            "accountUid",
+            "credentials",
+            "session",
+            "cloudBaseUrlOverride",
+            "cloudDevices",
+        ] {
             assert!(first_value.get(key).is_none(), "{key}");
         }
 
@@ -800,6 +853,13 @@ mod tests {
         let mut store = StateStore::open(dir.clone()).await.expect("open store");
         let legacy = serde_json::json!({
             "deviceId": "legacy-device",
+            "credentials": {
+                "accessToken": "synthetic-access",
+                "refreshToken": "synthetic-refresh",
+                "issuer": "http://127.0.0.1:9"
+            },
+            "session": {"user": {"id": "legacy-account"}},
+            "cloudBaseUrlOverride": "http://127.0.0.1:9",
             "offlineBindings": {"local-task": {"taskId": "cloud-1", "fileIdx": 0}}
         });
         let original = serde_json::to_vec(&legacy).expect("encode legacy state");

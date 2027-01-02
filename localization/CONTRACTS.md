@@ -36,8 +36,9 @@ C6 同步协议/状态合同：`AgentSnapshot.sync`、`AgentEvent::SyncChanged` 
 C7 有效路径补证：`CloudObserver` 明确计数 `/api/v1/sync/events`/`/api/v1/sync/items` 与通知/设备 PATCH 并断言零请求；
 浏览器检查扩展 cloud API 零请求范围；Local Check 关键回归按测试逐个执行，`check_workflows.py` 禁止 OR 选择器合并关键测试。
 
-R1 证据强度：`local_stack_recovery` 增加真实 agent `CloudClient` 的 `agent.plan.list` 只读出口对照与无控制头分类计数单测，
-旧状态夹具覆盖脱敏旧同步/待发/偏好与合成旧账号；Local Check 以独立测试名和 `running 1 test` 校验真实 daemon/旧账号路径。
+R1 历史证据曾增加真实 agent `CloudClient` 的 `agent.plan.list` 只读出口对照与无控制头分类计数单测；
+06-2 C2 已删除 `CloudClient`/`native/agent/src/cloud/**`，C3 仅保留缺失/禁止恢复检查，不再为测试恢复云客户端；
+旧状态夹具仍覆盖脱敏旧同步/待发/偏好与合成旧账号，Local Check 以独立测试名和 `running 1 test` 校验真实 daemon/旧账号路径。
 
 R2 Windows 默认路径：`build_windows_portable.py::verify_portable_default_paths` 从实际 ZIP 的中文/空格解压根启动正常桌面
 agent/daemon，隔离 cwd 与用户档案并验证 `portable_data`/`agent` 写入、偏好重启读取和无回退；`verify_acceptance.py::windows_portable_path_issues`
@@ -152,9 +153,10 @@ Worker、额外 CLI、移动端、扩展与 NMH 回归；历史 `offlineBindings
 - **Windows / macOS**：Windows WFP/ETW（DNS 客户端事件、TCP/UDP 事件）与 macOS `pf`/`dtruss` 需管理员/
   签名/特权，GitHub hosted Windows/macOS runner 上无法按普通步骤可靠启用；这两个 OS 的运行时网络观测
   目前只能做 **mock/静态基线**（`verify_contracts.py` + 源码锚点）——列为缺口，不宣称已覆盖。
-- **已有基线锚点（`outbound_baseline.json`）**：`runtime.rs::fluxcloud_base_url`、`cloud/`、`sync/`、`remote.rs`、
-  `assistant/`、`update/`（P06 已删除 analytics、`cdn_worker.rs`、agent BT cloud worker 与
-  `native/engine/src/cdn/telemetry.rs` 锚点；新增 `p06_outbound_contract.json` 做删除回归断言）。
+- **已有基线锚点（`outbound_baseline.json`）**：当前保留 `runtime.rs::run_agent_with_paths` 与
+  `update/mod.rs` 两个入口锚点；旧 `fluxcloud_base_url`、`cloud/`、`sync/`、`remote.rs`、`assistant/`
+  锚点已随 06-2 C1–C3 移除并改为缺失/禁止恢复检查（`cloud/api.rs`、`cloud/auth.rs`、`cloud/client.rs`、
+  `cloud/models.rs`、`cloud/mod.rs`、`update/member.rs` 在 `removed`，旧 token 在 `forbidden_tokens`）。
   这些是 P05+ 的删除/拆分目标，不是允许的永久例外；任何模块被移除时须同步更新该夹具（否则
   `verify_contracts.py` 会失败，促使显式审阅）。
 - **隐私问题边界**：基线仅记录源码位置与测试观测方法；本阶段**未**授权保留任何官方云/统计/遥测外联，

@@ -65,7 +65,7 @@ pub enum AgentStartError {
     /// daemon 地址不合法或不是回环地址。
     #[error("invalid daemon endpoint: {0}")]
     DaemonEndpoint(String),
-    /// FluxCloud 客户端或 daemon 专用 HTTP 客户端无法构建。
+    /// daemon 专用 HTTP 客户端或宿主服务无法构建。
     #[error("agent services: {0}")]
     Services(String),
     /// daemon 在上限内没有连上。

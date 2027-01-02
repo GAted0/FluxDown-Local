@@ -1152,6 +1152,45 @@ def check_cloud_auth_removed() -> int:
     return 1
 
 
+def check_cloud_runtime_assembly_and_state_cleaned() -> int:
+    for rel, markers in {
+        "native/agent/src/gateway.rs": [
+            "Lane::Cloud",
+            "CLOUD_PREFIXES",
+            "self.cloud",
+            "RequestLanes.cloud",
+        ],
+        "native/agent/src/runtime.rs": [
+            "CloudServices",
+            "start_cloud_services",
+            "fluxcloud_base_url",
+        ],
+        "native/agent/src/embedded.rs": [
+            "CloudServices",
+            "start_cloud_services",
+            "fluxcloud_base_url",
+        ],
+    }.items():
+        text = read(rel)
+        for marker in markers:
+            if marker in text:
+                fail(f"cloud runtime assembly marker returned: {rel} :: {marker}")
+    for rel, marker in [
+        ("native/agent/src/gateway.rs", "Lane::Plugin"),
+        ("native/agent/src/gateway.rs", "PLUGIN_PREFIXES"),
+        ("native/agent/src/gateway.rs", "mod session_auth;"),
+        ("native/agent/src/runtime.rs", "migrate_legacy_cloud_bindings"),
+        ("native/agent/src/embedded.rs", "migrate_legacy_cloud_bindings"),
+        ("native/agent/src/state.rs", "LEGACY_CLOUD_BINDING_KEYS"),
+        ("native/agent/src/state.rs", "cloudBaseUrlOverride"),
+        ("native/agent/src/state.rs", "migrate_legacy_cloud_bindings"),
+    ]:
+        if marker not in read(rel):
+            fail(f"cloud runtime assembly cleanup lost retained marker: {rel} :: {marker}")
+    print("OK  cloud client assembly and legacy state cleanup retained; local lanes/auth intact")
+    return 1
+
+
 def check_cloud_device_api_removed() -> int:
     for rel, markers in {
         "native/protocol/src/agent.rs": ["CloudDevice", "effective_path_style"],
@@ -1533,6 +1572,7 @@ def main() -> int:
     check_cloud_profile_api_removed()
     check_cloud_runtime_dependencies_removed()
     check_cloud_auth_removed()
+    check_cloud_runtime_assembly_and_state_cleaned()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

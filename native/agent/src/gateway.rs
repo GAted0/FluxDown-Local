@@ -1964,8 +1964,8 @@ fn server_mode_denies(request: &RpcRequest, local_log_export: bool) -> bool {
 /// 请求通道：同一通道内串行（保持命令顺序），不同通道并发。
 #[derive(Clone, Copy)]
 enum Lane {
-    /// FluxCloud / 网络往返（登录、设备、同步、远程任务、账单、更新检查）。
-    Cloud,
+    /// 插件收藏 / 私有插件目录请求：保留独立通道，避免与本地设置及 daemon 命令串行。
+    Plugin,
     /// 透传给 daemon 的下载命令与设置写入，同通道串行以保持命令顺序。
     Daemon,
     /// 并发下发的通道：透传给 daemon 的长耗时方法（组件安装、插件市场、连通性测试等，清单见
@@ -1991,8 +1991,8 @@ fn lane_for(method_name: &str) -> Lane {
             Lane::Daemon
         };
     }
-    // 私有包安装 = 云端目录 + 下载（分钟级）+ daemon 安装：与慢 daemon 调用同道并发下发，
-    // 不占用串行的 Cloud 通道（登录 / 设备 / 同步等不能被它堵住）。目录 `list` 仍走 Cloud。
+    // 私有包安装 = 目录下载（分钟级）+ daemon 安装：与慢 daemon 调用同道并发下发，
+    // 不占用串行的 Plugin 通道。目录 `list` 仍走 Plugin。
     if matches!(
         method_name,
         method::AGENT_CAPTURE_PREVIEW | method::AGENT_PRIVATE_PLUGIN_INSTALL
@@ -2009,12 +2009,12 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 2] = ["agent.pluginFavorite.", "agent.privatePlugin."];
-    if CLOUD_PREFIXES
+    const PLUGIN_PREFIXES: [&str; 2] = ["agent.pluginFavorite.", "agent.privatePlugin."];
+    if PLUGIN_PREFIXES
         .iter()
         .any(|prefix| method_name.starts_with(prefix))
     {
-        Lane::Cloud
+        Lane::Plugin
     } else if matches!(
         method_name,
         fluxdown_protocol::method::AGENT_DIAGNOSTICS_REPAIR
@@ -2033,7 +2033,7 @@ fn lane_for(method_name: &str) -> Lane {
 }
 
 struct RequestLanes {
-    cloud: tokio::sync::mpsc::Sender<RpcRequest>,
+    plugin: tokio::sync::mpsc::Sender<RpcRequest>,
     daemon: tokio::sync::mpsc::Sender<RpcRequest>,
     daemon_slow: tokio::sync::mpsc::Sender<RpcRequest>,
     local: tokio::sync::mpsc::Sender<RpcRequest>,
@@ -2068,7 +2068,7 @@ impl RequestLanes {
             });
             sender
         };
-        let cloud = start();
+        let plugin = start();
         let daemon = start();
         let local = start();
         let icon = start();
@@ -2108,7 +2108,7 @@ impl RequestLanes {
             }
         });
         Self {
-            cloud,
+            plugin,
             daemon,
             daemon_slow,
             local,
@@ -2121,7 +2121,7 @@ impl RequestLanes {
 
     async fn shutdown(self) {
         let Self {
-            cloud,
+            plugin,
             daemon,
             daemon_slow,
             local,
@@ -2130,7 +2130,7 @@ impl RequestLanes {
             repair,
             mut tasks,
         } = self;
-        drop((cloud, daemon, daemon_slow, local, icon, slow, repair));
+        drop((plugin, daemon, daemon_slow, local, icon, slow, repair));
         while let Some(completed) = tasks.join_next().await {
             if let Err(error) = completed {
                 tracing::error!(error = %error, "gateway request lane failed during close");
@@ -2141,7 +2141,7 @@ impl RequestLanes {
     /// 提交请求；队列已满 / 通道已终止时返回应立即发回的失败响应。
     fn submit(&self, request: RpcRequest) -> Option<RpcResponse> {
         let sender = match lane_for(&request.method) {
-            Lane::Cloud => &self.cloud,
+            Lane::Plugin => &self.plugin,
             Lane::Daemon => &self.daemon,
             Lane::DaemonSlow => &self.daemon_slow,
             Lane::Local => &self.local,

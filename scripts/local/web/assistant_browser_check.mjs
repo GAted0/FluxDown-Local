@@ -101,6 +101,8 @@ const fixtureTask = () => ({
   totalBytes: 1024,
   createdAt: "1",
 });
+// Legacy cloud account/snapshot fields are kept only for the legacy scenario:
+// they must be ignored by Web and must never trigger removed account RPCs or avatar fetches.
 const legacyAccountSession = {
   user: {
     id: "legacy-cloud-account", email: "legacy@example.invalid", nickname: "Legacy Cloud",

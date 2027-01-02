@@ -191,7 +191,10 @@
         "Entitlements",
         "fluxcloud_base_url",
         "start_cloud_services",
-        "CloudServices"
+        "CloudServices",
+        "Lane::Cloud",
+        "CLOUD_PREFIXES",
+        "self.cloud"
       ]
     },
     {

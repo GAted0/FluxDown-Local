@@ -38,7 +38,7 @@
 
 1. **功能删除复核**（grep 源码与工作流）：
    - MCP：`native/api/src/mcp.rs`、`MCP`、`mcp_enabled`、`local_server_mcp_enabled`、`/mcp`；
-   - 云/中转：`fluxcloud_base_url`、`agent/src/cloud`、`agent/src/sync`、`agent/src/remote`、`agent/src/offline`、`private_plugin`、`offline_worker`；
+   - 云/中转：`fluxcloud_base_url`、`agent/src/cloud`、`agent/src/sync`、`agent/src/remote`、`agent/src/offline`、`private_plugin`、`offline_worker`（06-2 C1–C3 已删除；检查脚本仅验证缺失/禁止恢复，旧状态只做本地迁移）；
    - AI：`agent/src/assistant`、`AGENT_ASSISTANT_`、`ui.show_activity_assistant`；
    - 统计：`analytics.rs`、`analytics_enabled`、`FLUXDOWN_ANALYTICS_APP_KEY`、`ANALYTICS_APP_KEY`；
    - BT 上报：`agent/src/bt_guard`、`bt_guard_cloud_enabled`、`bt_guard_report_enabled`、`evidence.drain`、`cloud.apply`；

@@ -28,7 +28,7 @@ fluxdown_ui_i18n = { version = "0.1.0", path = "../../crates/i18n", optional = t
 fs2 = "0.4.3"
 futures-util = "0.3.32"
 hex = "0.4"
-# 账户头像规范化（cloud/avatar.rs，所有构建）与桌面应用图标（app_icon，desktop）共用。
+# 桌面应用图标与系统文件图标（app_icon / platform/file_icon）共用。
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
 mimalloc = "0.1.52"
 regex = "1"
@@ -54,7 +54,7 @@ keepawake = "0.6"
 
 # TLS 后端按平台区分（对齐 engine）：Windows 用系统 Schannel（reqwest 默认 native-tls）；
 # 其余平台用 rustls，native roots 保留本地 CA，bundled WebPKI roots 作公共 CA 兜底——
-# NAS / 精简发行版的系统根证书缺失时 FluxCloud HTTPS 也不会全部 UnknownIssuer。
+# NAS / 精简发行版的系统根证书缺失时外部 HTTPS（更新、组件等）也不会全部 UnknownIssuer。
 # `socks`：统一出口（`egress.rs`）可能给出用户配置的 SOCKS 代理；tokio-socks 已随 engine 在依赖树中。
 [target.'cfg(not(windows))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "charset", "http2", "system-proxy", "macos-system-configuration", "rustls-tls-native-roots", "rustls-tls-webpki-roots", "socks"] }
