@@ -195,6 +195,12 @@ jobs:
             run_agent_startup_serves_legacy_state_without_cloud_notify_requests; do
             cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib -E "test($test_name)"
           done
+      - name: Official update runtime removal regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo nextest run --locked --no-tests=fail -p fluxdown_agent --lib \
+            -E 'test(removed_update_rpcs_over_authenticated_rpc_are_rejected)'
       - name: Local settings write path regressions
         shell: bash
         run: |

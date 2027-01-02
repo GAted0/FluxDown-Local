@@ -354,16 +354,35 @@
           ]
         },
         {
-          "file": "native/agent/src/update/mod.rs",
-          "functions": [
-            "tampered_plugin_route_falls_back_to_the_official_package"
-          ]
-        },
-        {
           "file": "native/agent/tests/local_stack_recovery.rs",
           "functions": [
             "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
             "legacy_sync_account_state_preserves_preferences_without_sync_requests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "update-runtime-removed",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/agent/src/gateway.rs",
+          "functions": [
+            "removed_update_rpcs_over_authenticated_rpc_are_rejected"
+          ]
+        },
+        {
+          "file": "native/agent/src/restart.rs",
+          "functions": [
+            "pending_plan_is_taken_once_and_reports_its_scope",
+            "relaunch_prefers_appimage_then_bundle_then_desktop_then_agent"
+          ]
+        },
+        {
+          "file": "native/engine/src/db.rs",
+          "functions": [
+            "migration_clears_legacy_telemetry_and_official_defaults"
           ]
         }
       ]

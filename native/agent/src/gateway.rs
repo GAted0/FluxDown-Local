@@ -3951,6 +3951,7 @@ mod tests {
             "agent.cloud.",
             "agent.cloudTheme.",
             "agent.assistant.",
+            "agent.update.",
             "agent.cloudNotify.",
             "agent.sync.",
             "agent.remote.",
@@ -4113,6 +4114,144 @@ mod tests {
         assert_eq!(after_tasks, before_tasks);
         assert!(after_tasks.iter().any(|(id, _)| id == "fd-ci-before-1"));
         assert_rpc_alive(&mut socket, after_id).await;
+        host.finish().await;
+    }
+
+    #[tokio::test]
+    async fn removed_update_rpcs_over_authenticated_rpc_are_rejected() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use fluxdown_protocol::{DaemonSnapshot, QueueDto, TaskDto};
+
+        fn task(task_id: &str) -> TaskDto {
+            serde_json::from_value(serde_json::json!({
+                "taskId": task_id, "url": "https://example.com/f",
+                "fileName": "f", "saveDir": "/tmp", "status": 2,
+                "downloadedBytes": 0, "totalBytes": 0, "createdAt": "1"
+            }))
+            .expect("task fixture")
+        }
+
+        fn queue() -> QueueDto {
+            QueueDto {
+                queue_id: "main".to_owned(),
+                name: "Main".to_owned(),
+                speed_limit_kbps: 0,
+                upload_limit_kbps: 0,
+                max_concurrent: 2,
+                default_save_dir: "/tmp".to_owned(),
+                position: 0,
+                default_segments: 8,
+                default_user_agent: String::new(),
+                is_running: true,
+                schedule_enabled: false,
+                schedule_start: String::new(),
+                schedule_stop: String::new(),
+                schedule_days: 127,
+            }
+        }
+
+        let host = TestGateway::new_server_mode("update_rpc_socket", true, false).await;
+        host.patch_gateway(serde_json::json!({ "userToken": "flux2026abc" }))
+            .await;
+        host.service.events.replace_daemon_snapshot(DaemonSnapshot {
+            tasks: vec![task("fd-ci-before-1")],
+            queues: vec![queue()],
+            ..DaemonSnapshot::default()
+        });
+
+        let outbound_hits = Arc::new(AtomicUsize::new(0));
+        let hits = outbound_hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind outbound fixture");
+        let outbound_addr = listener.local_addr().expect("outbound fixture address");
+        let stop = tokio_util::sync::CancellationToken::new();
+        let stop_server = stop.clone();
+        let outbound_server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                axum::Router::new().fallback(move || {
+                    let hits = hits.clone();
+                    async move {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        (axum::http::StatusCode::NOT_FOUND, "{}")
+                    }
+                }),
+            )
+            .with_graceful_shutdown(stop_server.cancelled_owned())
+            .await
+            .expect("serve outbound fixture");
+        });
+        let before_probe = outbound_hits.load(Ordering::SeqCst);
+        let _ = reqwest::Client::new()
+            .get(format!("http://{outbound_addr}/probe"))
+            .send()
+            .await;
+        assert!(
+            outbound_hits.load(Ordering::SeqCst) > before_probe,
+            "observer must count probe requests"
+        );
+
+        let before_wire = host.wire_snapshot().await;
+        let address = host.address().await;
+        let error = connect_rpc(address, "wrongkey000")
+            .await
+            .expect_err("wrong credential must be rejected");
+        assert!(rejected_with(&error, 401), "{error:?}");
+        let mut socket = connect_rpc(address, "flux2026abc")
+            .await
+            .expect("correct access key opens /rpc");
+        rpc_hello(&mut socket, 1).await;
+        let (mut next_id, before_tasks) = socket_task_fingerprint(&mut socket, 2).await;
+        let before_outbound = outbound_hits.load(Ordering::SeqCst);
+
+        let removed_methods = [
+            "agent.update.check",
+            "agent.update.download",
+            "agent.update.install",
+            "agent.update.cancel",
+        ];
+        assert_eq!(removed_methods.len(), 4);
+        for method in removed_methods {
+            let response =
+                socket_request(&mut socket, next_id, method, serde_json::json!({})).await;
+            next_id += 1;
+            let RpcResponse::Failure(failure) = response else {
+                panic!("{method} must be explicitly rejected");
+            };
+            let data = failure.error.data.expect("application error data");
+            assert_eq!(
+                data.code,
+                ApplicationErrorCode::Unsupported,
+                "unexpected rejection for {method}"
+            );
+        }
+
+        let after_wire = host.wire_snapshot().await;
+        let (after_id, after_tasks) = socket_task_fingerprint(&mut socket, next_id).await;
+        assert_eq!(after_tasks, before_tasks);
+        assert_eq!(after_wire["sequence"], before_wire["sequence"]);
+        let before_snapshot = &before_wire["body"]["snapshot"];
+        let after_snapshot = &after_wire["body"]["snapshot"];
+        for key in [
+            "preferences",
+            "gateway",
+            "linkedDevices",
+            "linkPairingRequests",
+            "linkDiscovered",
+        ] {
+            assert_eq!(after_snapshot[key], before_snapshot[key], "{key} changed");
+        }
+        assert_eq!(
+            after_snapshot["daemon"]["queues"],
+            before_snapshot["daemon"]["queues"]
+        );
+        assert_eq!(outbound_hits.load(Ordering::SeqCst), before_outbound);
+        assert_rpc_alive(&mut socket, after_id).await;
+
+        stop.cancel();
+        outbound_server.await.expect("join outbound fixture");
         host.finish().await;
     }
 

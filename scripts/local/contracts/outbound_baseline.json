@@ -7,9 +7,9 @@
       "needle": "fn run_agent_with_paths"
     },
     {
-      "id": "agent-update-module",
-      "file": "native/agent/src/update/mod.rs",
-      "needle": ""
+      "id": "agent-restart-module",
+      "file": "native/agent/src/restart.rs",
+      "needle": "pub struct RestartPlan"
     }
   ],
   "removed": [
@@ -42,7 +42,21 @@
     { "id": "agent-cloud-auth", "file": "native/agent/src/cloud/auth.rs" },
     { "id": "agent-cloud-client", "file": "native/agent/src/cloud/client.rs" },
     { "id": "agent-cloud-models", "file": "native/agent/src/cloud/models.rs" },
-    { "id": "agent-cloud-module", "file": "native/agent/src/cloud/mod.rs" }
+    { "id": "agent-cloud-module", "file": "native/agent/src/cloud/mod.rs" },
+    { "id": "agent-update-service", "file": "native/agent/src/update/mod.rs" },
+    { "id": "agent-update-download", "file": "native/agent/src/update/download.rs" },
+    { "id": "agent-update-release", "file": "native/agent/src/update/release.rs" },
+    { "id": "agent-update-portable", "file": "native/agent/src/update/windows_portable.rs" },
+    { "id": "agent-update-install", "file": "native/agent/src/update/install/mod.rs" },
+    { "id": "agent-update-install-detect", "file": "native/agent/src/update/install/detect.rs" },
+    { "id": "agent-update-install-archive", "file": "native/agent/src/update/install/archive.rs" },
+    { "id": "agent-update-install-linux", "file": "native/agent/src/update/install/linux.rs" },
+    { "id": "agent-update-install-macos", "file": "native/agent/src/update/install/macos.rs" },
+    { "id": "agent-update-install-replace", "file": "native/agent/src/update/install/replace.rs" },
+    { "id": "agent-update-install-server", "file": "native/agent/src/update/install/server.rs" },
+    { "id": "agent-update-install-windows", "file": "native/agent/src/update/install/windows.rs" },
+    { "id": "agent-update-install-test-support", "file": "native/agent/src/update/install/test_support.rs" },
+    { "id": "agent-update-restart-moved", "file": "native/agent/src/update/restart.rs" }
   ],
   "forbidden_tokens": [
     {
@@ -194,7 +208,16 @@
         "CloudServices",
         "Lane::Cloud",
         "CLOUD_PREFIXES",
-        "self.cloud"
+        "self.cloud",
+        "UpdateService",
+        "DEFAULT_API_BASES",
+        "UpdateStatusDto",
+        "UpdateChanged",
+        "UpdatePhase",
+        "UpdateFailure",
+        "UpdateInstallKind",
+        "UpdateManualReason",
+        "ReleaseNoteDto"
       ]
     },
     {
@@ -345,6 +368,32 @@
     {
       "file": "native/protocol/src/lib.rs",
       "tokens": ["CloudEndpointDto", "CloudEndpointSetParams"]
+    },
+    {
+      "file": "native/protocol/src/agent.rs",
+      "tokens": [
+        "UpdateStatusDto",
+        "UpdatePhase",
+        "UpdateFailure",
+        "UpdateInstallKind",
+        "UpdateManualReason",
+        "ReleaseNoteDto"
+      ]
+    },
+    {
+      "file": "native/protocol/src/event.rs",
+      "tokens": ["UpdateChanged", "pub update"]
+    },
+    {
+      "file": "native/protocol/src/lib.rs",
+      "tokens": [
+        "UpdateStatusDto",
+        "UpdatePhase",
+        "UpdateFailure",
+        "UpdateInstallKind",
+        "UpdateManualReason",
+        "ReleaseNoteDto"
+      ]
     },
     {
       "file": "native/protocol/src/error.rs",

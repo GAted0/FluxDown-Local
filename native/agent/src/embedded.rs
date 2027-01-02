@@ -154,7 +154,6 @@ pub async fn start_embedded(
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),
         shell: crate::shell::shell_status(availability, &state.preferences),
-        update: crate::update::initial_status(&crate::update::unsupported_target()),
         ..AgentSnapshot::default()
     };
     let events = AgentEventHub::new(initial);

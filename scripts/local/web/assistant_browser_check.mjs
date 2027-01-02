@@ -163,6 +163,12 @@ const snapshot = () => ({
           status: "downloading", totalBytes: 1, downloadedBytes: 0, speed: 0,
           progress: 0, error: null, createdAt: "1", updatedAt: "1",
         }],
+        update: {
+          phase: "idle", currentVersion: "0.0.0-local", channel: "stable", latestVersion: "",
+          hasUpdate: false, installKind: "docker", assetName: "", assetSize: 0,
+          downloadedBytes: 0, installPending: false, downloadUrl: "", releasePageUrl: "",
+          notes: [], errorDetail: "", checkedAtMs: 0,
+        },
       } : {}),
       daemonConnected: true,
       // This is an AppShell fixture. RPC reducer tests alone do not exercise
@@ -178,12 +184,6 @@ const snapshot = () => ({
           activeTasks: 1, pendingTasks: 0, totalDownloadBps: 0, totalUploadBps: 0,
           diskFreeBytes: null, saveDir: "/tmp", retryPendingTasks: 0, localWorkCount: 0,
         },
-      },
-      update: {
-        phase: "idle", currentVersion: "0.0.0-local", channel: "stable", latestVersion: "",
-        hasUpdate: false, installKind: "docker", assetName: "", assetSize: 0,
-        downloadedBytes: 0, installPending: false, downloadUrl: "", releasePageUrl: "",
-        notes: [], errorDetail: "", checkedAtMs: 0,
       },
       gateway: {
         takeoverEnabled: false, jsonrpcEnabled: true, apiEnabled: true, corsEnabled: false,

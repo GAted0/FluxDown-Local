@@ -10,7 +10,7 @@ pub const JSONRPC_VERSION: &str = "2.0";
 /// 当前本机服务协议版本；v4 增加托盘驻留（`ShellChanged`）与完成后关机（`PowerChanged`）事件，
 /// v5 增加静默捕获建任务通知（`CaptureTasksStarted`），v6 增加局域网配对请求 / 发现事件
 /// （`LinkPairingRequestsChanged` / `LinkDiscoveredChanged`），v7 曾增加云端任务连接状态事件（已移除），
-/// v8 增加应用内更新状态（`UpdateChanged` / `AgentSnapshot.update`），v9 增加「文件已存在」
+/// v8 曾增加应用内更新状态（已移除），v9 增加「文件已存在」
 /// 交互选择（`SelectionKind::FileExists` / `SelectionOutcome::FileExists`），v10 增加任务语义通知
 /// （`DaemonEvent::TaskNotice`），v11 增加批量建任务（`daemon.task.createMany`）与批量任务事实事件
 /// （`DaemonEvent::TasksChanged`），

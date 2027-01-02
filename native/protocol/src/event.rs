@@ -370,8 +370,6 @@ pub struct AgentSnapshot {
     pub power: PowerStatusDto,
     #[serde(default)]
     pub game_mode: crate::GameModeStatusDto,
-    #[serde(default)]
-    pub update: crate::UpdateStatusDto,
 }
 
 impl AgentSnapshot {
@@ -391,7 +389,6 @@ impl AgentSnapshot {
             shell: self.shell.clone(),
             power: self.power,
             game_mode: self.game_mode,
-            update: self.update.clone(),
         }
     }
 }
@@ -527,7 +524,6 @@ pub enum AgentEvent {
     ShellChanged(ShellStatusDto),
     PowerChanged(PowerStatusDto),
     GameModeChanged(crate::GameModeStatusDto),
-    UpdateChanged(crate::UpdateStatusDto),
     /// 外部来源未经确认直接建成的任务（免打扰下载 / 系统打开链接 / 拖入 / 插件页面脚本经
     /// `flux.tasks.create` 新建）。一次性通知，不进快照；官方 UI 据此为单任务弹出进度窗口。
     /// 失败条目不在列表中。
@@ -757,7 +753,6 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
         AgentEvent::ShellChanged(shell) => snapshot.shell.clone_from(shell),
         AgentEvent::PowerChanged(power) => snapshot.power = *power,
         AgentEvent::GameModeChanged(game_mode) => snapshot.game_mode = *game_mode,
-        AgentEvent::UpdateChanged(update) => snapshot.update.clone_from(update),
         AgentEvent::CaptureTasksStarted(_) | AgentEvent::CaptureTasksResumed(_) => {}
     }
 }
@@ -1182,11 +1177,17 @@ mod tests {
         let mut legacy = serde_json::to_value(super::AgentSnapshot::default()).expect("snapshot");
         legacy["session"] = json!({ "user": { "id": "legacy-user" } });
         legacy["cloudConnection"] = json!({ "state": "connected" });
+        legacy["update"] = json!({
+            "phase": "available",
+            "currentVersion": "0.0.0-local",
+            "hasUpdate": true
+        });
         let snapshot: super::AgentSnapshot =
             serde_json::from_value(legacy).expect("legacy snapshot");
         let wire = serde_json::to_value(&snapshot).expect("snapshot");
         assert!(wire.get("session").is_none());
         assert!(wire.get("cloudConnection").is_none());
+        assert!(wire.get("update").is_none());
     }
 
     #[test]

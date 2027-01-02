@@ -7,15 +7,6 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> fluxdown_agent::runtime::AgentResult {
-    #[cfg(windows)]
-    {
-        if let Some(result) = fluxdown_agent::update::windows_portable::run_worker() {
-            return result.map_err(Into::into);
-        }
-        if !fluxdown_agent::update::windows_portable::admit()? {
-            return Ok(());
-        }
-    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     // 桌面界面进程为前台打开文件 / 文件夹拉起的一次性进程：不初始化日志 / 运行时，执行后即退出。
     if let Some(code) = fluxdown_agent::platform::run_shell_open(&args) {
@@ -53,18 +44,13 @@ fn main() -> fluxdown_agent::runtime::AgentResult {
                 false,
             ),
         );
-        // 运行期（含 daemon）已完全结束：此时才能执行更新后的重启（Unix 上 exec 成功不再返回）。
+        // 运行期（含 daemon）已完全结束：此时才能执行登记的重启（Unix 上 exec 成功不再返回）。
         run_restart_plan();
         return result;
     }
-    // AppImage uses --autostart to route AppRun to the agent, but an update must
-    // never take the login path that may open a minimized desktop.
     let autostart = args
         .iter()
-        .any(|arg| arg == fluxdown_agent::platform::AUTOSTART_ARG)
-        && !args
-            .iter()
-            .any(|arg| arg == fluxdown_agent::update::restart::BACKGROUND_UPDATE_ARG);
+        .any(|arg| arg == fluxdown_agent::platform::AUTOSTART_ARG);
     fluxdown_agent::logging::init_desktop();
     // 提权（UAC 完整令牌）的常驻 agent 建的管道浏览器中继打不开：交给未提权实例后退出。
     #[cfg(windows)]
@@ -94,9 +80,9 @@ fn main() -> fluxdown_agent::runtime::AgentResult {
     result
 }
 
-/// 执行 `update::restart` 登记的重启计划（没有计划时无操作）；失败只记日志，进程照常退出。
+/// 执行 `restart` 登记的本地重启计划（没有计划时无操作）；失败只记日志，进程照常退出。
 fn run_restart_plan() {
-    if let Err(error) = fluxdown_agent::update::restart::run_pending() {
-        tracing::error!(%error, "could not restart FluxDown after the update");
+    if let Err(error) = fluxdown_agent::restart::run_pending() {
+        tracing::error!(%error, "could not restart FluxDown");
     }
 }

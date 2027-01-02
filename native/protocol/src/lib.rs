@@ -62,9 +62,7 @@ pub use agent::{
     PlatformIntegrationDto, PlatformOpenPathParams, PlatformToggleParams,
     PlatformUrlProtocolParams, PluginFavoriteResultDto, PluginFavoriteSetRequest,
     PluginFavoritesDto, PowerAction, PowerArmParams, PowerLowSpeedCondition, PowerStatusDto,
-    PrivatePluginInstallRequest, PrivatePluginListDto, ReleaseNoteDto, ShellStatusDto,
-    TrayUnavailableReason, UpdateFailure, UpdateInstallKind, UpdateManualReason, UpdatePhase,
-    UpdateStatusDto,
+    PrivatePluginInstallRequest, PrivatePluginListDto, ShellStatusDto, TrayUnavailableReason,
 };
 pub use daemon::{
     AddTaskWebSeedParams, BT_FILE_PRIORITY_HIGH, BT_FILE_PRIORITY_MAXIMUM, BT_FILE_PRIORITY_NORMAL,

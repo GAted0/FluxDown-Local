@@ -724,11 +724,11 @@ fn restart_agent(lifecycle: &Arc<Lifecycle>) {
         tracing::debug!("restart ignored: a full quit is already in progress");
         return;
     }
-    let Some(plan) = crate::update::restart::desktop_relaunch() else {
+    let Some(plan) = crate::restart::desktop_relaunch() else {
         tracing::error!("restart unavailable: cannot locate a program to start; keeping running");
         return;
     };
-    crate::update::restart::schedule(plan);
+    crate::restart::schedule(plan);
     lifecycle.request_restart();
 }
 

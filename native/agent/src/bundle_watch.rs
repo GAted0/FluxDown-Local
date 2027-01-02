@@ -41,7 +41,7 @@ async fn watch(lifecycle: Arc<Lifecycle>, cancel: CancellationToken) {
             () = cancel.cancelled() => return,
             () = tokio::time::sleep(CHECK_INTERVAL) => {}
         }
-        let Some(exe) = crate::update::install::current_exe_path() else {
+        let Some(exe) = current_exe_path() else {
             tracing::debug!("cannot resolve the agent executable path");
             misses = 0;
             continue;
@@ -56,6 +56,16 @@ async fn watch(lifecycle: Arc<Lifecycle>, cancel: CancellationToken) {
             return;
         }
     }
+}
+
+/// 当前可执行文件路径。Linux 上程序被换掉后 `/proc/self/exe` 会带 ` (deleted)` 后缀，去掉它。
+fn current_exe_path() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    #[cfg(target_os = "linux")]
+    if let Some(stripped) = exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
+        return Some(std::path::PathBuf::from(stripped));
+    }
+    Some(exe)
 }
 
 /// 无法判断（权限等 I/O 错误）按「存在」处理：宁可多留一轮也不误退出。

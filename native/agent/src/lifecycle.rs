@@ -78,8 +78,8 @@ impl Lifecycle {
     }
 
     /// 重启式完全退出（应用更新、托盘「重启」）：流程与 [`Self::request_quit`] 相同，另外标记为
-    /// 重启——调用方须先经 `update::restart::schedule` 登记计划，agent 运行期结束后由
-    /// `update::restart::run_pending` 重新拉起程序。幂等，立即返回。
+    /// 重启——调用方须先经 `restart::schedule` 登记计划，agent 运行期结束后由
+    /// `restart::run_pending` 重新拉起程序。幂等，立即返回。
     pub fn request_restart(self: &Arc<Self>) {
         self.restart_requested.store(true, Ordering::Release);
         self.request_quit();
@@ -96,7 +96,7 @@ impl Lifecycle {
         if !self.quit_requested() {
             "agent-shutdown"
         } else if self.restart_requested.load(Ordering::Acquire)
-            && crate::update::restart::scheduled_server_restart()
+            && crate::restart::scheduled_server_restart()
         {
             CLOSE_REASON_SERVICE_RESTART
         } else {

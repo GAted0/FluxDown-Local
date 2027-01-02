@@ -250,7 +250,6 @@ async fn run_agent_with_paths(
     // 不等 daemon 就绪就开 Gateway：首个快照先带偏好 / 外壳状态（`daemon_connected=false`），
     // 界面据此立即决定主题、语言与启动时是否只驻留托盘；daemon 连上后由投影任务替换
     // daemon 快照并发布 `DaemonConnectionChanged(true)`，与运行期断线重连同一路径。
-    let update_target = crate::update::install::detect(server.is_some());
     crate::logging::seed_level_preference(&mut state, &paths.daemon_data_dir);
     let initial = AgentSnapshot {
         daemon_connected: false,
@@ -258,7 +257,6 @@ async fn run_agent_with_paths(
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),
         shell: crate::shell::shell_status(host.availability, &state.preferences),
-        update: crate::update::initial_status(&update_target),
         ..AgentSnapshot::default()
     };
     let events = AgentEventHub::new(initial);

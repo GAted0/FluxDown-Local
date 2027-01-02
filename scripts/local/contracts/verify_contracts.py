@@ -948,11 +948,6 @@ def check_cloud_runtime_dependencies_removed() -> int:
             "fn cloud_value",
             "fn cloud_error_data",
         ],
-        "native/agent/src/update/mod.rs": [
-            "MemberCredentials",
-            "MemberTokenSource",
-            "DOWNLOAD_UNLIMITED",
-        ],
         "native/agent/src/runtime.rs": [
             "CloudApi",
             "cloud_api",
@@ -981,7 +976,7 @@ def check_cloud_runtime_dependencies_removed() -> int:
     for rel, marker in [
         ("native/agent/src/state.rs", "pub struct AgentState"),
         ("native/agent/src/gateway.rs", "pub struct GatewayService"),
-        ("native/agent/src/update/mod.rs", "pub struct UpdateParts"),
+        ("native/agent/src/restart.rs", "pub struct RestartPlan"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
     ]:
         if marker not in read(rel):
@@ -1188,6 +1183,55 @@ def check_cloud_runtime_assembly_and_state_cleaned() -> int:
         if marker not in read(rel):
             fail(f"cloud runtime assembly cleanup lost retained marker: {rel} :: {marker}")
     print("OK  cloud client assembly and legacy state cleanup retained; local lanes/auth intact")
+    return 1
+
+
+def check_update_runtime_removed() -> int:
+    for rel in [
+        "native/agent/src/update/mod.rs",
+        "native/agent/src/update/download.rs",
+        "native/agent/src/update/release.rs",
+        "native/agent/src/update/windows_portable.rs",
+        "native/agent/src/update/install/mod.rs",
+    ]:
+        if (ROOT / rel).exists():
+            fail(f"update runtime removal incomplete, file still exists: {rel}")
+    markers = [
+        "UpdateService",
+        "DEFAULT_API_BASES",
+        "UpdateStatusDto",
+        "UpdateChanged",
+        "UpdatePhase",
+        "UpdateFailure",
+        "UpdateInstallKind",
+        "UpdateManualReason",
+        "ReleaseNoteDto",
+    ]
+    for base in ["native/agent/src", "native/protocol/src", "crates", "web/src"]:
+        for path in sorted((ROOT / base).rglob("*")):
+            if path.suffix not in {".rs", ".ts", ".tsx"} or not path.is_file():
+                continue
+            if "target" in path.parts:
+                continue
+            text = path.read_text(encoding="utf-8")
+            for marker in markers:
+                if marker in text:
+                    fail(
+                        "update runtime marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+    for rel, marker in [
+        ("native/agent/src/restart.rs", "pub struct RestartPlan"),
+        ("native/agent/src/restart.rs", "desktop_relaunch"),
+        ("native/agent/src/restart.rs", "scheduled_server_restart"),
+        ("native/agent/src/bundle_watch.rs", "current_exe_path"),
+        ("native/agent/src/gateway.rs", "removed_update_rpcs_over_authenticated_rpc_are_rejected"),
+        ("native/protocol/src/event.rs", "pub struct AgentSnapshot"),
+        ("native/engine/src/db.rs", "auto_check_update"),
+    ]:
+        if marker not in read(rel):
+            fail(f"update runtime removal lost retained marker: {rel} :: {marker}")
+    print("OK  update service/state/protocol removed; local restart and about/version retained")
     return 1
 
 
@@ -1613,6 +1657,7 @@ def main() -> int:
     check_cloud_runtime_dependencies_removed()
     check_cloud_auth_removed()
     check_cloud_runtime_assembly_and_state_cleaned()
+    check_update_runtime_removed()
     check_official_update_entry_removed()
     check_test_evidence()
     check_outbound_baseline()

@@ -49,7 +49,7 @@ pub mod supervisor;
 mod system_proxy;
 mod task_events;
 mod tls;
-pub mod update;
+pub mod restart;
 mod web_assets;
 
 pub use category_dir::route_save_dir;

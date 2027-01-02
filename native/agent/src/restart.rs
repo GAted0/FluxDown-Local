@@ -1,12 +1,7 @@
-//! 重启计划：登记后，agent 运行期**完全结束**（daemon 已退出、`agent.lock` 已释放）再由
+//! 本地重启计划：登记后，agent 运行期**完全结束**（daemon 已退出、`agent.lock` 已释放）再由
 //! `main` 执行，然后进程退出。
 //!
-//! 计划只描述「怎么把程序重新拉起来」，不做任何文件替换（替换在 [`super::install`] 里完成）：
-//! - 更新后的桌面各形态：分离启动桌面程序并带 `--after-update`（它等旧实例退出后正常启动，
-//!   并提示已更新）；
-//! - 托盘「重启」（[`desktop_relaunch`]）：同样分离启动桌面程序，但带 `--relaunch`
-//!   （等旧实例退出后正常启动，不提示已更新）；
-//! - Windows 安装版：静默运行安装器，安装器结束时自行带 `--after-update` 拉起桌面；
+//! - 托盘「重启」（[`desktop_relaunch`]）：分离启动桌面程序并带 `--relaunch`；
 //! - headless 服务器：Unix `exec` 同一路径与原 argv（PID 不变，systemd / tini / 终端照常工作），
 //!   Windows 分离启动同一路径。
 
@@ -14,19 +9,11 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-/// 桌面程序在更新后重启时带的参数（只有桌面平台有桌面程序）。
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-pub(crate) const AFTER_UPDATE_ARG: &str = "--after-update";
-
-/// 托盘「重启」后桌面程序带的参数：与 [`AFTER_UPDATE_ARG`] 一样等旧实例释放单实例锁，
-/// 但没有更新发生，不提示已更新。
+/// 托盘「重启」后桌面程序带的参数：等旧实例释放单实例锁，不提示已更新。
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(crate) const RELAUNCH_ARG: &str = "--relaunch";
 
-/// Agent-only relaunch after an opted-in idle update; never opens a desktop window.
-pub const BACKGROUND_UPDATE_ARG: &str = "--background-update";
-
-/// macOS：经 LaunchServices 拉起整个 bundle（签名与权限归属正确，与更新重启一致）。
+/// macOS：经 LaunchServices 拉起整个 bundle（签名与权限归属正确，与桌面重启一致）。
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 const OPEN: &str = "/usr/bin/open";
 
@@ -54,14 +41,6 @@ enum Action {
         program: PathBuf,
         args: Vec<OsString>,
     },
-    /// 静默运行 Inno Setup 安装器（Windows 安装版）。
-    #[cfg(windows)]
-    Installer { installer: PathBuf, log: PathBuf },
-    #[cfg(windows)]
-    Portable {
-        commit: std::process::ChildStdin,
-        desktop: PathBuf,
-    },
 }
 
 impl RestartPlan {
@@ -86,23 +65,6 @@ impl RestartPlan {
         }
     }
 
-    /// Windows 安装版：退出后静默运行 `installer`，日志写到 `log`。
-    #[cfg(windows)]
-    pub(crate) fn installer(installer: PathBuf, log: PathBuf) -> Self {
-        Self {
-            action: Action::Installer { installer, log },
-            server: false,
-        }
-    }
-
-    #[cfg(windows)]
-    pub(super) fn portable(commit: std::process::ChildStdin, desktop: PathBuf) -> Self {
-        Self {
-            action: Action::Portable { commit, desktop },
-            server: false,
-        }
-    }
-
     fn run(self) -> std::io::Result<()> {
         match self.action {
             #[cfg(any(not(unix), target_os = "linux", target_os = "macos"))]
@@ -114,40 +76,17 @@ impl RestartPlan {
             Action::Exec { program, args } => {
                 use std::os::unix::process::CommandExt;
 
-                tracing::info!(program = %program.display(), "re-executing agent after update");
+                tracing::info!(program = %program.display(), "re-executing agent after restart");
                 // `exec` 成功时不返回；只会带着失败原因回来。
                 Err(std::process::Command::new(&program).args(&args).exec())
-            }
-            #[cfg(windows)]
-            Action::Installer { installer, log } => run_installer(&installer, &log),
-            #[cfg(windows)]
-            Action::Portable {
-                mut commit,
-                desktop,
-            } => {
-                use super::windows_portable::CommitMode;
-                let mode = CommitMode::Desktop;
-                if let Err(error) = std::io::Write::write_all(&mut commit, &[mode as u8]) {
-                    tracing::error!(%error, "portable update worker exited before taking over");
-                    spawn_detached(&desktop, &[RELAUNCH_ARG.into()])?;
-                    return Err(error);
-                }
-                Ok(())
             }
         }
     }
 }
 
-/// 登记重启计划；agent 运行期结束后执行。便携更新已接管时，不允许普通重启覆盖它。
+/// 登记重启计划；agent 运行期结束后执行。
 pub(crate) fn schedule(plan: RestartPlan) {
     let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
-    #[cfg(windows)]
-    if matches!(
-        pending.as_ref().map(|plan| &plan.action),
-        Some(Action::Portable { .. })
-    ) {
-        return;
-    }
     *pending = Some(plan);
 }
 
@@ -280,31 +219,10 @@ fn detach(command: &mut std::process::Command) {
 }
 
 #[cfg(windows)]
-pub(super) fn detach(command: &mut std::process::Command) {
+fn detach(command: &mut std::process::Command) {
     use std::os::windows::process::CommandExt;
 
     command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
-}
-
-#[cfg(windows)]
-pub(super) fn spawn_portable_worker(
-    command: &mut std::process::Command,
-) -> std::io::Result<std::process::Child> {
-    use std::os::windows::process::CommandExt;
-
-    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-    const ERROR_ACCESS_DENIED: i32 = 5;
-    command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
-    match command.spawn() {
-        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
-            tracing::warn!(
-                "portable update worker could not break away from the Windows Job; retrying without breakaway"
-            );
-            detach(command);
-            command.spawn()
-        }
-        result => result,
-    }
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -314,41 +232,6 @@ fn detach(_command: &mut std::process::Command) {}
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-/// `ERROR_ELEVATION_REQUIRED`：安装器清单要求提权，而当前进程未提权。
-#[cfg(windows)]
-const ERROR_ELEVATION_REQUIRED: i32 = 740;
-
-/// 静默运行安装器。安装器清单要求提权（os error 740）时用 `__COMPAT_LAYER=RunAsInvoker`
-/// 重试：安装器是每用户安装，不需要管理员权限。
-#[cfg(windows)]
-fn run_installer(installer: &std::path::Path, log: &std::path::Path) -> std::io::Result<()> {
-    use std::os::windows::process::CommandExt;
-
-    let launch = |run_as_invoker: bool| {
-        let mut command = std::process::Command::new(installer);
-        command
-            .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"])
-            // 路径含空格时 Inno Setup 要求 `/LOG="<path>"` 的形式。
-            .raw_arg(format!("/LOG=\"{}\"", log.display()))
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
-        if run_as_invoker {
-            command.env("__COMPAT_LAYER", "RunAsInvoker");
-        }
-        command.spawn().map(drop)
-    };
-    tracing::info!(installer = %installer.display(), "running installer after update");
-    match launch(false) {
-        Err(error) if error.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) => {
-            tracing::info!("installer requested elevation; retrying with RunAsInvoker");
-            launch(true)
-        }
-        other => other,
-    }
-}
-
 #[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
 mod tests {
     use std::ffi::OsString;
