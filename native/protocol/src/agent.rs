@@ -157,6 +157,10 @@ fn default_gateway_port() -> u16 {
     17800
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// 原子修改 agent 托管的兼容网关开关与用户 token。
 ///
 /// 管理 API 强制鉴权：`api_enabled` 由关转开且（应用本次 `user_token` 后）用户 token

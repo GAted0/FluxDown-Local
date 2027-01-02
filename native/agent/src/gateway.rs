@@ -2009,10 +2009,7 @@ fn lane_for(method_name: &str) -> Lane {
     ) {
         return Lane::Icon;
     }
-    const CLOUD_PREFIXES: [&str; 2] = [
-        "agent.pluginFavorite.",
-        "agent.privatePlugin.",
-    ];
+    const CLOUD_PREFIXES: [&str; 2] = ["agent.pluginFavorite.", "agent.privatePlugin."];
     if CLOUD_PREFIXES
         .iter()
         .any(|prefix| method_name.starts_with(prefix))

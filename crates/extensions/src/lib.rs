@@ -9,8 +9,8 @@ mod ui;
 use std::{future::Future, pin::Pin, rc::Rc, sync::Arc};
 
 use fluxdown_protocol::{
-    AgentSnapshot, ApplicationErrorCode, ErrorReason, PluginFailureDetail,
-    RpcErrorData, ServiceEvent,
+    AgentSnapshot, ApplicationErrorCode, ErrorReason, PluginFailureDetail, RpcErrorData,
+    ServiceEvent,
 };
 use fluxdown_ui_components::segmented_tabs;
 use fluxdown_ui_components::toast;
