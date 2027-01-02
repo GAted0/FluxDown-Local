@@ -29,7 +29,7 @@
 | 运行后数据根 | `<主程序目录>\portable_data`（含 `agent\` 子目录） | 同左（便携模式不变） |
 | 数据库/配置/令牌/日志/图标/注册表 | 与下表一致 | 与下表一致（保留项） |
 | `<DATA>\plugins\`、`plugins-work\`、`<DATA>\bin\yt-dlp.exe`、`<AGENT>\bt_guard\cloud.json`、`<AGENT>\sniff-rules\`、`<AGENT>\update\` | 原版会出现（按对应功能触发） | **本地版移除**：P04–P09 删除对应功能链后不应出现；P10/P11 复核 |
-| `<AGENT>\agent-state.json` 内云同步/远程/登录字段 | 原版可能出现 | **本地版移除**相应字段后不应出现；其余本机偏好保留 |
+| `<AGENT>\agent-state.json` 内云同步/远程/登录字段 | 原版可能出现 | **本地版移除**相应字段后不应出现；旧 `cloudBaseUrlOverride`/`issuer` 只作为未知字段被忽略，不发起请求；其余本机偏好保留 |
 | `flux_down.exe` | 包含（兼容启动器） | 包含（保留；仅带参拉起同目录主程序，无网络） |
 
 ## 1. 默认根目录与便携判定

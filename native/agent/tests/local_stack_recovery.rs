@@ -554,20 +554,7 @@ async fn legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart() 
         "startup must not issue product cloud requests"
     );
 
-    // The loaded agent must keep using the persisted loopback override; no public cloud catalog
-    // endpoint remains after the plan/order/referral removal.
-    let endpoint = rpc_call(
-        &mut client,
-        90,
-        fluxdown_protocol::method::AGENT_CLOUD_ENDPOINT_GET,
-        Some(json!({})),
-    )
-    .await;
-    assert_eq!(
-        endpoint["result"]["baseUrl"],
-        json!(observer_url),
-        "{endpoint}"
-    );
+    // Legacy cloudBaseUrlOverride is ignored locally; no cloud request may reach the observer.
     assert_eq!(observer.plan_catalog_hits(), 0);
     assert_eq!(observer.product_hits(), 0);
 

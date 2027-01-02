@@ -416,10 +416,8 @@ async fn run_agent_with_paths_and_cloud_base(
         link: link.clone(),
     }));
     let shared_state_for_server = shared_state.clone();
-    let CloudServices {
-        auth,
-        api: cloud_api,
-    } = start_cloud_services(cloud_base_url, &events, &shared_state, &store).await?;
+    let CloudServices { auth } =
+        start_cloud_services(cloud_base_url, &events, &shared_state, &store).await?;
     let capture = Arc::new(crate::capture::CaptureService::new(
         daemon.clone(),
         events.clone(),
@@ -434,8 +432,7 @@ async fn run_agent_with_paths_and_cloud_base(
         // NMH 需要实时速度（扩展弹窗）：自持一个任务事件泵，与网关的泵互不依赖。
         let task_events = crate::task_events::TaskEventHub::spawn(&events);
         let nmh = crate::nmh::NmhService::new(daemon.clone(), capture.clone())
-            .with_task_events(task_events)
-            .with_cloud(cloud_api.clone());
+            .with_task_events(task_events);
         let nmh_cancel = cancel.clone();
         let (endpoint_ready, endpoint_live) = tokio::sync::oneshot::channel();
         // 未经用户显式开启不写任何 NMH 注册表/清单：只登记端点，扩展由用户自行加载。
@@ -488,12 +485,10 @@ async fn run_agent_with_paths_and_cloud_base(
     } else {
         diagnostics.with_desktop_checks(notifier.clone())
     });
-    let cloud = Arc::new(cloud_api);
     let gateway = GatewayService::new(
         daemon.clone(),
         events.clone(),
         auth,
-        cloud,
         local_settings.clone(),
         capture.clone(),
         blobs.clone(),
@@ -888,7 +883,6 @@ pub(crate) fn fluxcloud_base_url() -> String {
 /// FluxCloud 客户端与依赖它的后台服务（云认证、账户 API 与离线下载共用客户端）。
 pub(crate) struct CloudServices {
     pub(crate) auth: Arc<crate::cloud::CloudAuthService>,
-    pub(crate) api: crate::cloud::CloudApi,
 }
 
 /// 装配并启动云相关服务；桌面 / server 与嵌入式宿主共用，差别只在 `base_url` 的来源。
@@ -900,13 +894,11 @@ pub(crate) async fn start_cloud_services(
 ) -> Result<CloudServices, crate::cloud::CloudError> {
     let cloud_client = crate::cloud::CloudClient::new(base_url, state.clone(), store.clone())?
         .with_events(events.clone());
-    cloud_client.restore_endpoint_override().await;
     let auth = Arc::new(crate::cloud::CloudAuthService::new(
         cloud_client.clone(),
         events.clone(),
     ));
-    let api = crate::cloud::CloudApi::new(cloud_client);
-    Ok(CloudServices { auth, api })
+    Ok(CloudServices { auth })
 }
 
 async fn initialize_device_identity(

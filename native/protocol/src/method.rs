@@ -323,10 +323,6 @@ pub const AGENT_GATEWAY_REVEAL_TOKEN: &str = "agent.gateway.revealToken";
 /// `{ "id": "<设备 id>" }`：让同账号的另一台在线设备下线释放在线名额（不删除设备）；
 /// 不能对本机调用。成功响应 `{ "ok": true }`。
 pub const AGENT_PREFERENCES_PATCH: &str = "agent.preferences.patch";
-/// FluxCloud 服务地址读取；正式构建 `editable=false`，地址恒为构建期固定值。
-pub const AGENT_CLOUD_ENDPOINT_GET: &str = "agent.cloud.endpointGet";
-/// 仅调试构建可用：覆盖/恢复 FluxCloud 服务地址，立即生效。
-pub const AGENT_CLOUD_ENDPOINT_SET: &str = "agent.cloud.endpointSet";
 /// 局域网直连（L1）：展示本机配对码并开始广播 → `LinkPairingCodeDto`。
 pub const AGENT_LINK_PAIRING_CODE: &str = "agent.link.pairingCode";
 /// 停止展示配对码 / 停止配对广播。
@@ -626,8 +622,6 @@ pub const ALL_METHODS: &[&str] = &[
     AGENT_GATEWAY_PATCH,
     AGENT_GATEWAY_REVEAL_TOKEN,
     AGENT_PREFERENCES_PATCH,
-    AGENT_CLOUD_ENDPOINT_GET,
-    AGENT_CLOUD_ENDPOINT_SET,
     AGENT_LINK_PAIRING_CODE,
     AGENT_LINK_STOP_PAIRING,
     AGENT_LINK_DISCOVERY_SET,

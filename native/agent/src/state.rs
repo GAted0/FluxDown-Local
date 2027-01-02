@@ -20,10 +20,6 @@ pub struct CloudCredentials {
     pub refresh_token: String,
     pub expires_at_unix: i64,
     pub session: Option<AgentSessionDto>,
-    /// 签发这组凭据的 FluxCloud 地址（规范化、无尾斜杠）；旧状态文件缺省为空 = 未知。
-    /// 仅调试构建据此判断「当前地址的拒绝是否代表会话失效」（见 `CloudClient::reject_refresh_token`）。
-    #[serde(default)]
-    pub issuer: String,
 }
 
 /// 设备身份旁路文件名（与 `agent-state.json` 同目录、同权限）。
@@ -52,8 +48,6 @@ pub struct AgentState {
     pub linked_devices: Vec<serde_json::Value>,
     pub link_migration_revision: Option<u64>,
     pub gateway_migration_revision: Option<u64>,
-    /// 调试构建下用户覆盖的 FluxCloud 地址；正式构建启动时忽略（锁定固定地址）。
-    pub cloud_base_url_override: Option<String>,
     /// 读入的历史云离线/云远控绑定字段已在内存中丢弃；启动时原子保存一次规范化状态。
     #[serde(skip)]
     pub(crate) legacy_cloud_fields: bool,

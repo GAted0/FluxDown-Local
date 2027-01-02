@@ -84,7 +84,6 @@
     "all_methods_symbol": "ALL_METHODS",
     "removable_prefixes": [
       "agent.auth.",
-      "agent.cloud.",
       "agent.privatePlugin.",
       "agent.plugin.",
       "agent.pluginFavorite.",
@@ -103,7 +102,8 @@
       "agent.plan.",
       "agent.order.",
       "agent.referral.",
-      "agent.profile."
+      "agent.profile.",
+      "agent.cloud."
     ],
     "preserved_must_exist": [
       "system.hello",
@@ -150,7 +150,6 @@
       "native/protocol/src/coalesce.rs": ["SyncChanged"],
       "native/agent/src/runtime.rs": ["SyncService", "sync_task", "cloud sync"],
       "native/agent/src/gateway.rs": ["SyncService", "sync_value", "sync_error_data"],
-      "native/agent/src/cloud/api.rs": ["fn sync_events", "fn sync_pull", "fn sync_push"],
       "native/agent/src/state.rs": [
         "sync_entries",
         "sync_choices",

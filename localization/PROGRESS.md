@@ -28,6 +28,7 @@
 - **06-2 B1 当前状态**：`agent.device.list/rename/delete/disconnect` 四个云设备 RPC、后台云设备刷新、`CloudDevicesChanged`、`AgentSnapshot.cloudDevices`、`CloudDevice` DTO、agent 云设备 HTTP 方法与 GPUI/Web 云设备消费已拆除；保留 `SessionDeviceDto` 最小登录设备字段、设备标识、LAN 配对/控制凭据与真实已配对设备；新代码待 CI。
 - **06-2 B2 当前状态**：`agent.plan.list`、`agent.order.create/get/list`、`agent.referral.summary/listCodes/createCode/deleteCode/listRecords/validate` 十个云套餐/订单/推荐 RPC、`CloudApi` 对应方法、`CloudOrder`/`CloudReferral*` DTO、`CAPABILITY_AGENT_BILLING/REFERRALS`、支付/套餐/推荐错误映射与 Web 错误表已拆除；保留登录会话的 `CloudPlan`/`CloudSubscription`、本地下载计划/调度器、LAN 与本地功能；新代码待 CI。
 - **06-2 B3 当前状态**：`agent.profile.*` 十三个云资料 RPC、`profile_request`/头像上传与清除/删除云账号、`CloudProfile`/`ProfileAvatarSetParams`/`AvatarCrop`/`AVATAR_SOURCE_MAX_BYTES`、`avatar.rs` 头像规范化与远程 URL 解析、`profile_refreshes` 代次和 Origin ID/存储错误映射已拆除；保留 `CloudUser`/`AgentSessionDto`/`CloudPlan` 登录共享字段、本地登录密码/访问密钥、LAN 配对与本地设置；新代码待 CI。
+- **06-2 C1 当前状态**：移除 `AGENT_CLOUD_ENDPOINT_GET/SET`、`CloudEndpointDto/SetParams`、`cloudBaseUrlOverride`/`issuer` 地址覆盖与 `CloudApi` 模块、更新包会员凭据（`MemberCredentials`/`member.rs`）、NMH/embedded 的云 API 注入；更新保持匿名官网检查与本地统一出口，云认证 `CloudClient`/`CloudAuthService` 留待 C2；新代码待 CI。
 - **上下文恢复顺序**：`PROGRESS.md` → `UPSTREAM.json` → `POLICY.md` → `BASELINE.md` → `WINDOWS-FILES.md` → `UPDATE.md` → `CI.md` → `CONTRACTS.md`。
 
 ## S1 三目标范围与共享测试迁移（历史；S2/S3 已完成，S4 已实施待 CI）
@@ -240,6 +241,15 @@
 - **客户端与测试**：Web 移除 `CloudUser.avatarUrl`、Origin ID/存储错误类型与映射；`assistant_browser_check.mjs` 给 legacy 合成资料加旧 `avatarUrl`，断言 `/api/v1/avatars/` 请求为 0 并保留 clean/legacy 全流程；`local_stack_recovery.rs` 给 legacy 账号资料加旧 `avatarUrl`，观察器新增 avatar 计数并断言 0；`protocol` 新增 `legacy_avatar_field_is_ignored`；`gateway.rs` 新增 `removed_cloud_profile_rpcs_over_authenticated_rpc_leave_state_unchanged` 覆盖 13 个旧 wire 名、有效/无效凭据、零出站与任务/队列/快照不变。
 - **合同与 CI**：`rpc_surface_contract.json` 将 `agent.profile.` 移入 `forbidden_prefixes`；`outbound_baseline.json` 增加资料/头像 API、错误与 DTO 防回归 token；`verify_contracts.py` 新增 `check_cloud_profile_api_removed` 与 `restored_profile` 自检；`test_evidence.json` 新增 `cloud-profile-api-removed`；Local Check 的 `Cloud notify and sync removal regressions` 循环加入新网关测试。
 - **保留与未验证**：Docker 本地登录密码、访问密钥、Web 会话、本地用户名、配对记录、设置和队列未改；旧 `avatarUrl` 只作为未知字段被忽略；`assets/i18n` 旧资料/头像文案暂留；G12/G13/G14 未关闭；本机未运行编译/测试/格式化，B3 新代码待 CI。
+
+## 06-2 C1 解除云配置、更新会员凭据和其他非认证依赖（本轮；待 CI 验证）
+
+- **云地址/配置**：删除 `AGENT_CLOUD_ENDPOINT_GET/SET`、`CloudEndpointDto`、`CloudEndpointSetParams`、`CloudClient::restore_endpoint_override`/`endpoint`/`set_endpoint`、`ENDPOINT_EDITABLE`、`AgentState.cloud_base_url_override`、`CloudCredentials.issuer` 及 `issued_elsewhere` 调试分支；旧 `cloudBaseUrlOverride`/`issuer` 状态只作为未知旧字段被本地忽略，不读写、不发起 URL 请求。
+- **CloudApi/非认证消费者**：删除 `native/agent/src/cloud/api.rs`（含插件收藏、AI 调用、会员令牌、云端点与资料/会话包装器）；`GatewayService` 移除 `cloud` 字段/参数及 `cloud_value`/`cloud_error_data`；`runtime.rs`/`embedded.rs` 只装配认证服务，`nmh.rs` 移除未使用的 `with_cloud`。
+- **更新**：删除 `update/member.rs`、`MemberCredentials`/`MemberTokenSource`、更新包 `Authorization` 注入与 `downloadUnlimited` 依赖；更新检查/下载仍走官方站点与本地统一出口，但不再附带云账号会员令牌；`embedded.rs` 移除 `member_tokens`。
+- **传输观察注入**：负向 `/rpc` 测试不再用生产云端点覆盖；`CloudClient` 增加仅 `cfg(test)` 的 `set_test_base_url`，`CloudAuthService` 暴露测试注入，四个已移除 RPC 测试先用 `auth.login` 对观察器做正向计数对照，再断言零出站、零任务/队列/快照变化。
+- **合同与测试**：`rpc_surface_contract.json` 将 `agent.cloud.` 移入 `forbidden_prefixes`；`outbound_baseline.json` 将 `cloud/api.rs`、`update/member.rs` 列为已移除并新增地址/会员/CloudApi 防回归 token；`verify_contracts.py` 新增 `check_cloud_runtime_dependencies_removed` 与 `restored_cloud_endpoint` self-test；`test_evidence.json` 新增 `cloud-runtime-dependencies-removed`；Local Check 循环已含四个已移除云 RPC 测试，更新测试 `tampered_plugin_route_falls_back_to_the_official_package` 断言更新请求无 `Authorization`。
+- **剩余非认证/认证调用**：`CloudClient`/`CloudAuthService` 仍由 `runtime.rs::start_cloud_services` 构造并注入 `GatewayService.auth`（当前字段无实际调用），`fluxcloud_base_url()` 固定本地地址仅服务旧云认证；旧 `AGENT_AUTH_*` 常量与认证结构留待 C2 清理；更新仍按官方站点检查版本（非云账号依赖）。G12/G13/G14 未关闭；本机未运行编译/测试/格式化，C1 新代码待 CI。
 
 ## 阶段表（P00–P11）
 

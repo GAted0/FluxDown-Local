@@ -21,6 +21,11 @@ impl CloudAuthService {
         Self { client, events }
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_test_base_url(&self, base_url: &str) {
+        self.client.set_test_base_url(base_url);
+    }
+
     pub async fn login<P: Serialize>(&self, request: &P) -> Result<AgentLoginResult, CloudError> {
         self.authenticate("/api/v1/auth/login", request).await
     }

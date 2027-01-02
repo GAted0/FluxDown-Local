@@ -154,7 +154,6 @@ pub struct NmhService {
     daemon: Arc<DaemonClient>,
     capture: Arc<CaptureService>,
     task_events: Option<crate::task_events::TaskEventHub>,
-    cloud: Option<crate::cloud::CloudApi>,
 }
 
 impl NmhService {
@@ -164,7 +163,6 @@ impl NmhService {
             daemon,
             capture,
             task_events: None,
-            cloud: None,
         }
     }
 
@@ -172,13 +170,6 @@ impl NmhService {
     #[must_use]
     pub fn with_task_events(mut self, task_events: crate::task_events::TaskEventHub) -> Self {
         self.task_events = Some(task_events);
-        self
-    }
-
-    /// 注入 FluxCloud 接口；未注入时 `sniff_rule_*` 分享动作按未知动作处理。
-    #[must_use]
-    pub fn with_cloud(mut self, cloud: crate::cloud::CloudApi) -> Self {
-        self.cloud = Some(cloud);
         self
     }
 

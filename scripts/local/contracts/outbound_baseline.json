@@ -41,65 +41,11 @@
     { "id": "protocol-cloud-offline", "file": "native/protocol/src/cloud_offline.rs" },
     { "id": "offline-worker-manifest", "file": "native/offline_worker/Cargo.toml" },
     { "id": "offline-worker-lib", "file": "native/offline_worker/src/lib.rs" },
-    { "id": "offline-worker-main", "file": "native/offline_worker/src/main.rs" }
+    { "id": "offline-worker-main", "file": "native/offline_worker/src/main.rs" },
+    { "id": "agent-cloud-api-module", "file": "native/agent/src/cloud/api.rs" },
+    { "id": "agent-update-member", "file": "native/agent/src/update/member.rs" }
   ],
   "forbidden_tokens": [
-    {
-      "file": "native/agent/src/cloud/api.rs",
-      "tokens": [
-        "/api/v1/private-plugins",
-        "fn private_plugins",
-        "fn private_plugin_ticket",
-        "/api/v1/notifications/events",
-        "/api/v1/devices/current",
-        "fn patch_current_device",
-        "fn sync_events",
-        "fn sync_pull",
-        "fn sync_push",
-        "/api/v1/tasks/remote",
-        "/api/v1/tasks/dispatch",
-        "/api/v1/tasks/commands",
-        "/api/v1/tasks/progress",
-        "/api/v1/tasks/presence",
-        "/api/v1/tasks/events",
-        "/api/v1/tasks/ws",
-        "fn remote_tasks",
-        "fn dispatch_remote",
-        "fn command_remote",
-        "fn report_remote",
-        "fn ping_presence",
-        "fn remote_events",
-        "fn remote_socket",
-        "/api/v1/offline",
-        "fn offline_visibility",
-        "fn offline_request",
-        "/api/v1/devices",
-        "fn devices",
-        "fn rename_device",
-        "fn delete_device",
-        "fn disconnect_device",
-        "/api/v1/plans/catalog",
-        "/api/v1/orders",
-        "/api/v1/referral",
-        "fn plans",
-        "fn create_order",
-        "fn order(",
-        "fn orders(",
-        "fn referral(",
-        "fn referral_codes",
-        "fn delete_referral_code",
-        "fn referral_records",
-        "fn validate_referral",
-        "/api/v1/me",
-        "/api/v1/me/avatar",
-        "fn profile(",
-        "fn profile_call",
-        "fn upload_avatar",
-        "fn persist_profile",
-        "fn refresh_profile",
-        "fn profile_refreshes"
-      ]
-    },
     {
       "file": "native/agent/src/runtime.rs",
       "tokens": [
@@ -211,7 +157,22 @@
         "OriginIdTaken",
         "OriginIdChangeNotAllowed",
         "OriginIdAlreadyChanged",
-        "StorageUnavailable"
+        "StorageUnavailable",
+        "AGENT_CLOUD_ENDPOINT_",
+        "CloudEndpointDto",
+        "CloudEndpointSetParams",
+        "cloud_base_url_override",
+        "restore_endpoint_override",
+        "set_endpoint",
+        "MemberCredentials",
+        "MemberTokenSource",
+        "member_download_token",
+        "DOWNLOAD_UNLIMITED",
+        "with_cloud",
+        "member_tokens",
+        "server_now_ms",
+        "clock_offset_ms",
+        "CloudApi"
       ]
     },
     {
@@ -283,6 +244,10 @@
       ]
     },
     {
+      "file": "native/protocol/src/agent.rs",
+      "tokens": ["CloudEndpointDto", "CloudEndpointSetParams"]
+    },
+    {
       "file": "native/protocol/src/event.rs",
       "tokens": ["cloud_devices", "CloudDevicesChanged", "CloudDevice"]
     },
@@ -298,6 +263,10 @@
     {
       "file": "native/protocol/src/method.rs",
       "tokens": ["AGENT_PROFILE_"]
+    },
+    {
+      "file": "native/protocol/src/method.rs",
+      "tokens": ["AGENT_CLOUD_ENDPOINT_"]
     },
     {
       "file": "native/protocol/src/method.rs",
@@ -328,6 +297,10 @@
         "AvatarCrop",
         "AVATAR_SOURCE_MAX_BYTES"
       ]
+    },
+    {
+      "file": "native/protocol/src/lib.rs",
+      "tokens": ["CloudEndpointDto", "CloudEndpointSetParams"]
     },
     {
       "file": "native/protocol/src/error.rs",

@@ -713,25 +713,6 @@ pub struct LinkDispatchResult {
     pub task_id: String,
 }
 
-/// FluxCloud 服务地址；`editable=false`（正式构建）时 `base_url` 恒等于 `default_base_url`。
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct CloudEndpointDto {
-    pub base_url: String,
-    pub default_base_url: String,
-    pub editable: bool,
-}
-
-/// `agent.cloud.endpointSet` 参数；`base_url` 为空即恢复默认地址。
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct CloudEndpointSetParams {
-    #[serde(default)]
-    pub base_url: String,
-}
-
 /// agent 自有偏好设置及其原子版本。
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

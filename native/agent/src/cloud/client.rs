@@ -1,16 +1,11 @@
 //! FluxCloud HTTPS 客户端、并发 401 单飞刷新与一次重放。
 //!
-//! 服务地址：`default_base_url` 由启动环境固定；仅调试构建允许经
-//! [`CloudClient::set_endpoint`] 覆盖（持久化在 agent 私有状态；GPUI 账户页同样只在调试构建展示该入口）
-//! ——正式包锁定默认地址，避免残留覆盖值指向失效地址。
+//! 服务地址由启动环境固定；旧的地址覆盖状态只作为本地旧数据被忽略。
 
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use fluxdown_protocol::{
-    AgentEvent, ApplicationErrorCode, CloudEndpointDto, ErrorReason, RpcErrorData,
-};
+use fluxdown_protocol::{AgentEvent, ApplicationErrorCode, ErrorReason, RpcErrorData};
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -21,9 +16,6 @@ use super::models::{AuthResponse, CloudErrorBody, RefreshRequest};
 use crate::event_hub::AgentEventHub;
 use crate::http_client::LazyHttpClient;
 use crate::state::{AgentState, CloudCredentials, StateStore};
-
-/// 是否允许运行期覆盖 FluxCloud 地址；仅调试构建。
-const ENDPOINT_EDITABLE: bool = cfg!(debug_assertions);
 
 /// 云端连接的 TCP keepalive 探测间隔。
 const TCP_KEEPALIVE: Duration = Duration::from_secs(30);
@@ -74,7 +66,6 @@ pub(crate) enum RequestBody {
 
 #[derive(Clone)]
 pub struct CloudClient {
-    default_base_url: String,
     base_url: Arc<RwLock<String>>,
     http: Arc<LazyHttpClient>,
     stream_http: Arc<LazyHttpClient>,
@@ -85,9 +76,6 @@ pub struct CloudClient {
     /// 会话被清除（退出 / 刷新令牌被拒 / 远端撤销）时投影 `SessionChanged(None)`，
     /// 让 UI 与 agent 私有状态永不脱节。
     events: Option<AgentEventHub>,
-    /// 本机时钟相对 FluxCloud 的偏移（毫秒，`服务端 - 本机`），取自最近一次响应的 `Date` 头；
-    /// 没有样本时为 0（直接用本机时间）。仅内存，进程内所有克隆共享。
-    clock_offset_ms: Arc<AtomicI64>,
 }
 
 impl CloudClient {
@@ -141,10 +129,9 @@ impl CloudClient {
                 .pool_idle_timeout(Duration::from_secs(90))
                 .tcp_keepalive(Some(TCP_KEEPALIVE))
         });
-        let default_base_url = normalize_base_url(&base_url);
+        let base_url = normalize_base_url(&base_url);
         Ok(Self {
-            base_url: Arc::new(RwLock::new(default_base_url.clone())),
-            default_base_url,
+            base_url: Arc::new(RwLock::new(base_url)),
             http: Arc::new(http),
             stream_http: Arc::new(stream_http),
             state,
@@ -152,39 +139,7 @@ impl CloudClient {
             refresh: Arc::new(Mutex::new(())),
             session_generation: watch::channel(0).0,
             events: None,
-            clock_offset_ms: Arc::new(AtomicI64::new(0)),
         })
-    }
-
-    /// 按 FluxCloud 时钟估计的当前 unix 毫秒（本机时钟 + `Date` 头偏移）。
-    pub(crate) fn server_now_ms(&self) -> i64 {
-        unix_ms().saturating_add(self.clock_offset_ms.load(Ordering::Relaxed))
-    }
-
-    /// 用响应 `Date` 头（秒精度，取该秒中点）与请求往返中点估计偏移；往返过长的样本误差过大，丢弃。
-    fn observe_server_clock(
-        &self,
-        response: &reqwest::Response,
-        sent_at_ms: i64,
-        received_at_ms: i64,
-    ) {
-        const MAX_SAMPLE_RTT_MS: i64 = 5_000;
-        if received_at_ms.saturating_sub(sent_at_ms) > MAX_SAMPLE_RTT_MS {
-            return;
-        }
-        let Some(server_ms) = response
-            .headers()
-            .get(reqwest::header::DATE)
-            .and_then(|value| value.to_str().ok())
-            .and_then(parse_http_date_ms)
-        else {
-            return;
-        };
-        let local_mid = sent_at_ms.saturating_add(received_at_ms.saturating_sub(sent_at_ms) / 2);
-        self.clock_offset_ms.store(
-            server_ms.saturating_add(500).saturating_sub(local_mid),
-            Ordering::Relaxed,
-        );
     }
 
     /// 接入事件枢纽；生产运行链路必须调用，否则会话清除不会通知 UI。
@@ -192,59 +147,6 @@ impl CloudClient {
     pub fn with_events(mut self, events: AgentEventHub) -> Self {
         self.events = Some(events);
         self
-    }
-
-    /// 启动时套用已持久化的地址覆盖；正式构建或覆盖值非法时保持默认地址。
-    pub async fn restore_endpoint_override(&self) {
-        if !ENDPOINT_EDITABLE {
-            return;
-        }
-        let Some(base_url) = self.state.lock().await.cloud_base_url_override.clone() else {
-            return;
-        };
-        match validate_base_url(&base_url) {
-            Ok(()) => {
-                self.swap_base_url(normalize_base_url(&base_url));
-                tracing::info!(base_url = %base_url, "using FluxCloud endpoint override");
-            }
-            Err(error) => {
-                tracing::warn!(base_url = %base_url, %error, "ignoring invalid FluxCloud endpoint override");
-            }
-        }
-    }
-
-    /// 当前生效地址、构建期默认地址与是否可改。
-    pub fn endpoint(&self) -> CloudEndpointDto {
-        CloudEndpointDto {
-            base_url: self.current_base_url(),
-            default_base_url: self.default_base_url.clone(),
-            editable: ENDPOINT_EDITABLE,
-        }
-    }
-
-    /// 覆盖（空串 = 恢复默认）FluxCloud 地址并持久化；后续请求立即使用新地址。
-    /// 正式构建拒绝调用。
-    pub async fn set_endpoint(&self, base_url: &str) -> Result<CloudEndpointDto, CloudError> {
-        if !ENDPOINT_EDITABLE {
-            return Err(CloudError::unsupported());
-        }
-        let trimmed = base_url.trim();
-        let next = if trimmed.is_empty() {
-            None
-        } else {
-            validate_base_url(trimmed)?;
-            Some(normalize_base_url(trimmed)).filter(|url| *url != self.default_base_url)
-        };
-        {
-            let mut state = self.state.lock().await;
-            state.cloud_base_url_override.clone_from(&next);
-        }
-        self.store
-            .persist(&self.state)
-            .await
-            .map_err(CloudError::from_state)?;
-        self.swap_base_url(next.unwrap_or_else(|| self.default_base_url.clone()));
-        Ok(self.endpoint())
     }
 
     fn current_base_url(&self) -> String {
@@ -259,6 +161,12 @@ impl CloudClient {
             .base_url
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = base_url;
+    }
+
+    /// 仅测试使用的传输观察注入：把客户端指向本地观察器，不读写持久化配置。
+    #[cfg(test)]
+    pub(crate) fn set_test_base_url(&self, base_url: &str) {
+        self.swap_base_url(normalize_base_url(base_url));
     }
 
     /// 本机设备身份 `(device_id, device_name, platform)`，供认证请求体与请求头共用。
@@ -424,7 +332,6 @@ impl CloudClient {
                 refresh_token: auth.refresh_token,
                 expires_at_unix: now_unix().saturating_add(auth.expires_in),
                 session: Some(session.clone()),
-                issuer: self.current_base_url(),
             });
         }
         self.store
@@ -470,7 +377,6 @@ impl CloudClient {
                 refresh_token: auth.refresh_token,
                 expires_at_unix: now_unix().saturating_add(auth.expires_in),
                 session: Some(session),
-                issuer: self.current_base_url(),
             });
             changed
         };
@@ -717,22 +623,12 @@ impl CloudClient {
                 (
                     credentials.refresh_token.clone(),
                     credentials.access_token.clone(),
-                    credentials.issuer.clone(),
                 )
             })
         };
         let error = rejection.unwrap_or_else(CloudError::unauthorized);
         match current {
-            Some((refresh, access, _)) if refresh != rejected && !access.is_empty() => Ok(access),
-            Some((_, _, issuer)) if self.issued_elsewhere(&issuer) => {
-                tracing::warn!(
-                    issuer = %issuer,
-                    endpoint = %self.current_base_url(),
-                    error = %error,
-                    "FluxCloud endpoint rejected credentials issued by another endpoint; keeping them (debug build)"
-                );
-                Err(error)
-            }
+            Some((refresh, access)) if refresh != rejected && !access.is_empty() => Ok(access),
             other => {
                 let revoked = (announce && other.is_some()).then(|| revocation_reason(&error));
                 self.clear_session_locked(SessionEnd::RefreshRejected(&error), revoked, None)
@@ -740,12 +636,6 @@ impl CloudClient {
                 Err(error)
             }
         }
-    }
-
-    /// 调试构建可切换 FluxCloud 地址（默认还指向本地开发服务）：凭据由另一个地址签发时，当前地址的
-    /// 拒绝不代表会话失效，不能因此清掉与正式版共用的登录态。正式构建地址固定，不做这层判断。
-    fn issued_elsewhere(&self, issuer: &str) -> bool {
-        ENDPOINT_EDITABLE && !issuer.is_empty() && issuer != self.current_base_url()
     }
 
     /// 取本次请求要用的 access token：持久化的过期时刻已进入刷新提前量时先单飞刷新。
@@ -793,46 +683,6 @@ impl CloudClient {
             .is_some_and(|credentials| {
                 !credentials.access_token.is_empty() && !credentials.refresh_token.is_empty()
             })
-    }
-
-    /// 会员下载凭据（见 `crate::update::member`）：只有连的是构建期注入的官方 FluxCloud、令牌由它签发、
-    /// 且缓存的账号资料里套餐能力 `downloadUnlimited` 为真时，才返回（必要时先刷新的）访问令牌。
-    /// 自建 / 运行期改指的云端令牌不外发给官网；资料过期最多让本次下载按非会员处理。
-    pub(crate) async fn member_download_token(&self) -> Option<String> {
-        let official = normalize_base_url("http://127.0.0.1:8720");
-        if official.is_empty() {
-            return None;
-        }
-        if self.current_base_url() != official {
-            return None;
-        }
-        let epoch = self.request_epoch();
-        let member = self
-            .state
-            .lock()
-            .await
-            .credentials
-            .as_ref()
-            .filter(|credentials| credentials.issuer.is_empty() || credentials.issuer == official)
-            .and_then(|credentials| credentials.session.as_ref())
-            .and_then(|session| {
-                session
-                    .entitlements
-                    .0
-                    .get(crate::update::DOWNLOAD_UNLIMITED)
-            })
-            .and_then(serde_json::Value::as_bool)
-            == Some(true);
-        if !member {
-            return None;
-        }
-        match self.fresh_access_token(epoch).await {
-            Ok(token) => Some(token),
-            Err(error) => {
-                tracing::debug!(error = %error, "member download token unavailable");
-                None
-            }
-        }
     }
 
     pub(crate) async fn authenticated_stream_epoch(
@@ -914,14 +764,12 @@ impl CloudClient {
                 .body(payload);
         }
         let request = request.send();
-        let sent_at = unix_ms();
         // 仅限制「请求体发完后等响应头」，不给无限 SSE body 加总寿命；包括成功 TCP 后不回头的反代。
         // 请求体的上传时间另按 [`STREAM_UPLOAD_FLOOR_BYTES_PER_SEC`] 折算进时限（带图提问可达数十 MB）。
         let response = tokio::time::timeout(headers_timeout, request)
             .await
             .map_err(|_| CloudError::network("cloud SSE response headers timeout".to_owned()))?
             .map_err(|error| CloudError::network(error_chain(&error)))?;
-        self.observe_server_clock(&response, sent_at, unix_ms());
         Ok(response)
     }
 
@@ -974,72 +822,12 @@ impl CloudClient {
             }
             None => {}
         }
-        let sent_at = unix_ms();
         let response = request
             .send()
             .await
             .map_err(|error| CloudError::network(error_chain(&error)))?;
-        self.observe_server_clock(&response, sent_at, unix_ms());
         Ok(response)
     }
-}
-
-fn unix_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
-}
-
-/// 解析 RFC 9110 的 IMF-fixdate（`Sun, 06 Nov 1994 08:49:37 GMT`）为 unix 毫秒（秒精度）。
-/// 服务端 `Date` 头固定使用该格式；其它格式视为无样本。
-fn parse_http_date_ms(value: &str) -> Option<i64> {
-    let mut parts = value.split_ascii_whitespace();
-    let weekday = parts.next()?;
-    if !weekday.ends_with(',') {
-        return None;
-    }
-    let day = parts.next()?.parse::<i64>().ok()?;
-    let month = match parts.next()? {
-        "Jan" => 1,
-        "Feb" => 2,
-        "Mar" => 3,
-        "Apr" => 4,
-        "May" => 5,
-        "Jun" => 6,
-        "Jul" => 7,
-        "Aug" => 8,
-        "Sep" => 9,
-        "Oct" => 10,
-        "Nov" => 11,
-        "Dec" => 12,
-        _ => return None,
-    };
-    let year = parts.next()?.parse::<i64>().ok()?;
-    let mut clock = parts.next()?.split(':');
-    let hour = clock.next()?.parse::<i64>().ok()?;
-    let minute = clock.next()?.parse::<i64>().ok()?;
-    let second = clock.next()?.parse::<i64>().ok()?;
-    if clock.next().is_some()
-        || parts.next() != Some("GMT")
-        || parts.next().is_some()
-        || !(1..=31).contains(&day)
-        || !(0..24).contains(&hour)
-        || !(0..60).contains(&minute)
-        || !(0..61).contains(&second)
-    {
-        return None;
-    }
-    // Howard Hinnant 的 days_from_civil：公历日期 → 1970-01-01 起的天数。
-    let shifted_year = if month <= 2 { year - 1 } else { year };
-    let era = shifted_year.div_euclid(400);
-    let year_of_era = shifted_year - era * 400;
-    let month_index = (month + 9) % 12;
-    let day_of_year = (153 * month_index + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    let days = era * 146_097 + day_of_era - 719_468;
-    Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1_000)
 }
 
 /// 令牌被拒导致清会话时通知 UI 的原因：账号停用 / 设备被移除保留，其余一律是会话过期。
@@ -1499,7 +1287,6 @@ mod tests {
                 refresh_token: "refresh".to_owned(),
                 expires_at_unix: 0,
                 session: None,
-                issuer: String::new(),
             }),
             ..AgentState::default()
         }));
@@ -1584,7 +1371,6 @@ mod tests {
                 refresh_token: "refresh".to_owned(),
                 expires_at_unix: super::now_unix() + super::ACCESS_TOKEN_REFRESH_LEEWAY_SECS / 2,
                 session: None,
-                issuer: String::new(),
             }),
             ..AgentState::default()
         }));
@@ -1651,7 +1437,6 @@ mod tests {
                 refresh_token: "revoked-refresh".to_owned(),
                 expires_at_unix: 0,
                 session: None,
-                issuer: String::new(),
             }),
             ..AgentState::default()
         }));
@@ -1681,99 +1466,6 @@ mod tests {
         drop(store);
         if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
             tracing::warn!(path = %dir.display(), error = %error, "remove revoked refresh test directory");
-        }
-    }
-
-    async fn whoami(State(name): State<&'static str>) -> Response {
-        axum::Json(json!({ "server": name })).into_response()
-    }
-
-    async fn spawn_named(name: &'static str) -> String {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind named mock");
-        let address = listener.local_addr().expect("named mock address");
-        let app = Router::new()
-            .route("/api/v1/whoami", get(whoami))
-            .with_state(name);
-        tokio::spawn(async move {
-            axum::serve(listener, app)
-                .await
-                .expect("serve named cloud mock");
-        });
-        format!("http://{address}")
-    }
-
-    #[tokio::test]
-    async fn endpoint_override_persists_routes_and_resets() {
-        let default_url = spawn_named("default").await;
-        let override_url = spawn_named("override").await;
-        let dir = std::env::temp_dir().join(format!(
-            "fluxdown_cloud_endpoint_test_{}_{}",
-            std::process::id(),
-            uuid::Uuid::new_v4()
-        ));
-        let store = Arc::new(StateStore::open(dir.clone()).await.expect("state store"));
-        let state = Arc::new(Mutex::new(AgentState::default()));
-        let client = CloudClient::new(default_url.clone(), state.clone(), store.clone())
-            .expect("cloud client");
-
-        let endpoint = client.endpoint();
-        assert!(endpoint.editable, "tests run under debug_assertions");
-        assert_eq!(endpoint.base_url, default_url);
-        assert_eq!(endpoint.default_base_url, default_url);
-
-        let set = client
-            .set_endpoint(&format!("{override_url}/"))
-            .await
-            .expect("override accepted");
-        assert_eq!(set.base_url, override_url);
-        assert_eq!(set.default_base_url, default_url);
-        let persisted = store.load().await.expect("reload state");
-        assert_eq!(
-            persisted.cloud_base_url_override.as_deref(),
-            Some(override_url.as_str())
-        );
-        let who = client
-            .public::<Value, Value>(reqwest::Method::GET, "/api/v1/whoami", None)
-            .await
-            .expect("override reachable");
-        assert_eq!(who["server"], "override");
-
-        let restored = CloudClient::new(default_url.clone(), state.clone(), store.clone())
-            .expect("second client");
-        restored.restore_endpoint_override().await;
-        assert_eq!(restored.endpoint().base_url, override_url);
-
-        let rejected = client
-            .set_endpoint("http://example.com")
-            .await
-            .expect_err("non-loopback http must be rejected");
-        assert_eq!(rejected.code.as_deref(), Some("invalidArgument"));
-        assert_eq!(client.endpoint().base_url, override_url);
-
-        let reset = client.set_endpoint("  ").await.expect("reset accepted");
-        assert_eq!(reset.base_url, default_url);
-        assert!(
-            store
-                .load()
-                .await
-                .expect("reload after reset")
-                .cloud_base_url_override
-                .is_none()
-        );
-        let who = client
-            .public::<Value, Value>(reqwest::Method::GET, "/api/v1/whoami", None)
-            .await
-            .expect("default reachable");
-        assert_eq!(who["server"], "default");
-
-        drop(client);
-        drop(restored);
-        drop(state);
-        drop(store);
-        if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
-            tracing::warn!(path = %dir.display(), error = %error, "remove endpoint test directory");
         }
     }
 
@@ -1869,7 +1561,6 @@ mod tests {
                 refresh_token: "refresh-0".to_owned(),
                 expires_at_unix: 0,
                 session: Some(session),
-                issuer: String::new(),
             }),
             ..AgentState::default()
         }));
@@ -2175,7 +1866,6 @@ mod tests {
             refresh_token: refresh.to_owned(),
             expires_at_unix: 0,
             session: Some(session_of(user_id)),
-            issuer: String::new(),
         }
     }
 
@@ -2562,48 +2252,6 @@ mod tests {
         }
     }
 
-    /// 调试构建：另一个地址签发的凭据被当前地址拒绝时保留（不清掉与正式版共用的登录态）；
-    /// 由当前地址签发的凭据被拒照常登出。
-    #[tokio::test]
-    async fn a_foreign_endpoint_rejection_keeps_credentials_in_debug_builds() {
-        let base_url = serve_mock(
-            Router::new()
-                .route("/api/v1/test", get(protected))
-                .route("/api/v1/auth/refresh", post(reject_refresh)),
-        )
-        .await;
-        let mut foreign = credentials_of("u1", "refresh");
-        foreign.issuer = "https://cloud.example.invalid".to_owned();
-        let (client, state, store, dir) =
-            temp_client("foreign_issuer", base_url.clone(), Some(foreign)).await;
-        assert!(
-            client.endpoint().editable,
-            "tests run under debug_assertions"
-        );
-
-        let error = client
-            .authenticated::<Value, Value>(reqwest::Method::GET, "/api/v1/test", None)
-            .await
-            .expect_err("foreign endpoint rejects the token");
-        assert_eq!(error.status, Some(StatusCode::UNAUTHORIZED.as_u16()));
-        assert!(state.lock().await.credentials.is_some(), "kept");
-
-        if let Some(credentials) = state.lock().await.credentials.as_mut() {
-            credentials.issuer = base_url;
-        }
-        client
-            .authenticated::<Value, Value>(reqwest::Method::GET, "/api/v1/test", None)
-            .await
-            .expect_err("issuing endpoint rejects the token");
-        assert!(state.lock().await.credentials.is_none(), "signed out");
-        drop(client);
-        drop(state);
-        drop(store);
-        if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
-            tracing::warn!(path = %dir.display(), error = %error, "remove foreign issuer test directory");
-        }
-    }
-
     /// 登出 / 撤销清理账号维度状态，并推送清空设备事件。
     #[tokio::test]
     async fn clearing_the_session_isolates_account_state_and_projects_empty_lists() {
@@ -2890,64 +2538,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn http_date_parses_to_unix_milliseconds() {
-        assert_eq!(
-            super::parse_http_date_ms("Sun, 06 Nov 1994 08:49:37 GMT"),
-            Some(784_111_777_000)
-        );
-        assert_eq!(
-            super::parse_http_date_ms("Fri, 01 Jan 2100 00:00:00 GMT"),
-            Some(4_102_444_800_000)
-        );
-        assert_eq!(
-            super::parse_http_date_ms("Thu, 01 Jan 1970 00:00:00 GMT"),
-            Some(0)
-        );
-        assert_eq!(
-            super::parse_http_date_ms("Sunday, 06-Nov-94 08:49:37 GMT"),
-            None
-        );
-        assert_eq!(super::parse_http_date_ms("garbage"), None);
-    }
-
-    #[tokio::test]
-    async fn response_date_header_calibrates_the_server_clock_estimate() {
-        async fn dated() -> Response {
-            (
-                [(header::DATE, "Fri, 01 Jan 2100 00:00:00 GMT")],
-                axum::Json(json!({ "ok": true })),
-            )
-                .into_response()
-        }
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind mock cloud");
-        let address = listener.local_addr().expect("mock address");
-        let app = Router::new().route("/api/v1/dated", get(dated));
-        tokio::spawn(async move {
-            axum::serve(listener, app).await.expect("serve dated mock");
-        });
-        let dir = std::env::temp_dir().join(format!(
-            "fluxdown_cloud_clock_{}_{}",
-            std::process::id(),
-            uuid::Uuid::new_v4()
-        ));
-        let store = Arc::new(StateStore::open(dir.clone()).await.expect("state store"));
-        let state = Arc::new(Mutex::new(AgentState::default()));
-        let client =
-            CloudClient::new(format!("http://{address}"), state, store).expect("cloud client");
-        let before = client.server_now_ms();
-        assert!(before < 4_000_000_000_000, "no sample yet: raw local time");
-        let _: Value = client
-            .public::<Value, Value>(reqwest::Method::GET, "/api/v1/dated", None)
-            .await
-            .expect("dated response");
-        // 样本取该秒中点；允许往返与调度抖动。
-        let drift = (client.server_now_ms() - 4_102_444_800_500).abs();
-        assert!(drift < 2_000, "estimate drifted by {drift}ms");
-        if let Err(error) = tokio::fs::remove_dir_all(&dir).await {
-            tracing::warn!(path = %dir.display(), error = %error, "could not remove clock test directory");
-        }
-    }
 }

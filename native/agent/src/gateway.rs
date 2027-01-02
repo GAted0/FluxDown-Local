@@ -34,7 +34,7 @@ use uuid::Uuid;
 
 use crate::api_host::AgentApiHost;
 use crate::capture::{BlobError, BlobKind, CaptureError, CaptureService, DaemonBlobClient};
-use crate::cloud::{CloudApi, CloudAuthService, CloudError};
+use crate::cloud::CloudAuthService;
 use crate::daemon_client::DaemonClient;
 use crate::diagnostics::{DiagnosticsError, DiagnosticsService};
 use crate::event_hub::AgentEventHub;
@@ -66,7 +66,6 @@ pub struct GatewayService {
     daemon: Arc<DaemonClient>,
     events: AgentEventHub,
     auth: Arc<CloudAuthService>,
-    cloud: Arc<CloudApi>,
     local_settings: Arc<LocalSettings>,
     capture: Arc<CaptureService>,
     blobs: Arc<DaemonBlobClient>,
@@ -99,7 +98,6 @@ impl GatewayService {
         daemon: Arc<DaemonClient>,
         events: AgentEventHub,
         auth: Arc<CloudAuthService>,
-        cloud: Arc<CloudApi>,
         local_settings: Arc<LocalSettings>,
         capture: Arc<CaptureService>,
         blobs: Arc<DaemonBlobClient>,
@@ -118,7 +116,6 @@ impl GatewayService {
             daemon,
             events,
             auth,
-            cloud,
             local_settings,
             capture,
             blobs,
@@ -309,12 +306,6 @@ impl GatewayService {
             method::AGENT_PREFERENCES_PATCH => {
                 self.preferences_patch(params_or_empty(request.params))
                     .await
-            }
-            method::AGENT_CLOUD_ENDPOINT_GET => to_value(self.cloud.endpoint()),
-            method::AGENT_CLOUD_ENDPOINT_SET => {
-                let params =
-                    parse_params::<fluxdown_protocol::CloudEndpointSetParams>(request.params)?;
-                cloud_value(self.cloud.set_endpoint(&params.base_url).await)
             }
             method::AGENT_LINK_PAIRING_CODE
             | method::AGENT_LINK_STOP_PAIRING
@@ -1335,23 +1326,6 @@ pub(crate) fn ensure_exposed_auth_token(state: &mut crate::state::AgentState) ->
 
 fn params_or_empty(params: Option<serde_json::Value>) -> serde_json::Value {
     params.unwrap_or_else(|| serde_json::json!({}))
-}
-
-fn cloud_value<T: serde::Serialize>(
-    result: Result<T, CloudError>,
-) -> Result<serde_json::Value, RpcErrorData> {
-    result.map_err(cloud_error_data).and_then(to_value)
-}
-
-/// 云端错误 → RPC 错误（`reason` 承载云端错误码的细分含义，契约 §3）。原始消息只进日志。
-fn cloud_error_data(error: CloudError) -> RpcErrorData {
-    tracing::debug!(
-        status = ?error.status,
-        code = ?error.code,
-        message = %error.message,
-        "FluxCloud request failed"
-    );
-    error.to_rpc_error()
 }
 
 fn local_settings_error_data(error: LocalSettingsError) -> RpcErrorData {
@@ -2409,7 +2383,6 @@ mod tests {
             )
             .expect("build agent test cloud client")
             .with_events(events.clone());
-            let cloud_api = crate::cloud::CloudApi::new(cloud_client.clone());
             let auth = Arc::new(crate::cloud::CloudAuthService::new(
                 cloud_client,
                 events.clone(),
@@ -2492,7 +2465,6 @@ mod tests {
                 daemon,
                 events.clone(),
                 auth,
-                Arc::new(cloud_api),
                 local_settings,
                 capture,
                 blobs.clone(),
@@ -3997,26 +3969,6 @@ mod tests {
     #[tokio::test]
     async fn every_canonical_agent_method_reaches_a_real_dispatch_branch() {
         let harness = TestGateway::new("dispatch").await;
-        // An accepting loopback server avoids platform-dependent refused-connect latency.
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind cloud fixture");
-        let address = listener.local_addr().expect("cloud fixture address");
-        let cloud_base = format!("http://{address}");
-        let shutdown = tokio_util::sync::CancellationToken::new();
-        let stop = shutdown.clone();
-        let cloud_server = tokio::spawn(async move {
-            axum::serve(listener, axum::Router::new())
-                .with_graceful_shutdown(stop.cancelled_owned())
-                .await
-                .expect("serve cloud fixture");
-        });
-        harness
-            .service
-            .cloud
-            .set_endpoint(&cloud_base)
-            .await
-            .expect("set cloud fixture endpoint");
         let service = &harness.service;
 
         let removed_assistant_or_plugin_route = |name: &str| {
@@ -4034,11 +3986,7 @@ mod tests {
             .filter(|name| name.starts_with("agent.") && !removed_assistant_or_plugin_route(name))
             .enumerate()
         {
-            let params = if method_name == fluxdown_protocol::method::AGENT_CLOUD_ENDPOINT_SET {
-                serde_json::json!({ "baseUrl": &cloud_base })
-            } else {
-                serde_json::json!({})
-            };
+            let params = serde_json::json!({});
             let response = tokio::time::timeout(
                 Duration::from_secs(2),
                 service.call_with(
@@ -4060,8 +4008,6 @@ mod tests {
             }
         }
         harness.finish().await;
-        shutdown.cancel();
-        cloud_server.await.expect("join cloud fixture");
     }
 
     #[tokio::test]
@@ -4240,10 +4186,14 @@ mod tests {
             .expect("serve outbound fixture");
         });
         host.service
-            .cloud
-            .set_endpoint(&format!("http://{outbound_addr}"))
-            .await
-            .expect("set outbound fixture endpoint");
+            .auth
+            .set_test_base_url(&format!("http://{outbound_addr}"));
+        let before_probe = outbound_hits.load(Ordering::SeqCst);
+        let _ = host.service.auth.login(&serde_json::json!({})).await;
+        assert!(
+            outbound_hits.load(Ordering::SeqCst) > before_probe,
+            "observer must count cloud requests"
+        );
 
         let local_ping = host
             .call(
@@ -4527,10 +4477,14 @@ mod tests {
             .expect("serve outbound fixture");
         });
         host.service
-            .cloud
-            .set_endpoint(&format!("http://{outbound_addr}"))
-            .await
-            .expect("set outbound fixture endpoint");
+            .auth
+            .set_test_base_url(&format!("http://{outbound_addr}"));
+        let before_probe = outbound_hits.load(Ordering::SeqCst);
+        let _ = host.service.auth.login(&serde_json::json!({})).await;
+        assert!(
+            outbound_hits.load(Ordering::SeqCst) > before_probe,
+            "observer must count cloud requests"
+        );
 
         let before_wire = host.wire_snapshot().await;
         let address = host.address().await;
@@ -4685,10 +4639,14 @@ mod tests {
             .expect("serve outbound fixture");
         });
         host.service
-            .cloud
-            .set_endpoint(&format!("http://{outbound_addr}"))
-            .await
-            .expect("set outbound fixture endpoint");
+            .auth
+            .set_test_base_url(&format!("http://{outbound_addr}"));
+        let before_probe = outbound_hits.load(Ordering::SeqCst);
+        let _ = host.service.auth.login(&serde_json::json!({})).await;
+        assert!(
+            outbound_hits.load(Ordering::SeqCst) > before_probe,
+            "observer must count cloud requests"
+        );
 
         let before_wire = host.wire_snapshot().await;
         let address = host.address().await;
@@ -4842,10 +4800,14 @@ mod tests {
             .expect("serve outbound fixture");
         });
         host.service
-            .cloud
-            .set_endpoint(&format!("http://{outbound_addr}"))
-            .await
-            .expect("set outbound fixture endpoint");
+            .auth
+            .set_test_base_url(&format!("http://{outbound_addr}"));
+        let before_probe = outbound_hits.load(Ordering::SeqCst);
+        let _ = host.service.auth.login(&serde_json::json!({})).await;
+        assert!(
+            outbound_hits.load(Ordering::SeqCst) > before_probe,
+            "observer must count cloud requests"
+        );
 
         let before_wire = host.wire_snapshot().await;
         let address = host.address().await;

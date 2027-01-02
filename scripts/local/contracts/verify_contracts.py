@@ -758,20 +758,6 @@ def check_cloud_billing_removed() -> int:
         "native/protocol/src/error.rs": CLOUD_BILLING_REMOVED_MARKERS[14:26],
         "native/protocol/src/agent.rs": ["CloudOrder", "CloudReferral", "default_order_status"],
         "native/protocol/src/lib.rs": ["CloudOrder", "CloudReferral"],
-        "native/agent/src/cloud/api.rs": [
-            "/api/v1/plans/catalog",
-            "/api/v1/orders",
-            "/api/v1/referral",
-            "fn plans(",
-            "fn create_order(",
-            "fn order(",
-            "fn orders(",
-            "fn referral(",
-            "fn referral_codes(",
-            "fn delete_referral_code(",
-            "fn referral_records(",
-            "fn validate_referral(",
-        ],
         "native/agent/src/gateway.rs": [
             "CAPABILITY_AGENT_BILLING",
             "CAPABILITY_AGENT_REFERRALS",
@@ -821,7 +807,6 @@ def check_cloud_billing_removed() -> int:
         ("native/protocol/src/agent.rs", "pub struct CloudSubscription"),
         ("native/protocol/src/method.rs", "AGENT_PLUGIN_FAVORITE_LIST"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("native/agent/src/cloud/api.rs", "fn plugin_favorites("),
         ("web/src/lib/rpc/protocol/agent.ts", "CloudPlan"),
     ]:
         if marker not in read(rel):
@@ -882,15 +867,6 @@ def check_cloud_profile_api_removed() -> int:
             "OriginIdAlreadyChanged",
             "StorageUnavailable",
         ],
-        "native/agent/src/cloud/api.rs": [
-            "fn profile(",
-            "fn profile_call",
-            "fn upload_avatar",
-            "fn persist_profile",
-            "fn refresh_profile",
-            "fn profile_refreshes",
-            "/api/v1/me/avatar",
-        ],
         "native/agent/src/cloud/client.rs": [
             "profile_refreshes",
             "persist_profile",
@@ -944,6 +920,100 @@ def check_cloud_profile_api_removed() -> int:
     return 1
 
 
+CLOUD_RUNTIME_REMOVED_MARKERS = [
+    "AGENT_CLOUD_ENDPOINT_",
+    "CloudEndpointDto",
+    "CloudEndpointSetParams",
+    "cloud_base_url_override",
+    "restore_endpoint_override",
+    "set_endpoint",
+    "ENDPOINT_EDITABLE",
+    "CloudApi",
+    "MemberCredentials",
+    "MemberTokenSource",
+    "member_download_token",
+    "DOWNLOAD_UNLIMITED",
+    "with_cloud",
+    "member_tokens",
+    "server_now_ms",
+    "clock_offset_ms",
+    "issued_elsewhere",
+    "parse_http_date_ms",
+]
+
+
+def check_cloud_runtime_dependencies_removed() -> int:
+    for rel in [
+        "native/agent/src/cloud/api.rs",
+        "native/agent/src/update/member.rs",
+    ]:
+        if (ROOT / rel).exists():
+            fail(f"cloud runtime dependency removal incomplete, file still exists: {rel}")
+    for rel, markers in {
+        "native/protocol/src/method.rs": ["AGENT_CLOUD_ENDPOINT_"],
+        "native/protocol/src/agent.rs": ["CloudEndpointDto", "CloudEndpointSetParams"],
+        "native/protocol/src/lib.rs": ["CloudEndpointDto", "CloudEndpointSetParams"],
+        "native/agent/src/cloud/client.rs": [
+            "cloud_base_url_override",
+            "restore_endpoint_override",
+            "ENDPOINT_EDITABLE",
+            "member_download_token",
+            "server_now_ms",
+            "clock_offset_ms",
+            "issued_elsewhere",
+            "parse_http_date_ms",
+            "CloudEndpointDto",
+        ],
+        "native/agent/src/gateway.rs": [
+            "AGENT_CLOUD_ENDPOINT_",
+            "CloudApi",
+            "fn cloud_value",
+            "fn cloud_error_data",
+        ],
+        "native/agent/src/update/mod.rs": [
+            "MemberCredentials",
+            "MemberTokenSource",
+            "DOWNLOAD_UNLIMITED",
+        ],
+        "native/agent/src/runtime.rs": [
+            "CloudApi",
+            "cloud_api",
+            "with_cloud",
+            "restore_endpoint_override",
+        ],
+        "native/agent/src/embedded.rs": ["CloudApi", "member_tokens", "MemberTokenSource"],
+        "native/agent/src/nmh.rs": ["CloudApi", "with_cloud"],
+        "native/agent/src/state.rs": ["cloud_base_url_override", "pub issuer"],
+    }.items():
+        text = read(rel)
+        for marker in markers:
+            if marker in text:
+                fail(f"cloud runtime dependency marker returned: {rel} :: {marker}")
+    for base in ["native/protocol/src", "native/agent/src", "web/src", "crates/downloads/src", "crates/settings/src"]:
+        for path in sorted((ROOT / base).rglob("*")):
+            if path.suffix not in {".rs", ".ts", ".tsx"} or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            for marker in CLOUD_RUNTIME_REMOVED_MARKERS:
+                if marker in text:
+                    fail(
+                        "cloud runtime dependency marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+    for rel, marker in [
+        ("native/agent/src/cloud/auth.rs", "pub struct CloudAuthService"),
+        ("native/agent/src/cloud/client.rs", "pub struct CloudClient"),
+        ("native/agent/src/cloud/client.rs", "pub(crate) fn set_test_base_url"),
+        ("native/agent/src/update/mod.rs", "pub struct UpdateParts"),
+        ("native/agent/src/gateway.rs", "AGENT_LINK_"),
+        ("native/agent/src/runtime.rs", "fn fluxcloud_base_url"),
+    ]:
+        if marker not in read(rel):
+            fail(f"cloud runtime dependency removal lost retained marker: {rel} :: {marker}")
+    print("OK  cloud endpoint/config/update-member dependencies removed; auth client retained for C2")
+    return 1
+
+
 def check_cloud_device_api_removed() -> int:
     for rel, markers in {
         "native/protocol/src/agent.rs": ["CloudDevice", "effective_path_style"],
@@ -961,12 +1031,6 @@ def check_cloud_device_api_removed() -> int:
             "device_disconnect(",
             "cloud_devices_from_value",
             "CloudDevicesChanged",
-        ],
-        "native/agent/src/cloud/api.rs": [
-            "fn devices(",
-            "fn rename_device(",
-            "fn delete_device(",
-            "fn disconnect_device(",
         ],
         "crates/downloads/src/model/devices.rs": ["CloudDevice", "other_devices("],
         "crates/settings/src/store.rs": ["cloud_devices", "CloudDevicesChanged"],
@@ -993,7 +1057,6 @@ def check_cloud_device_api_removed() -> int:
         ("native/protocol/src/method.rs", "CAPABILITY_AGENT_DEVICE_LINK"),
         ("native/protocol/src/agent.rs", "pub struct SessionDeviceDto"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("native/agent/src/cloud/api.rs", "fn plugin_favorites("),
         ("web/src/lib/rpc/protocol/agent.ts", "SessionDeviceDto"),
     ]:
         if marker not in read(rel):
@@ -1162,6 +1225,12 @@ def self_test() -> None:
         and "agent.profile.changeNickname" in issue
         for issue in protocol_method_issues(restored_profile, policy)
     )
+    restored_cloud_endpoint = [*baseline, "agent.cloud.endpointGet"]
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.cloud.endpointGet" in issue
+        for issue in protocol_method_issues(restored_cloud_endpoint, policy)
+    )
     outbound = load_fixture("outbound_baseline.json")
     assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
     assert any(
@@ -1172,16 +1241,10 @@ def self_test() -> None:
         item["id"] == "agent-sync-module"
         for item in outbound.get("removed", [])
     )
-    api_tokens = next(
-        item["tokens"]
-        for item in outbound["forbidden_tokens"]
-        if item["file"] == "native/agent/src/cloud/api.rs"
+    assert any(
+        item["id"] == "agent-cloud-api-module"
+        for item in outbound.get("removed", [])
     )
-    assert "fn patch_current_device" in api_tokens
-    assert "/api/v1/devices/current" in api_tokens
-    assert "fn sync_events" in api_tokens
-    assert "fn sync_pull" in api_tokens
-    assert "fn sync_push" in api_tokens
     probe = {
         "anchors": [],
         "removed": [{"id": "present", "file": "native/agent/src/runtime.rs"}],
@@ -1318,6 +1381,7 @@ def main() -> int:
     check_cloud_device_api_removed()
     check_cloud_billing_removed()
     check_cloud_profile_api_removed()
+    check_cloud_runtime_dependencies_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")
