@@ -2537,5 +2537,4 @@ mod tests {
             assert_eq!(error(status, code).reason(), None, "{code}");
         }
     }
-
 }
