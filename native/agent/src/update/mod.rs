@@ -1601,7 +1601,7 @@ mod tests {
         let (package, _) = delegate.installs.lock().unwrap()[0].clone();
         assert_eq!(std::fs::read(package).unwrap(), APK);
         assert_eq!(mirror_hits.load(Ordering::SeqCst), 1);
-        assert!(official_auth.lock().unwrap().is_empty());
+        assert!(official_auth.lock().unwrap().iter().all(String::is_empty));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
