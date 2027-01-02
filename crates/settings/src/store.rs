@@ -118,7 +118,6 @@ pub struct SettingsStore {
     plugins: Vec<PluginDto>,
     components: Vec<ComponentStatusDto>,
     webhook_deliveries: Vec<WebhookDeliveryDto>,
-    session: Option<fluxdown_protocol::AgentSessionDto>,
     /// 已配对局域网设备数：侧栏设备区「未设置时自动显示」的依据。
     linked_devices: usize,
     daemon_connected: bool,
@@ -185,7 +184,6 @@ impl SettingsStore {
             plugins: Vec::new(),
             components: Vec::new(),
             webhook_deliveries: Vec::new(),
-            session: None,
             linked_devices: 0,
             daemon_connected: false,
             stale: true,
@@ -232,7 +230,6 @@ impl SettingsStore {
         self.components.clone_from(&snapshot.daemon.components);
         self.webhook_deliveries
             .clone_from(&snapshot.daemon.webhook_deliveries);
-        self.session.clone_from(&snapshot.session);
         self.linked_devices = snapshot.linked_devices.len();
         self.daemon_connected = snapshot.daemon_connected;
         self.overlay_local_edits();
@@ -309,9 +306,6 @@ impl SettingsStore {
                 self.preferences.clone_from(preferences);
                 self.refresh_pref_baselines();
                 self.overlay_local_edits();
-            }
-            AgentEvent::SessionChanged(session) => {
-                self.session.clone_from(session.as_ref());
             }
             AgentEvent::LinkedDevicesChanged(devices) => self.linked_devices = devices.len(),
             AgentEvent::DaemonSnapshotReplaced(snapshot) => {
@@ -496,10 +490,6 @@ impl SettingsStore {
     #[must_use]
     pub fn has_other_devices(&self) -> bool {
         self.linked_devices > 0
-    }
-    #[must_use]
-    pub fn session(&self) -> Option<&fluxdown_protocol::AgentSessionDto> {
-        self.session.as_ref()
     }
     #[must_use]
     pub fn queues(&self) -> &[QueueDto] {

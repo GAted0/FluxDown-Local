@@ -138,18 +138,6 @@ async fn run_agent_with_paths(
     report: Option<&StartupReport>,
     paths: AgentPaths,
 ) -> AgentResult {
-    run_agent_with_paths_and_cloud_base(cancel, host, server, report, paths, fluxcloud_base_url())
-        .await
-}
-
-async fn run_agent_with_paths_and_cloud_base(
-    cancel: CancellationToken,
-    host: ShellHost,
-    server: Option<ServerRuntime>,
-    report: Option<&StartupReport>,
-    paths: AgentPaths,
-    cloud_base_url: String,
-) -> AgentResult {
     let server_config = server.as_ref().map(|server| &server.config);
     let store = match StateStore::open(paths.agent_data_dir.clone()).await {
         Ok(store) => Arc::new(store),
@@ -266,10 +254,6 @@ async fn run_agent_with_paths_and_cloud_base(
     crate::logging::seed_level_preference(&mut state, &paths.daemon_data_dir);
     let initial = AgentSnapshot {
         daemon_connected: false,
-        session: state
-            .credentials
-            .as_ref()
-            .and_then(|credentials| credentials.session.clone()),
         preferences: state.preferences.clone(),
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),
@@ -416,8 +400,6 @@ async fn run_agent_with_paths_and_cloud_base(
         link: link.clone(),
     }));
     let shared_state_for_server = shared_state.clone();
-    let CloudServices { auth } =
-        start_cloud_services(cloud_base_url, &events, &shared_state, &store).await?;
     let capture = Arc::new(crate::capture::CaptureService::new(
         daemon.clone(),
         events.clone(),
@@ -488,7 +470,6 @@ async fn run_agent_with_paths_and_cloud_base(
     let gateway = GatewayService::new(
         daemon.clone(),
         events.clone(),
-        auth,
         local_settings.clone(),
         capture.clone(),
         blobs.clone(),
@@ -875,32 +856,6 @@ const DAEMON_READY_POLL: Duration = Duration::from_secs(30);
 /// legacy 迁移因 daemon 断开而失败后，重新等待就绪前的间隔（避免 daemon 仍回可重试错误时空转）。
 const MIGRATION_RETRY_DELAY: Duration = Duration::from_secs(1);
 
-/// 本地开发默认地址；本地版本不再接受运行期/构建期 FluxCloud 地址注入。
-pub(crate) fn fluxcloud_base_url() -> String {
-    "http://127.0.0.1:8720".to_owned()
-}
-
-/// FluxCloud 客户端与依赖它的后台服务（云认证、账户 API 与离线下载共用客户端）。
-pub(crate) struct CloudServices {
-    pub(crate) auth: Arc<crate::cloud::CloudAuthService>,
-}
-
-/// 装配并启动云相关服务；桌面 / server 与嵌入式宿主共用，差别只在 `base_url` 的来源。
-pub(crate) async fn start_cloud_services(
-    base_url: String,
-    events: &AgentEventHub,
-    state: &Arc<tokio::sync::Mutex<AgentState>>,
-    store: &Arc<StateStore>,
-) -> Result<CloudServices, crate::cloud::CloudError> {
-    let cloud_client = crate::cloud::CloudClient::new(base_url, state.clone(), store.clone())?
-        .with_events(events.clone());
-    let auth = Arc::new(crate::cloud::CloudAuthService::new(
-        cloud_client.clone(),
-        events.clone(),
-    ));
-    Ok(CloudServices { auth })
-}
-
 async fn initialize_device_identity(
     state: &mut AgentState,
     store: &StateStore,
@@ -963,15 +918,6 @@ pub(crate) async fn finalize_device_identity(
     }
     if state.platform.is_empty() {
         state.platform = platform.to_owned();
-        changed = true;
-    }
-    if state.credentials.as_ref().is_some_and(|credentials| {
-        credentials.access_token.is_empty()
-            || credentials.refresh_token.is_empty()
-            || credentials.session.is_none()
-    }) {
-        tracing::warn!("FluxCloud session cleared: stored credentials are incomplete");
-        state.credentials = None;
         changed = true;
     }
     if changed {
@@ -1988,7 +1934,6 @@ mod tests {
         let observer_addr = observer_listener
             .local_addr()
             .expect("notification observer address");
-        let observer_url = format!("http://{observer_addr}");
         let observer_control_hits = control_hits.clone();
         let observer_product_hits = product_hits.clone();
         let observer_notification_hits = notification_hits.clone();
@@ -2090,7 +2035,6 @@ mod tests {
         assert_eq!(remote_sse_hits.load(Ordering::SeqCst), 0);
         assert_eq!(remote_ws_hits.load(Ordering::SeqCst), 0);
         assert_eq!(offline_hits.load(Ordering::SeqCst), 0);
-        assert_eq!(super::fluxcloud_base_url(), "http://127.0.0.1:8720");
 
         let root = std::env::temp_dir().join(format!(
             "fluxdown_agent_run_agent_b4_{}_{}",
@@ -2233,13 +2177,12 @@ mod tests {
             daemon_token_file: daemon_dir.join("daemon.token"),
             daemon_rpc_url: Some(daemon_url),
         };
-        let run = tokio::spawn(super::run_agent_with_paths_and_cloud_base(
+        let run = tokio::spawn(super::run_agent_with_paths(
             cancel.clone(),
             host,
             None,
             None,
             paths,
-            observer_url,
         ));
 
         let first = tokio::time::timeout(std::time::Duration::from_secs(10), connected_rx.recv())

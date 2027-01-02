@@ -11,25 +11,26 @@ const err = (code: ApplicationErrorCode, reason?: ErrorReason, retryable = false
 
 describe('错误 → 文案键', () => {
   test('reason 优先于 code', () => {
-    expect(accountErrorKey(err('unauthorized', 'invalidCredentials'), 'login')).toBe('accountErrorInvalidCredentials')
-    expect(accountErrorKey(err('conflict', 'deviceLimit'))).toBe('accountErrorDeviceLimit')
-    expect(accountErrorKey(err('invalidArgument', 'wrongPassword'))).toBe('accountErrorWrongPassword')
-    expect(accountErrorKey(err('unavailable', 'cloudUnreachable', true))).toBe('accountErrorNetwork')
+    expect(accountErrorKey(err('conflict', 'taskStateConflict'))).toBe('errReasonTaskStateConflict')
+    expect(accountErrorKey(err('invalidArgument', 'saveDirUnavailable'))).toBe('errReasonSaveDirUnavailable')
+    expect(accountErrorKey(err('conflict', 'pairingCodeInvalid'))).toBe('errReasonPairingCodeInvalid')
+    expect(accountErrorKey(err('unavailable', 'peerOffline', true))).toBe('errReasonPeerOffline')
     // 同一 code 因 reason 不同得到不同文案
-    expect(accountErrorKey(err('conflict', 'emailTaken'))).not.toBe(accountErrorKey(err('conflict', 'taskStateConflict')))
+    expect(accountErrorKey(err('conflict', 'taskStateConflict'))).not.toBe(
+      accountErrorKey(err('conflict', 'pairingThrottled')),
+    )
   })
 
   test('无 reason 或 reason 未映射时按 code 回退，且不再猜测语义', () => {
-    expect(accountErrorKey(err('unauthorized'), 'login')).toBe('localServiceActionFailed')
-    expect(accountErrorKey(err('unsupported'), 'register')).toBe('settingsUnsupportedOnPlatform')
+    expect(accountErrorKey(err('unauthorized'))).toBe('localServiceActionFailed')
+    expect(accountErrorKey(err('unsupported'))).toBe('settingsUnsupportedOnPlatform')
     expect(accountErrorKey(err('conflict', 'unknown'))).toBe('localServiceConflict')
     expect(accountErrorKey(err('notFound'))).toBe('localServiceInvalidArgument')
     expect(accountErrorKey(err('timeout'))).toBe('localServiceDisconnected')
   })
 
-  test('无 reason 时参数错误按场景细化；非 RpcError 为未知错误', () => {
-    expect(accountErrorKey(err('invalidArgument'), 'code')).toBe('accountErrorInvalidCode')
-    expect(accountErrorKey(err('invalidArgument'), 'login')).toBe('accountErrorValidation')
+  test('无 reason 时本地配对参数错误按场景细化；非 RpcError 为未知错误', () => {
+    expect(accountErrorKey(err('invalidArgument'), 'pairing')).toBe('localPairingAddressInvalid')
     expect(accountErrorKey(new Error('boom'))).toBe('accountErrorUnknown')
   })
 

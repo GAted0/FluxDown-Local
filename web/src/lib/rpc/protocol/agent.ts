@@ -1,99 +1,10 @@
-// agent 自有 DTO（native/protocol/src/agent.rs）：FluxCloud 账号、网关、同步、跨设备任务、捕获、诊断等。
+// agent 自有 DTO（native/protocol/src/agent.rs）：网关、插件、捕获、诊断等。
 // 全部为服务端输出，字段均必带（`Option<T>` → `T | null`）。
 
 import type { JsonValue } from './common';
-import type { ErrorReason } from './error';
 import type { MarketEntryDto } from './plugin';
 import type { CreateGroupRequest } from './queue';
 import type { CreateTaskRequest } from './task';
-
-// ── 账号 ──
-
-export type CloudConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
-
-/** 任务 SSE + 在线租约 + 最新设备名册均成功才 connected；独立于配置同步连接。 */
-export interface CloudConnectionDto {
-  state: CloudConnectionState;
-  lastError?: string;
-  lastErrorReason?: ErrorReason;
-}
-
-export type CloudUserStatus = 'active' | 'disabled' | 'pending' | 'unknown';
-
-/** FluxCloud 用户公开资料。 */
-export interface CloudUser {
-  id: string;
-  email: string;
-  nickname: string;
-  plan: string;
-  status: CloudUserStatus;
-  createdAt: string;
-  lastLoginAt: string | null;
-  /** Origin ID（数字身份号）。 */
-  originId: number | null;
-  originIdChanged: boolean;
-  membershipOrdinal: number | null;
-  /** 是否已设置登录密码；旧版云端不下发时为 `null`（未知）。 */
-  hasPassword: boolean | null;
-}
-
-/** 套餐权益集合：前向兼容，未知键原样保留。 */
-export type Entitlements = Record<string, JsonValue>;
-
-export interface CloudPlanCampaignStage {
-  label: string;
-  priceMinor: number;
-  quota: number | null;
-}
-
-export interface CloudPlanCampaign {
-  name: string;
-  endAt: string | null;
-  stages: CloudPlanCampaignStage[];
-  soldTotal: number;
-  stageSold: number[];
-  currentStageIndex: number;
-  effectivePriceMinor: number;
-}
-
-/** 套餐（历史云账号快照元素；Web 已不再消费账号数据）。金额单位为「分」（`*Minor`）。 */
-export interface CloudPlan {
-  code: string;
-  name: string;
-  description: string;
-  badge: string | null;
-  icon: string;
-  color: string;
-  badgeStyle: string;
-  badgeColor: string;
-  badgeNumbered: boolean;
-  badgeNumberDigits: number;
-  priceMinor: number;
-  currency: string;
-  highlights: string[];
-  /** wire 键名为 `entitlements`。 */
-  entitlements: Record<string, JsonValue>;
-  sort: number;
-  campaign: CloudPlanCampaign | null;
-  purchasable: boolean;
-  /** 周期会员卡周期天数；null / 缺失 = 永久套餐。 */
-  billingPeriodDays?: number | null;
-}
-
-/** 生效中的周期会员卡。 */
-export interface CloudSubscription {
-  planCode: string;
-  planName: string;
-  startsAt: string;
-  endsAt: string;
-}
-
-/** 登录会话中的当前设备最小投影（云设备名册 API 已移除）。 */
-export interface SessionDeviceDto {
-  id: string;
-  deviceId: string;
-  name: string;
-}
 
 /** 设备本地文件路径的书写风格。 */
 export type PathStyle = 'windows' | 'posix' | 'unknown';
@@ -138,15 +49,6 @@ export function isAbsolutePath(style: PathStyle, path: string): boolean {
     default:
       return false;
   }
-}
-
-/** 无 token 的本地会话视图。 */
-export interface AgentSessionDto {
-  user: CloudUser;
-  entitlements: Entitlements;
-  currentPlan: CloudPlan | null;
-  activeSubscription?: CloudSubscription | null;
-  device: SessionDeviceDto;
 }
 
 /** 插件市场收藏概览：`counts` 仅含收藏数大于 0 的插件；未登录时 `mine` 为空。 */

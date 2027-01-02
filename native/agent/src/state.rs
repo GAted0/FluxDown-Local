@@ -5,22 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use fluxdown_protocol::local_service::{GATEWAY_ENDPOINT_FILE, LocalEndpoint};
-use fluxdown_protocol::{AgentPreferencesDto, AgentSessionDto, GatewayStatusDto};
+use fluxdown_protocol::{AgentPreferencesDto, GatewayStatusDto};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use uuid::Uuid;
-
-/// FluxCloud 令牌只存在 agent 私有状态与云传输层。
-#[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CloudCredentials {
-    pub access_token: String,
-    pub refresh_token: String,
-    pub expires_at_unix: i64,
-    pub session: Option<AgentSessionDto>,
-}
 
 /// 设备身份旁路文件名（与 `agent-state.json` 同目录、同权限）。
 const DEVICE_ID_FILE: &str = "device-id";
@@ -40,7 +30,6 @@ pub struct AgentState {
     pub device_id: String,
     pub device_name: String,
     pub platform: String,
-    pub credentials: Option<CloudCredentials>,
     pub preferences: AgentPreferencesDto,
     pub gateway: GatewayStatusDto,
     pub gateway_user_token: String,
@@ -54,12 +43,14 @@ pub struct AgentState {
 }
 
 /// 已移除的云端离线/远控绑定键；存在时只做本地清理，不触发任何远端操作。
-const LEGACY_CLOUD_BINDING_KEYS: [&str; 5] = [
+const LEGACY_CLOUD_BINDING_KEYS: [&str; 7] = [
     "offlineBindings",
     "accountStash",
     "accountUid",
     "remoteTasks",
     "remoteBindings",
+    "credentials",
+    "session",
 ];
 
 /// 私有状态存储错误。

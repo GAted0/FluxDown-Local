@@ -12,7 +12,6 @@ pub mod capture;
 mod category_dir;
 #[cfg(feature = "desktop")]
 pub mod clipboard_watch;
-pub mod cloud;
 pub mod daemon_client;
 mod demo;
 mod device_identity;

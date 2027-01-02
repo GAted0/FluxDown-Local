@@ -304,17 +304,6 @@ pub const DAEMON_MIGRATION_LINK_ACK: &str = "daemon.migration.linkAck";
 pub const DAEMON_MIGRATION_GATEWAY_EXPORT: &str = "daemon.migration.gatewayExport";
 pub const DAEMON_MIGRATION_GATEWAY_ACK: &str = "daemon.migration.gatewayAck";
 
-pub const AGENT_SESSION_GET: &str = "agent.session.get";
-pub const AGENT_AUTH_REGISTER: &str = "agent.auth.register";
-pub const AGENT_AUTH_REGISTER_VERIFY: &str = "agent.auth.registerVerify";
-pub const AGENT_AUTH_LOGIN: &str = "agent.auth.login";
-pub const AGENT_AUTH_LOGIN_VERIFY: &str = "agent.auth.loginVerify";
-pub const AGENT_AUTH_SEND_CODE: &str = "agent.auth.sendCode";
-pub const AGENT_AUTH_VERIFY_CODE: &str = "agent.auth.verifyCode";
-pub const AGENT_AUTH_LOGOUT: &str = "agent.auth.logout";
-pub const AGENT_AUTH_REFRESH_PROFILE: &str = "agent.auth.refreshProfile";
-pub const AGENT_AUTH_SEND_PASSWORD_RESET_CODE: &str = "agent.auth.sendPasswordResetCode";
-pub const AGENT_AUTH_RESET_PASSWORD: &str = "agent.auth.resetPassword";
 
 pub const AGENT_GATEWAY_GET: &str = "agent.gateway.get";
 pub const AGENT_GATEWAY_PATCH: &str = "agent.gateway.patch";
@@ -426,7 +415,6 @@ pub const CAPABILITY_DAEMON_WEBHOOKS: &str = "daemon.webhooks";
 pub const CAPABILITY_DAEMON_SELECTIONS: &str = "daemon.selections";
 pub const CAPABILITY_DAEMON_FILES: &str = "daemon.files";
 pub const CAPABILITY_AGENT_GATEWAY: &str = "agent.gateway";
-pub const CAPABILITY_AGENT_AUTH: &str = "agent.auth";
 pub const CAPABILITY_AGENT_DEVICE_LINK: &str = "agent.deviceLink";
 pub const CAPABILITY_AGENT_EXTERNAL_CAPTURE: &str = "agent.externalCapture";
 /// 本连接可调用 `agent.platform.openTask` / `revealTask`，在 agent 所在主机上打开 / 定位任务
@@ -607,17 +595,6 @@ pub const ALL_METHODS: &[&str] = &[
     DAEMON_MIGRATION_LINK_ACK,
     DAEMON_MIGRATION_GATEWAY_EXPORT,
     DAEMON_MIGRATION_GATEWAY_ACK,
-    AGENT_SESSION_GET,
-    AGENT_AUTH_REGISTER,
-    AGENT_AUTH_REGISTER_VERIFY,
-    AGENT_AUTH_LOGIN,
-    AGENT_AUTH_LOGIN_VERIFY,
-    AGENT_AUTH_SEND_CODE,
-    AGENT_AUTH_VERIFY_CODE,
-    AGENT_AUTH_LOGOUT,
-    AGENT_AUTH_REFRESH_PROFILE,
-    AGENT_AUTH_SEND_PASSWORD_RESET_CODE,
-    AGENT_AUTH_RESET_PASSWORD,
     AGENT_GATEWAY_GET,
     AGENT_GATEWAY_PATCH,
     AGENT_GATEWAY_REVEAL_TOKEN,
@@ -765,7 +742,6 @@ pub const DAEMON_CAPABILITIES: &[&str] = &[
 /// 仅向本机来源或显式授权连接下发，服务级基线 hello 并不无条件包含它们。
 pub const AGENT_CAPABILITIES: &[&str] = &[
     CAPABILITY_AGENT_GATEWAY,
-    CAPABILITY_AGENT_AUTH,
     CAPABILITY_AGENT_DEVICE_LINK,
     CAPABILITY_AGENT_EXTERNAL_CAPTURE,
     CAPABILITY_AGENT_OPEN_TASK_FILES,

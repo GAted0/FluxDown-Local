@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{
-    AgentPreferencesDto, AgentSessionDto, GatewayStatusDto, PendingCaptureDto, PowerStatusDto,
-    ShellStatusDto,
+    AgentPreferencesDto, GatewayStatusDto, PendingCaptureDto, PowerStatusDto, ShellStatusDto,
 };
 use crate::daemon::{
     ComponentStatusDto, DaemonConfigSnapshot, DaemonRuntimeStatsDto, GroupDto, LinkDeviceInfo,
@@ -355,9 +354,6 @@ pub struct AgentSnapshot {
     pub daemon: DaemonSnapshot,
     #[serde(default)]
     pub daemon_connected: bool,
-    pub session: Option<AgentSessionDto>,
-    #[serde(default)]
-    pub cloud_connection: crate::CloudConnectionDto,
     pub preferences: AgentPreferencesDto,
     pub gateway: GatewayStatusDto,
     pub linked_devices: Vec<LinkDeviceInfo>,
@@ -386,8 +382,6 @@ impl AgentSnapshot {
         Self {
             daemon: self.daemon.paged_header(),
             daemon_connected: self.daemon_connected,
-            session: self.session.clone(),
-            cloud_connection: self.cloud_connection.clone(),
             preferences: self.preferences.clone(),
             gateway: self.gateway.clone(),
             linked_devices: self.linked_devices.clone(),
@@ -524,8 +518,6 @@ pub enum AgentEvent {
     Daemon(DaemonEvent),
     DaemonSnapshotReplaced(DaemonSnapshot),
     DaemonConnectionChanged(bool),
-    SessionChanged(Box<Option<AgentSessionDto>>),
-    CloudConnectionChanged(crate::CloudConnectionDto),
     PreferencesChanged(AgentPreferencesDto),
     GatewayChanged(GatewayStatusDto),
     LinkedDevicesChanged(Vec<LinkDeviceInfo>),
@@ -543,10 +535,6 @@ pub enum AgentEvent {
     /// 外部来源恢复的已有任务（插件页面脚本经 `flux.tasks.resume`）。一次性通知，不进快照；
     /// 官方 UI 对单任务按「重新开始」规则（须见到命令后的新状态）弹出进度窗口。
     CaptureTasksResumed(Vec<String>),
-    /// 会话被非用户主动地结束（设备被移除 / 被替换 → `deviceUntrusted`；令牌失效或被管理员撤销 →
-    /// `sessionExpired`；账号停用 → `accountDisabled`）。一次性通知，不进快照；紧随其后会有
-    /// `SessionChanged(None)`。用户主动登出 / 删除本设备不发送。
-    SessionRevoked(crate::ErrorReason),
 }
 
 /// `service.event` notification 的事件主体。
@@ -756,16 +744,6 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
                 snapshot.daemon.task_runtime.clear();
             }
         }
-        AgentEvent::SessionChanged(session) => {
-            snapshot.session.clone_from(session.as_ref());
-            // 会话结束（登出 / 被撤销）后账号维度的投影随之失效。
-            if snapshot.session.is_none() {
-                snapshot.cloud_connection = crate::CloudConnectionDto::default();
-            }
-        }
-        AgentEvent::CloudConnectionChanged(connection) => {
-            snapshot.cloud_connection.clone_from(connection);
-        }
         AgentEvent::PreferencesChanged(preferences) => snapshot.preferences.clone_from(preferences),
         AgentEvent::GatewayChanged(gateway) => snapshot.gateway.clone_from(gateway),
         AgentEvent::LinkedDevicesChanged(devices) => snapshot.linked_devices.clone_from(devices),
@@ -780,9 +758,7 @@ pub fn apply_agent_event(snapshot: &mut AgentSnapshot, event: &AgentEvent) {
         AgentEvent::PowerChanged(power) => snapshot.power = *power,
         AgentEvent::GameModeChanged(game_mode) => snapshot.game_mode = *game_mode,
         AgentEvent::UpdateChanged(update) => snapshot.update.clone_from(update),
-        AgentEvent::CaptureTasksStarted(_)
-        | AgentEvent::CaptureTasksResumed(_)
-        | AgentEvent::SessionRevoked(_) => {}
+        AgentEvent::CaptureTasksStarted(_) | AgentEvent::CaptureTasksResumed(_) => {}
     }
 }
 
@@ -1202,36 +1178,15 @@ mod tests {
     }
 
     #[test]
-    fn cloud_connection_defaults_for_old_snapshot_and_resets_on_logout() {
-        let mut wire = serde_json::to_value(super::AgentSnapshot::default()).expect("snapshot");
-        wire.as_object_mut()
-            .expect("object")
-            .remove("cloudConnection");
-        let mut snapshot: super::AgentSnapshot =
-            serde_json::from_value(wire).expect("old snapshot");
-        assert_eq!(
-            snapshot.cloud_connection,
-            crate::CloudConnectionDto::default()
-        );
-        let connection = crate::CloudConnectionDto {
-            state: crate::CloudConnectionState::Connected,
-            ..Default::default()
-        };
-        let event = super::AgentEvent::CloudConnectionChanged(connection.clone());
-        assert_eq!(
-            serde_json::to_value(&event).expect("event")["type"],
-            "cloudConnectionChanged"
-        );
-        super::apply_agent_event(&mut snapshot, &event);
-        assert_eq!(snapshot.cloud_connection, connection);
-        super::apply_agent_event(
-            &mut snapshot,
-            &super::AgentEvent::SessionChanged(Box::new(None)),
-        );
-        assert_eq!(
-            snapshot.cloud_connection,
-            crate::CloudConnectionDto::default()
-        );
+    fn legacy_cloud_session_snapshot_fields_are_ignored() {
+        let mut legacy = serde_json::to_value(super::AgentSnapshot::default()).expect("snapshot");
+        legacy["session"] = json!({ "user": { "id": "legacy-user" } });
+        legacy["cloudConnection"] = json!({ "state": "connected" });
+        let snapshot: super::AgentSnapshot =
+            serde_json::from_value(legacy).expect("legacy snapshot");
+        let wire = serde_json::to_value(&snapshot).expect("snapshot");
+        assert!(wire.get("session").is_none());
+        assert!(wire.get("cloudConnection").is_none());
     }
 
     #[test]

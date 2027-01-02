@@ -9,7 +9,7 @@ use crate::error::{ApplicationErrorCode, RpcErrorData, RpcErrorObject};
 pub const JSONRPC_VERSION: &str = "2.0";
 /// 当前本机服务协议版本；v4 增加托盘驻留（`ShellChanged`）与完成后关机（`PowerChanged`）事件，
 /// v5 增加静默捕获建任务通知（`CaptureTasksStarted`），v6 增加局域网配对请求 / 发现事件
-/// （`LinkPairingRequestsChanged` / `LinkDiscoveredChanged`），v7 增加 CloudConnectionChanged，
+/// （`LinkPairingRequestsChanged` / `LinkDiscoveredChanged`），v7 曾增加云端任务连接状态事件（已移除），
 /// v8 增加应用内更新状态（`UpdateChanged` / `AgentSnapshot.update`），v9 增加「文件已存在」
 /// 交互选择（`SelectionKind::FileExists` / `SelectionOutcome::FileExists`），v10 增加任务语义通知
 /// （`DaemonEvent::TaskNotice`），v11 增加批量建任务（`daemon.task.createMany`）与批量任务事实事件
@@ -24,7 +24,7 @@ pub const JSONRPC_VERSION: &str = "2.0";
 /// v17 取消全量任务单帧：快照与替换事件只带任务总数（`DaemonSnapshot.taskTotal` /
 /// `queueTotal`），任务表经 `system.taskPage` 分页载入（`DaemonEvent::TablesReloading`），
 /// `TaskDto` 默认值字段不再上线（反序列化须容忍缺省），v18–v24 曾承载的临时文件分享协议已整体移除，
-/// v25 增加周期会员卡：`CloudPlan.billingPeriodDays`、`AgentSessionDto.activeSubscription`，
+/// v25 曾增加周期会员卡字段（已随 06-2 C2 移除），
 /// v26 增加 BT 防吸血：`daemon.bt.guard.*` 方法、
 /// `DaemonEvent::{BtGuardChanged, BtGuardCloudRefreshWanted, BtGuardEvidenceReady}` 与 `BtPeerDto` 嫌疑字段，
 /// v27 增加定时睡眠与无任务定时：`PowerArmParams.action` / `PowerStatusDto.action`

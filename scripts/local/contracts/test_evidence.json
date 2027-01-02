@@ -360,16 +360,39 @@
           ]
         },
         {
-          "file": "native/agent/src/cloud/client.rs",
+          "file": "native/agent/tests/local_stack_recovery.rs",
           "functions": [
-            "rotation_projects_only_account_changes"
+            "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
+            "legacy_sync_account_state_preserves_preferences_without_sync_requests"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cloud-auth-removed",
+      "level": "integration",
+      "targets": [
+        {
+          "file": "native/agent/src/gateway.rs",
+          "functions": [
+            "removed_cloud_auth_rpcs_over_authenticated_rpc_leave_state_unchanged",
+            "removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged",
+            "removed_cloud_device_rpcs_over_authenticated_rpc_leave_state_unchanged",
+            "removed_cloud_billing_rpcs_over_authenticated_rpc_leave_state_unchanged",
+            "removed_cloud_profile_rpcs_over_authenticated_rpc_leave_state_unchanged"
+          ]
+        },
+        {
+          "file": "native/protocol/src/event.rs",
+          "functions": [
+            "legacy_cloud_session_snapshot_fields_are_ignored"
           ]
         },
         {
           "file": "native/agent/tests/local_stack_recovery.rs",
           "functions": [
-            "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
-            "legacy_sync_account_state_preserves_preferences_without_sync_requests"
+            "legacy_sync_account_state_preserves_preferences_without_sync_requests",
+            "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart"
           ]
         }
       ]
@@ -386,22 +409,10 @@
           ]
         },
         {
-          "file": "native/protocol/src/agent.rs",
-          "functions": [
-            "legacy_avatar_field_is_ignored"
-          ]
-        },
-        {
           "file": "native/agent/tests/local_stack_recovery.rs",
           "functions": [
             "legacy_sync_account_state_preserves_preferences_without_sync_requests",
             "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart"
-          ]
-        },
-        {
-          "file": "native/agent/src/cloud/client.rs",
-          "functions": [
-            "removed_profile_error_codes_are_not_mapped"
           ]
         }
       ]
@@ -418,22 +429,10 @@
           ]
         },
         {
-          "file": "native/agent/src/cloud/client.rs",
-          "functions": [
-            "removed_billing_error_codes_are_not_mapped"
-          ]
-        },
-        {
           "file": "native/agent/tests/local_stack_recovery.rs",
           "functions": [
             "legacy_cloud_notify_state_downloads_after_save_dir_patch_and_restart",
             "cloud_observer_counts_only_matching_product_methods_and_paths"
-          ]
-        },
-        {
-          "file": "native/protocol/tests/protocol/agent_wire_safety.rs",
-          "functions": [
-            "subscription_fields_default_and_round_trip"
           ]
         }
       ]
@@ -448,18 +447,6 @@
             "removed_cloud_device_rpcs_over_authenticated_rpc_leave_state_unchanged",
             "removed_cloud_notify_rpcs_over_authenticated_rpc_leave_state_unchanged",
             "hello_advertises_the_device_link_capability_only_with_a_link_service"
-          ]
-        },
-        {
-          "file": "native/agent/src/link/service.rs",
-          "functions": [
-            "only_session_events_can_change_the_link_identity"
-          ]
-        },
-        {
-          "file": "native/protocol/tests/protocol/agent_wire_safety.rs",
-          "functions": [
-            "local_auth_results_never_serialize_cloud_tokens"
           ]
         },
         {

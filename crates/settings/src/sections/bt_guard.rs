@@ -670,7 +670,8 @@ fn report_switch(ctx: &SectionContext) -> Control {
     Control::custom(move |disabled, key, _window: &mut Window, cx: &mut App| {
         let snapshot = store.read(cx);
         let on = snapshot.daemon_bool(REPORT_KEY);
-        let signed_in = snapshot.session().is_some();
+        // FluxCloud 账号登录已移除；云上报保持不可开启，直到该云功能后续清理。
+        let signed_in = false;
         let click_store = store.clone();
         let translator = translator.clone();
         Switch::new(SharedString::from(format!("{key}-switch")))
@@ -719,17 +720,15 @@ fn confirm_report(
 
 /// 登录提示（未登录时）与上报内容说明。
 fn report_notes_row(ctx: &SectionContext) -> SettingsRow {
-    let store = ctx.store();
     let login = ctx.t("btGuardReportLoginRequired");
     let title = ctx.t("btGuardReportContentsTitle");
     let contents = ctx.t("btGuardReportContents");
     SettingsRow::custom(move |_, _, _, cx: &mut App| {
         let theme = active_theme(cx);
         let tokens = theme.tokens();
-        let signed_in = store.read(cx).session().is_some();
         notes(
             v_flex().w_full().gap(tokens.spacing.sm),
-            signed_in,
+            false,
             &login,
             &title,
             &contents,

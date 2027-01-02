@@ -35,14 +35,14 @@ use fluxdown_link::{
 };
 use fluxdown_protocol::{
     AgentEvent, ApplicationErrorCode, CreateTaskRequest, DaemonCreateTaskParams, ErrorReason,
-    EventFrame, LinkAddressParams, LinkApproveParams, LinkAuth, LinkCodeResponse,
+    LinkAddressParams, LinkApproveParams, LinkAuth, LinkCodeResponse,
     LinkControlCredentialDto, LinkDeviceInfo, LinkDeviceParams, LinkDiscoveredPeer,
     LinkDiscoveryParams, LinkDispatchParams, LinkDispatchResult, LinkPairBeginParams,
     LinkPairBeginResponse, LinkPairConfirmOutcome, LinkPairConfirmRequest, LinkPairFinishParams,
     LinkPairFinishResponse, LinkPairHelloRequest, LinkPairHelloResponse, LinkPairRevealRequest,
     LinkPairRevealResponse, LinkPairingCodeDto, LinkPairingRequestDto, LinkPingInfo,
     LinkRenameParams, LinkStopPairingParams, LinkTaskRequest, PathStyle, RpcErrorData,
-    ServiceEvent, method,
+    method,
 };
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify, mpsc};
@@ -546,14 +546,6 @@ fn trusted_proxies_from_env() -> Vec<IpAddr> {
         .unwrap_or_default()
 }
 
-/// 事件是否可能改变本机自报身份：云账号登录 / 登出（`SessionChanged`）。
-fn affects_link_identity(frame: &EventFrame) -> bool {
-    matches!(
-        &frame.event,
-        ServiceEvent::Agent(AgentEvent::SessionChanged(_))
-    )
-}
-
 /// 用于判断设备列表是否真的变化的指纹：整条设备视图的 Debug 文本，但忽略在线期间每轮都会
 /// 刷新的 `last_seen_at`——其余字段（名称、在线、目录、版本、云设备 ID、撤销标记……）任何
 /// 一个变化都算变化。
@@ -792,11 +784,7 @@ impl LinkService {
                     }
                 }
                 frame = events.recv() => match frame {
-                    Ok(frame) => {
-                        if affects_link_identity(&frame) {
-                            self.sync_self_identity().await;
-                        }
-                    }
+                    Ok(_) => {}
                     // 落后丢了事件：无从知道丢的是什么，直接按当前状态重新同步一次。
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                         self.sync_self_identity().await;
@@ -1784,8 +1772,6 @@ impl LinkService {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use fluxdown_protocol::AgentSessionDto;
-
     use super::*;
 
     #[test]
@@ -1808,21 +1794,5 @@ mod tests {
             resolved_advertise_entries(&["10.0.0.9".to_owned(), "10.0.0.8:9".to_owned()], bound),
             vec!["10.0.0.9:18000".to_owned(), "10.0.0.8:9".to_owned()]
         );
-    }
-
-    #[test]
-    fn only_session_events_can_change_the_link_identity() {
-        let frame = |event: AgentEvent| EventFrame {
-            epoch: "e".to_owned(),
-            sequence: 1,
-            previous: None,
-            event: ServiceEvent::Agent(event),
-        };
-        assert!(affects_link_identity(&frame(AgentEvent::SessionChanged(
-            Box::new(None::<AgentSessionDto>)
-        ))));
-        assert!(!affects_link_identity(&frame(
-            AgentEvent::LinkedDevicesChanged(Vec::new())
-        )));
     }
 }

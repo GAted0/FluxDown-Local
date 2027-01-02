@@ -2,8 +2,6 @@
 
 import type {
   AgentPreferencesDto,
-  AgentSessionDto,
-  CloudConnectionDto,
   GameModeStatusDto,
   GatewayStatusDto,
   LinkDeviceInfo,
@@ -13,7 +11,6 @@ import type {
   PowerStatusDto,
   ShellStatusDto,
 } from './agent';
-import type { ErrorReason } from './error';
 import type { DaemonConfigSnapshot, DaemonRuntimeStatsDto } from './config';
 import type { ComponentStatusDto, PluginDto } from './plugin';
 import type { GroupDto, QueueDto, QueuePositionDto } from './queue';
@@ -58,9 +55,6 @@ export interface DaemonSnapshot {
 export interface AgentSnapshot {
   daemon: DaemonSnapshot;
   daemonConnected: boolean;
-  session: AgentSessionDto | null;
-  /** 旧快照缺失时视为 disconnected。 */
-  cloudConnection?: CloudConnectionDto;
   preferences: AgentPreferencesDto;
   gateway: GatewayStatusDto;
   linkedDevices: LinkDeviceInfo[];
@@ -134,10 +128,6 @@ export type AgentEvent =
   /** 载荷永远是头（语义同 `snapshotReplaced`）。 */
   | { type: 'daemonSnapshotReplaced'; data: DaemonSnapshot }
   | { type: 'daemonConnectionChanged'; data: boolean }
-  /** 会话被撤销（一次性通知，不进快照；随后是 `sessionChanged(null)`；主动登出 / 删本设备不发）。 */
-  | { type: 'sessionRevoked'; data: ErrorReason }
-  | { type: 'sessionChanged'; data: AgentSessionDto | null }
-  | { type: 'cloudConnectionChanged'; data: CloudConnectionDto }
   | { type: 'preferencesChanged'; data: AgentPreferencesDto }
   | { type: 'gatewayChanged'; data: GatewayStatusDto }
   | { type: 'linkedDevicesChanged'; data: LinkDeviceInfo[] }

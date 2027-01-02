@@ -767,7 +767,6 @@ def check_cloud_billing_removed() -> int:
             "fn referral_list_records",
             "fn referral_validate",
         ],
-        "native/agent/src/cloud/client.rs": CLOUD_BILLING_REMOVED_MARKERS[14:26],
         "web/src/lib/rpc/protocol/error.ts": [
             "paymentDisabled",
             "paymentGatewayFailed",
@@ -803,11 +802,10 @@ def check_cloud_billing_removed() -> int:
                         f"{path.relative_to(ROOT).as_posix()} :: {marker}"
                     )
     for rel, marker in [
-        ("native/protocol/src/agent.rs", "pub struct CloudPlan"),
-        ("native/protocol/src/agent.rs", "pub struct CloudSubscription"),
+        ("native/protocol/src/agent.rs", "pub struct AgentPreferencesDto"),
         ("native/protocol/src/method.rs", "AGENT_PLUGIN_FAVORITE_LIST"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("web/src/lib/rpc/protocol/agent.ts", "CloudPlan"),
+        ("web/src/lib/rpc/protocol/agent.ts", "GatewayStatusDto"),
     ]:
         if marker not in read(rel):
             fail(f"cloud billing removal lost retained marker: {rel} :: {marker}")
@@ -867,12 +865,6 @@ def check_cloud_profile_api_removed() -> int:
             "OriginIdAlreadyChanged",
             "StorageUnavailable",
         ],
-        "native/agent/src/cloud/client.rs": [
-            "profile_refreshes",
-            "persist_profile",
-            "CloudProfile",
-            "resolve_user",
-        ],
         "native/agent/src/gateway.rs": [
             "AGENT_PROFILE_",
             "fn profile_request",
@@ -906,13 +898,10 @@ def check_cloud_profile_api_removed() -> int:
                         f"{path.relative_to(ROOT).as_posix()} :: {marker}"
                     )
     for rel, marker in [
-        ("native/protocol/src/agent.rs", "pub struct CloudUser"),
-        ("native/protocol/src/agent.rs", "pub struct AgentSessionDto"),
-        ("native/protocol/src/agent.rs", "pub struct CloudPlan"),
-        ("native/protocol/src/method.rs", "AGENT_AUTH_LOGIN"),
-        ("native/agent/src/cloud/client.rs", "persist_refreshed"),
+        ("native/protocol/src/agent.rs", "pub struct AgentPreferencesDto"),
+        ("native/protocol/src/method.rs", "AGENT_PREFERENCES_PATCH"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("web/src/lib/rpc/protocol/agent.ts", "CloudPlan"),
+        ("web/src/lib/rpc/protocol/agent.ts", "GatewayStatusDto"),
     ]:
         if marker not in read(rel):
             fail(f"cloud profile removal lost retained marker: {rel} :: {marker}")
@@ -953,17 +942,6 @@ def check_cloud_runtime_dependencies_removed() -> int:
         "native/protocol/src/method.rs": ["AGENT_CLOUD_ENDPOINT_"],
         "native/protocol/src/agent.rs": ["CloudEndpointDto", "CloudEndpointSetParams"],
         "native/protocol/src/lib.rs": ["CloudEndpointDto", "CloudEndpointSetParams"],
-        "native/agent/src/cloud/client.rs": [
-            "cloud_base_url_override",
-            "restore_endpoint_override",
-            "ENDPOINT_EDITABLE",
-            "member_download_token",
-            "server_now_ms",
-            "clock_offset_ms",
-            "issued_elsewhere",
-            "parse_http_date_ms",
-            "CloudEndpointDto",
-        ],
         "native/agent/src/gateway.rs": [
             "AGENT_CLOUD_ENDPOINT_",
             "CloudApi",
@@ -1001,16 +979,176 @@ def check_cloud_runtime_dependencies_removed() -> int:
                         f"{path.relative_to(ROOT).as_posix()} :: {marker}"
                     )
     for rel, marker in [
-        ("native/agent/src/cloud/auth.rs", "pub struct CloudAuthService"),
-        ("native/agent/src/cloud/client.rs", "pub struct CloudClient"),
-        ("native/agent/src/cloud/client.rs", "pub(crate) fn set_test_base_url"),
+        ("native/agent/src/state.rs", "pub struct AgentState"),
+        ("native/agent/src/gateway.rs", "pub struct GatewayService"),
         ("native/agent/src/update/mod.rs", "pub struct UpdateParts"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("native/agent/src/runtime.rs", "fn fluxcloud_base_url"),
     ]:
         if marker not in read(rel):
             fail(f"cloud runtime dependency removal lost retained marker: {rel} :: {marker}")
-    print("OK  cloud endpoint/config/update-member dependencies removed; auth client retained for C2")
+    print("OK  cloud endpoint/config/update-member dependencies removed")
+    return 1
+
+
+CLOUD_AUTH_REMOVED_MARKERS = [
+    "AGENT_AUTH_",
+    "AGENT_SESSION_GET",
+    "CAPABILITY_AGENT_AUTH",
+    "CloudAuthService",
+    "CloudClient",
+    "CloudCredentials",
+    "AgentSessionDto",
+    "AgentLoginResult",
+    "AuthVerificationDto",
+    "CloudConnectionDto",
+    "CloudConnectionState",
+    "CloudConnectionChanged",
+    "CloudUser",
+    "CloudPlan",
+    "CloudSubscription",
+    "Entitlements",
+    "SessionDeviceDto",
+    "SessionChanged",
+    "SessionRevoked",
+    "cloudConnectionChanged",
+    "sessionChanged",
+    "sessionRevoked",
+    "fluxcloud_base_url",
+    "start_cloud_services",
+    "CloudServices",
+]
+
+
+def check_cloud_auth_removed() -> int:
+    for rel in [
+        "native/agent/src/cloud/auth.rs",
+        "native/agent/src/cloud/client.rs",
+        "native/agent/src/cloud/models.rs",
+        "native/agent/src/cloud/mod.rs",
+    ]:
+        if (ROOT / rel).exists():
+            fail(f"cloud auth removal incomplete, file still exists: {rel}")
+    for rel, markers in {
+        "native/protocol/src/method.rs": [
+            "AGENT_AUTH_",
+            "AGENT_SESSION_GET",
+            "CAPABILITY_AGENT_AUTH",
+        ],
+        "native/protocol/src/agent.rs": [
+            "AgentSessionDto",
+            "AgentLoginResult",
+            "AuthVerificationDto",
+            "CloudUser",
+            "CloudPlan",
+            "CloudSubscription",
+            "CloudConnection",
+            "SessionDeviceDto",
+            "Entitlements",
+        ],
+        "native/protocol/src/event.rs": [
+            "SessionChanged",
+            "SessionRevoked",
+            "CloudConnectionChanged",
+            "pub session",
+            "cloud_connection",
+        ],
+        "native/agent/src/gateway.rs": [
+            "CloudAuthService",
+            "AGENT_SESSION_GET",
+            "CAPABILITY_AGENT_AUTH",
+            "auth: Arc<",
+        ],
+        "native/agent/src/runtime.rs": [
+            "fluxcloud_base_url",
+            "CloudServices",
+            "start_cloud_services",
+            "CloudAuthService",
+        ],
+        "native/agent/src/embedded.rs": [
+            "fluxcloud_base_url",
+            "CloudServices",
+            "start_cloud_services",
+        ],
+        "native/agent/src/state.rs": [
+            "CloudCredentials",
+            "AgentSessionDto",
+            "pub credentials",
+            "pub session",
+        ],
+        "native/agent/src/diagnostics.rs": ["signedIn"],
+        "crates/settings/src/store.rs": [
+            "AgentSessionDto",
+            "SessionChanged",
+            "fn session(",
+        ],
+        "crates/downloads/src/pages/downloads.rs": ["SessionChanged"],
+        "crates/extensions/src/lib.rs": ["SessionChanged", "snapshot.session"],
+        "web/src/lib/rpc/protocol/event.ts": [
+            "AgentSessionDto",
+            "CloudConnectionDto",
+            "sessionChanged",
+            "sessionRevoked",
+            "cloudConnectionChanged",
+        ],
+        "web/src/lib/rpc/protocol/agent.ts": [
+            "AgentSessionDto",
+            "CloudUser",
+            "CloudPlan",
+            "CloudSubscription",
+            "CloudConnection",
+            "SessionDeviceDto",
+            "Entitlements",
+        ],
+        "web/src/lib/rpc/apply.ts": [
+            "sessionChanged",
+            "cloudConnectionChanged",
+            "sessionRevoked",
+            "cloudConnection",
+        ],
+    }.items():
+        text = read(rel)
+        for marker in markers:
+            if marker in text:
+                fail(f"cloud auth marker returned: {rel} :: {marker}")
+    for base in [
+        "native/protocol/src",
+        "native/agent/src",
+        "web/src",
+        "crates/downloads/src",
+        "crates/settings/src",
+        "crates/extensions/src",
+    ]:
+        for path in sorted((ROOT / base).rglob("*")):
+            if path.suffix not in {".rs", ".ts", ".tsx"} or not path.is_file():
+                continue
+            if path.name.endswith(".test.ts") or path.name.endswith(".test.tsx"):
+                continue
+            if path.relative_to(ROOT).as_posix() == "web/src/lib/rpc/protocol/rpc.ts":
+                continue
+            text = path.read_text(encoding="utf-8")
+            for marker in CLOUD_AUTH_REMOVED_MARKERS:
+                if marker in text:
+                    fail(
+                        "cloud auth marker returned: "
+                        f"{path.relative_to(ROOT).as_posix()} :: {marker}"
+                    )
+    for rel, marker in [
+        ("native/protocol/src/method.rs", "CAPABILITY_AGENT_DEVICE_LINK"),
+        ("native/protocol/src/method.rs", "AGENT_PREFERENCES_PATCH"),
+        ("native/protocol/src/agent.rs", "pub struct AgentPreferencesDto"),
+        ("native/protocol/src/event.rs", "pub struct AgentSnapshot"),
+        ("native/agent/src/gateway.rs", "pub struct GatewayService"),
+        ("native/agent/src/gateway.rs", "mod session_auth;"),
+        ("native/agent/src/gateway.rs", "AGENT_LINK_"),
+        ("native/agent/src/server_mode.rs", "AuthThrottle"),
+        ("native/agent/src/state.rs", "pub struct AgentState"),
+        ("native/agent/src/runtime.rs", "finalize_device_identity"),
+        ("web/src/lib/rpc/protocol/agent.ts", "GatewayStatusDto"),
+        ("web/src/lib/rpc/protocol/event.ts", "linkDiscoveredChanged"),
+    ]:
+        if marker not in read(rel):
+            fail(f"cloud auth removal lost retained marker: {rel} :: {marker}")
+    print("OK  FluxCloud login/register/token refresh removed; local auth, LAN and downloads retained")
     return 1
 
 
@@ -1055,9 +1193,9 @@ def check_cloud_device_api_removed() -> int:
                     )
     for rel, marker in [
         ("native/protocol/src/method.rs", "CAPABILITY_AGENT_DEVICE_LINK"),
-        ("native/protocol/src/agent.rs", "pub struct SessionDeviceDto"),
+        ("native/protocol/src/agent.rs", "pub struct AgentPreferencesDto"),
         ("native/agent/src/gateway.rs", "AGENT_LINK_"),
-        ("web/src/lib/rpc/protocol/agent.ts", "SessionDeviceDto"),
+        ("web/src/lib/rpc/protocol/agent.ts", "GatewayStatusDto"),
     ]:
         if marker not in read(rel):
             fail(f"cloud device removal lost local/retained marker: {rel} :: {marker}")
@@ -1231,6 +1369,18 @@ def self_test() -> None:
         and "agent.cloud.endpointGet" in issue
         for issue in protocol_method_issues(restored_cloud_endpoint, policy)
     )
+    restored_cloud_auth = [*baseline, "agent.auth.login"]
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.auth.login" in issue
+        for issue in protocol_method_issues(restored_cloud_auth, policy)
+    )
+    restored_cloud_session = [*baseline, "agent.session.get"]
+    assert any(
+        "forbidden protocol method prefix returned" in issue
+        and "agent.session.get" in issue
+        for issue in protocol_method_issues(restored_cloud_session, policy)
+    )
     outbound = load_fixture("outbound_baseline.json")
     assert not outbound_baseline_issues(outbound), "outbound baseline should pass"
     assert any(
@@ -1251,7 +1401,7 @@ def self_test() -> None:
         "forbidden_tokens": [
             {
                 "file": "native/agent/src/runtime.rs",
-                "tokens": ["fn fluxcloud_base_url"],
+                "tokens": ["fn run_agent_with_paths"],
             }
         ],
     }
@@ -1382,6 +1532,7 @@ def main() -> int:
     check_cloud_billing_removed()
     check_cloud_profile_api_removed()
     check_cloud_runtime_dependencies_removed()
+    check_cloud_auth_removed()
     check_test_evidence()
     check_outbound_baseline()
     print("contract fixtures/static checks passed (P04 + P05 MCP removal)")

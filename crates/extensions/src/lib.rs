@@ -9,7 +9,7 @@ mod ui;
 use std::{future::Future, pin::Pin, rc::Rc, sync::Arc};
 
 use fluxdown_protocol::{
-    AgentEvent, AgentSnapshot, ApplicationErrorCode, ErrorReason, PluginFailureDetail,
+    AgentSnapshot, ApplicationErrorCode, ErrorReason, PluginFailureDetail,
     RpcErrorData, ServiceEvent,
 };
 use fluxdown_ui_components::segmented_tabs;
@@ -143,13 +143,8 @@ impl ExtensionsView {
         self.prune_awaiting_consent();
         self.invalidate_site_defaults();
         self.sync_live_plugins(cx);
-        self.plugins
-            .market
-            .favorites
-            .observe_session(snapshot.session.is_some());
-        self.plugins
-            .private
-            .observe_session(snapshot.session.is_some());
+        self.plugins.market.favorites.observe_session(false);
+        self.plugins.private.observe_session(false);
         cx.notify();
     }
 
@@ -178,17 +173,6 @@ impl ExtensionsView {
             Some(ExtensionsSignal::PluginAutoDisabled { .. }) => self.sync_live_plugins(cx),
             None => {}
         }
-        // 登录 / 登出以增量事件到达：刷新收藏（星标、「我的收藏」）无需重进设置页。
-        let session_changed = match event {
-            ServiceEvent::Agent(AgentEvent::SessionChanged(session)) => {
-                let signed_in = session.is_some();
-                let favorites = self.plugins.market.favorites.observe_session(signed_in);
-                // 专属插件目录随登录态一起失效；两者各自记录登录态，不能短路。
-                let private = self.plugins.private.observe_session(signed_in);
-                favorites || private
-            }
-            _ => false,
-        };
         if ExtensionsController::replaces_plugins(event) {
             self.prune_awaiting_consent();
             self.invalidate_site_defaults();
@@ -196,7 +180,7 @@ impl ExtensionsView {
         }
         let cleared_error = !self.controller.is_stale() && self.last_error.take().is_some();
         // 无关事件（如下载进度帧）不重绘，保住 retained 渲染的复用。
-        if relevant || cleared_error || session_changed {
+        if relevant || cleared_error {
             cx.notify();
         }
     }

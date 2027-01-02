@@ -25,10 +25,7 @@ use crate::gateway::{GatewayService, GatewayShell, LocalConnection};
 use crate::lifecycle::Lifecycle;
 use crate::local_settings::LocalSettings;
 use crate::power::PowerService;
-use crate::runtime::{
-    CloudServices, finalize_device_identity, fluxcloud_base_url, spawn_daemon_projection,
-    start_cloud_services,
-};
+use crate::runtime::{finalize_device_identity, spawn_daemon_projection};
 use crate::shell::{ShellHost, ShellServices, ShellState, TrayAvailability};
 use crate::state::{AgentState, StateError, StateStore};
 use crate::supervisor::DaemonSupervisor;
@@ -153,10 +150,6 @@ pub async fn start_embedded(
     crate::logging::seed_level_preference(&mut state, &engine_data_dir);
     let initial = AgentSnapshot {
         daemon_connected: false,
-        session: state
-            .credentials
-            .as_ref()
-            .and_then(|credentials| credentials.session.clone()),
         preferences: state.preferences.clone(),
         gateway: state.gateway.clone(),
         linked_devices: crate::link::public_devices(&state),
@@ -194,16 +187,6 @@ pub async fn start_embedded(
             return Err(AgentStartError::Services(format!("{error:#}")));
         }
     };
-    // 宿主进程的环境不属于 agent：地址只取构建期注入值，缺省为本地默认。
-    let CloudServices { auth } =
-        match start_cloud_services(fluxcloud_base_url(), &events, &shared_state, &store).await {
-            Ok(services) => services,
-            Err(error) => {
-                cancel.cancel();
-                return Err(AgentStartError::Services(format!("{error:#}")));
-            }
-        };
-
     let mut tasks: Vec<(&'static str, JoinHandle<()>)> = vec![
         ("power", tokio::spawn(power.clone().run(cancel.clone()))),
         (
@@ -257,7 +240,6 @@ pub async fn start_embedded(
     let mut gateway = GatewayService::new(
         daemon.clone(),
         events.clone(),
-        auth,
         local_settings,
         capture,
         blobs,

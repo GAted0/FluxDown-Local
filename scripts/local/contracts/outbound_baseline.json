@@ -2,14 +2,9 @@
   "policy": "These are baseline anchors for modules that must be removed or split by later phases. They are NOT permitted permanent exceptions; when a module is removed, update this fixture in the same reviewed change.",
   "anchors": [
     {
-      "id": "fluxcloud-base-url",
+      "id": "agent-runtime-entry",
       "file": "native/agent/src/runtime.rs",
-      "needle": "fn fluxcloud_base_url"
-    },
-    {
-      "id": "agent-cloud-module",
-      "file": "native/agent/src/cloud/mod.rs",
-      "needle": ""
+      "needle": "fn run_agent_with_paths"
     },
     {
       "id": "agent-update-module",
@@ -43,7 +38,11 @@
     { "id": "offline-worker-lib", "file": "native/offline_worker/src/lib.rs" },
     { "id": "offline-worker-main", "file": "native/offline_worker/src/main.rs" },
     { "id": "agent-cloud-api-module", "file": "native/agent/src/cloud/api.rs" },
-    { "id": "agent-update-member", "file": "native/agent/src/update/member.rs" }
+    { "id": "agent-update-member", "file": "native/agent/src/update/member.rs" },
+    { "id": "agent-cloud-auth", "file": "native/agent/src/cloud/auth.rs" },
+    { "id": "agent-cloud-client", "file": "native/agent/src/cloud/client.rs" },
+    { "id": "agent-cloud-models", "file": "native/agent/src/cloud/models.rs" },
+    { "id": "agent-cloud-module", "file": "native/agent/src/cloud/mod.rs" }
   ],
   "forbidden_tokens": [
     {
@@ -172,7 +171,27 @@
         "member_tokens",
         "server_now_ms",
         "clock_offset_ms",
-        "CloudApi"
+        "CloudApi",
+        "AGENT_AUTH_",
+        "AGENT_SESSION_GET",
+        "CAPABILITY_AGENT_AUTH",
+        "CloudAuthService",
+        "CloudClient",
+        "CloudCredentials",
+        "AgentSessionDto",
+        "AgentLoginResult",
+        "AuthVerificationDto",
+        "CloudConnection",
+        "SessionChanged",
+        "SessionRevoked",
+        "CloudUser",
+        "CloudPlan",
+        "CloudSubscription",
+        "SessionDeviceDto",
+        "Entitlements",
+        "fluxcloud_base_url",
+        "start_cloud_services",
+        "CloudServices"
       ]
     },
     {
@@ -297,6 +316,28 @@
         "AvatarCrop",
         "AVATAR_SOURCE_MAX_BYTES"
       ]
+    },
+    {
+      "file": "native/protocol/src/agent.rs",
+      "tokens": [
+        "AgentSessionDto",
+        "AgentLoginResult",
+        "AuthVerificationDto",
+        "CloudConnection",
+        "CloudUser",
+        "CloudPlan",
+        "CloudSubscription",
+        "SessionDeviceDto",
+        "Entitlements"
+      ]
+    },
+    {
+      "file": "native/protocol/src/event.rs",
+      "tokens": ["SessionChanged", "SessionRevoked", "CloudConnectionChanged"]
+    },
+    {
+      "file": "native/protocol/src/method.rs",
+      "tokens": ["AGENT_AUTH_", "AGENT_SESSION_GET", "CAPABILITY_AGENT_AUTH"]
     },
     {
       "file": "native/protocol/src/lib.rs",

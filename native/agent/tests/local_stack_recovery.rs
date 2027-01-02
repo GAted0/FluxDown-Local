@@ -762,11 +762,20 @@ async fn legacy_sync_account_state_preserves_preferences_without_sync_requests()
             snapshot["body"]["snapshot"]["preferences"]["values"]["legacy.keep"],
             json!("yes")
         );
-        assert_eq!(
-            snapshot["body"]["snapshot"]["session"]["user"]["id"],
-            json!("legacy-account")
+        assert!(snapshot["body"]["snapshot"].get("session").is_none());
+        assert!(
+            snapshot["body"]["snapshot"]
+                .get("cloudConnection")
+                .is_none()
         );
         assert!(snapshot["body"]["snapshot"].get("sync").is_none());
+        let persisted: Value = serde_json::from_slice(
+            &std::fs::read(root.join("agent").join("agent-state.json"))
+                .expect("read migrated agent state"),
+        )
+        .expect("decode migrated agent state");
+        assert!(persisted.get("credentials").is_none());
+        assert!(persisted.get("session").is_none());
         observer.assert_no_legacy_sync_endpoints();
         assert_eq!(
             observer.avatar_hits(),

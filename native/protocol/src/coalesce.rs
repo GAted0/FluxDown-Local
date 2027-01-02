@@ -182,8 +182,6 @@ fn touch(frame: &EventFrame) -> Touch<'_> {
                 Touch::All
             }
             AgentEvent::Daemon(_)
-            | AgentEvent::SessionChanged(_)
-            | AgentEvent::CloudConnectionChanged(_)
             | AgentEvent::PreferencesChanged(_)
             | AgentEvent::GatewayChanged(_)
             | AgentEvent::LinkedDevicesChanged(_)
@@ -195,8 +193,7 @@ fn touch(frame: &EventFrame) -> Touch<'_> {
             | AgentEvent::GameModeChanged(_)
             | AgentEvent::UpdateChanged(_)
             | AgentEvent::CaptureTasksStarted(_)
-            | AgentEvent::CaptureTasksResumed(_)
-            | AgentEvent::SessionRevoked(_) => Touch::None,
+            | AgentEvent::CaptureTasksResumed(_) => Touch::None,
         },
     }
 }

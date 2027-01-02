@@ -83,7 +83,6 @@
     "source": "native/protocol/src/method.rs",
     "all_methods_symbol": "ALL_METHODS",
     "removable_prefixes": [
-      "agent.auth.",
       "agent.privatePlugin.",
       "agent.plugin.",
       "agent.pluginFavorite.",
@@ -103,7 +102,9 @@
       "agent.order.",
       "agent.referral.",
       "agent.profile.",
-      "agent.cloud."
+      "agent.cloud.",
+      "agent.auth.",
+      "agent.session."
     ],
     "preserved_must_exist": [
       "system.hello",

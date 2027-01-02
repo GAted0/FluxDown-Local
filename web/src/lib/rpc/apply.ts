@@ -901,13 +901,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
         daemonConnected: event.data,
         daemon: event.data ? snapshot.daemon : { ...snapshot.daemon, taskRuntime: {} },
       }
-    case 'sessionChanged':
-      // 会话结束后账号维度投影随之失效（对应 Rust apply_agent_event）。
-      return event.data === null
-        ? { ...snapshot, session: null, cloudConnection: { state: 'disconnected' } }
-        : { ...snapshot, session: event.data }
-    case 'cloudConnectionChanged':
-      return { ...snapshot, cloudConnection: event.data }
     case 'preferencesChanged':
       return { ...snapshot, preferences: event.data }
     case 'gatewayChanged':
@@ -928,7 +921,6 @@ function applyNonDaemonAgentEvent(snapshot: AgentSnapshot, event: Exclude<AgentE
       return { ...snapshot, gameMode: event.data }
     case 'captureTasksStarted':
     case 'captureTasksResumed':
-    case 'sessionRevoked':
       return snapshot
     default:
       // 旧 agent 可能发送已移除的 assistantChanged 等历史事件；输入边界安全忽略。

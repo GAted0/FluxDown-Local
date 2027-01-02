@@ -62,36 +62,6 @@ pub enum ErrorReason {
     PluginPackageInvalid,
     /// 市场安装：最新可装版本与用户确认时看到的版本不一致（需刷新目录后重新确认权限）。
     MarketVersionChanged,
-    /// FluxCloud：账号或密码错误。
-    InvalidCredentials,
-    /// FluxCloud：邮箱验证码错误或已过期。
-    InvalidVerificationCode,
-    /// FluxCloud：修改密码时提供的当前密码不正确。
-    WrongPassword,
-    /// FluxCloud：请求过于频繁（发码 / 登录 / 校验限流）。
-    RateLimited,
-    /// FluxCloud：邮箱已被注册。
-    EmailTaken,
-    /// FluxCloud：账号已被停用。
-    AccountDisabled,
-    /// FluxCloud：服务端关闭了注册。
-    RegistrationClosed,
-    /// FluxCloud：账号注册未完成（需先完成邮箱验证）。
-    RegistrationIncomplete,
-    /// FluxCloud：服务端未配置邮件发送，无法下发验证码。
-    MailNotConfigured,
-    /// FluxCloud：账号设备数已达套餐上限。
-    DeviceLimit,
-    /// FluxCloud：账号同时在线设备数已达套餐上限（本设备保持登录，可在线列表中手动下线其他设备）。
-    OnlineDeviceLimit,
-    /// FluxCloud：本设备不在账号的受信任设备中（已被移除 / 被替换）。
-    DeviceUntrusted,
-    /// FluxCloud：登录会话已失效（被撤销 / 刷新令牌过期）。
-    SessionExpired,
-    /// FluxCloud：账号密码已被修改或重置，本设备会话随之失效。
-    PasswordChanged,
-    /// FluxCloud：无法连接云服务（网络 / DNS / TLS / 代理）。
-    CloudUnreachable,
     /// 远程任务：目标设备当前离线，指令无法送达。
     TargetDeviceOffline,
     /// 远程任务：任务当前状态不允许该操作（如已结束）。
